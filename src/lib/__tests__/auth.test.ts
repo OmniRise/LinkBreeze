@@ -45,12 +45,12 @@ vi.mock("@/server/queries", () => ({
   // #124: createSession now stamps the role from the users row. Provide a
   // stub so the session mint resolves role "admin" instead of throwing on
   // an undefined user.
-  getUserById: async () => ({
+  getUserById: vi.fn(async () => ({
     id: 1,
     username: "admin",
     role: "admin",
     status: "active",
-  }),
+  })),
   // #124 follow-up: session lifetime sources (no overrides configured here —
   // the built-in defaults apply).
   getSessionLimitSources: async () => ({
@@ -61,10 +61,11 @@ vi.mock("@/server/queries", () => ({
     globalIdleMinutes: null,
     globalMaxHours: null,
   }),
-  touchUserLastSeen: async () => undefined,
+  touchUserLastSeen: vi.fn(async () => undefined),
 }));
 
 import { createSession, getSession, destroySession } from "@/lib/auth";
+import { touchUserLastSeen, getUserById } from "@/server/queries";
 
 describe("hashPassword / verifyPassword", () => {
   it("hashes a password (not plaintext)", async () => {
@@ -172,5 +173,69 @@ describe("secure cookie flag (issue #70 regression)", () => {
     const cookie = mockCookieStore.get("lb_session");
     expect(cookie!.options.httpOnly).toBe(true);
     expect(cookie!.options.sameSite).toBe("lax");
+  });
+});
+
+/**
+ * Regression tests for the login deadlock reported by @stuff-by-rene.
+ *
+ * The bug: getSession() returns null when last_seen_at is older than the
+ * idle limit, but last_seen_at was only ever refreshed INSIDE getSession()
+ * — after that same check passed. Once the clock went stale past the idle
+ * limit (default 7 days), a successful login minted a valid cookie while
+ * every following request failed the stale-clock check and the refresh
+ * path was unreachable: permanent lockout with no visible error.
+ *
+ * The fix: minting a session restarts the idle clock. buildSessionCookie()
+ * is the single gate every minting path flows through (password, TOTP +
+ * trusted device, setup, /api/setup, OIDC callback), so the touch lives
+ * there.
+ */
+describe("idle-clock restart at session mint (login deadlock regression)", () => {
+  beforeEach(() => {
+    mockCookieStore.clear();
+    mockHeaders.clear();
+    vi.mocked(touchUserLastSeen).mockClear();
+    vi.mocked(getUserById).mockClear();
+  });
+
+  it("minting a session touches last_seen_at", async () => {
+    await createSession(1, "admin");
+    expect(touchUserLastSeen).toHaveBeenCalledWith(1);
+  });
+
+  it("a failing idle-clock touch never blocks the mint", async () => {
+    vi.mocked(touchUserLastSeen).mockRejectedValueOnce(new Error("db unavailable"));
+    await expect(createSession(1, "admin")).resolves.toBeUndefined();
+    expect(mockCookieStore.get("lb_session")).toBeDefined();
+  });
+
+  it("documents the deadlock: a stale clock invalidates an otherwise valid session", async () => {
+    // Symptom the reporter saw: cookie + password version are fine, but the
+    // stale last_seen_at past the 7-day idle default makes getSession() null.
+    // The mocked touch cannot move the mocked user row, so the clock stays
+    // stale across both getUserById calls (createSession's and getSession's).
+    const staleUser = {
+      id: 1,
+      username: "admin",
+      passwordHash: "hashed:pword",
+      createdAt: "2025-01-01 00:00:00",
+      lastLoginAt: "2020-01-01 00:00:00",
+      totpSecret: null,
+      totpEnabled: false,
+      recoveryCodes: null,
+      roleId: null,
+      role: "admin",
+      status: "active",
+      lastSeenAt: "2020-01-01 00:00:00",
+      idleMinutes: null,
+      maxHours: null,
+    };
+    vi.mocked(getUserById).mockResolvedValueOnce(staleUser);
+    await createSession(1, "admin");
+    vi.mocked(getUserById).mockResolvedValueOnce(staleUser);
+    vi.mocked(touchUserLastSeen).mockClear();
+    const session = await getSession();
+    expect(session).toBeNull();
   });
 });
