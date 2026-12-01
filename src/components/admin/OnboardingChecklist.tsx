@@ -123,7 +123,7 @@ export function OnboardingChecklist({
       {/* Progress bar */}
       <div className="mb-4 h-1.5 w-full overflow-hidden rounded-full bg-muted">
         <div
-          className="h-full rounded-full bg-violet transition-[width] duration-500"
+          className="h-full rounded-full bg-violet"
           style={{ width: `${pct}%` }}
         />
       </div>

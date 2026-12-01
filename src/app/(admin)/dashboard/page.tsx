@@ -262,7 +262,7 @@ function BreakdownList({
             </div>
             <div className="h-1.5 w-full overflow-hidden rounded-full bg-muted">
               <div
-                className="h-full rounded-full bg-[var(--aurora-grad)] transition-[width]"
+                className="h-full rounded-full bg-[var(--aurora-grad)]"
                 style={{ width: `${pct}%` }}
               />
             </div>

@@ -704,7 +704,7 @@ function ThemeOptionCard({
       type="button"
       onClick={onSelect}
       data-active={active}
-      className="group relative overflow-hidden rounded-xl border border-border text-left transition-all hover:ring-2 hover:ring-ring/50 data-[active=true]:ring-2 data-[active=true]:ring-primary"
+      className="group relative overflow-hidden rounded-xl border border-border text-left transition hover:ring-2 hover:ring-ring/50 data-[active=true]:ring-2 data-[active=true]:ring-primary"
     >
       <ThemeMiniPreview theme={theme} />
       <div className="flex items-center justify-between gap-2 bg-card p-2">
@@ -840,7 +840,7 @@ export function AppearanceTab({
                       <span className="truncate text-sm font-semibold">
                         {activeTheme.name}
                       </span>
-                      <span className="shrink-0 rounded-full bg-violet/10 px-2 py-0.5 text-[10px] font-medium uppercase tracking-wide text-lavender">
+                      <span className="shrink-0 rounded-full bg-violet/10 px-2 py-0.5 text-[10px] font-medium text-lavender">
                         {t("activeTheme")}
                       </span>
                     </div>

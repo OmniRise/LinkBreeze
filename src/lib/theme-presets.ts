@@ -298,8 +298,12 @@ export const PRESETS: ThemePreset[] = [
     backgroundType: "solid",
     backgroundValue: "#ffffff",
     fontFamily: "outfit",
-    primaryColor: "#2563eb",
-    secondaryColor: "#2563eb",
+    // Accent: deliberately off-swatch. The stock Tailwind blue-600
+    // (#2563eb) read as an uncustomized default (design-audit Reflex 74);
+    // #2b63e9 keeps the identical WCAG contrast (5.17:1 on white, both
+    // directions) so the preset looks the same but is its own color.
+    primaryColor: "#2b63e9",
+    secondaryColor: "#2b63e9",
     cardBackground: "#ffffff",
     cardBorderColor: "#e5e7eb",
     textColor: "#111827",

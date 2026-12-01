@@ -202,7 +202,7 @@ export function ImagePositionPicker({
             role="radio"
             aria-checked={fit === f}
             onClick={() => onChange({ ...value, fit: f })}
-            className={`rounded-lg border px-2 py-1.5 text-xs font-medium transition-all ${
+            className={`rounded-lg border px-2 py-1.5 text-xs font-medium transition ${
               fit === f
                 ? "border-primary bg-primary/10 text-primary"
                 : "border-border text-muted-foreground hover:border-primary/40 hover:text-foreground"

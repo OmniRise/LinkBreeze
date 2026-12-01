@@ -238,10 +238,22 @@ export function resolveEmbedFrame(
     }
 
     // Google Forms — published forms only (viewform URLs). The legacy
-    // /forms/d/<ID>/ shape normalizes to the /d/e/ embed form. Modal: forms
-    // are long scrollable documents, not 16:9 media.
+    // /forms/d/<ID>/ shape normalizes to the /d/e/ embed form. forms.gle
+    // short links carry the same form id and resolve to the same embed URL.
+    // Modal: forms are long scrollable documents, not 16:9 media.
     if (host === "docs.google.com") {
       const m = u.pathname.match(/^\/forms\/(?:d\/e\/|d\/)([A-Za-z0-9_-]{10,})\/viewform$/);
+      if (m) {
+        return frame(
+          `https://docs.google.com/forms/d/e/${m[1]}/viewform?embedded=true`,
+          "gforms",
+          { mode: "modal", label: "Google Form", icon: "clipboard-list", aspect: "auto", height: 0 },
+        );
+      }
+      return null;
+    }
+    if (host === "forms.gle") {
+      const m = u.pathname.match(/^\/([A-Za-z0-9_-]{10,})$/);
       if (m) {
         return frame(
           `https://docs.google.com/forms/d/e/${m[1]}/viewform?embedded=true`,

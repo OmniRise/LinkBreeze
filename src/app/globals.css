@@ -2,14 +2,33 @@
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
 
-/* ── Hide scrollbars everywhere (all browsers) ──────────────────────────── */
-/* Page still scrolls — only the ugly scrollbar track/thumb is hidden.       */
+/* ── Scroll affordance ─────────────────────────────────────────────────── */
+/* Scrollbars stay visible (thin + themed) so scrollable regions announce
+   themselves — the global hide removed the only cue that long sheets and
+   settings tabs scroll. The public embedded frame still hides them (the
+   phone frame owns scrolling; see body.lb-embedded below). */
 * {
-  scrollbar-width: none;          /* Firefox */
-  -ms-overflow-style: none;       /* IE/Edge legacy */
+  scrollbar-width: thin;          /* Firefox */
+  scrollbar-color: var(--border) transparent;
 }
 *::-webkit-scrollbar {
-  display: none;                   /* Chrome, Safari, Opera, Edge */
+  width: 8px;
+  height: 8px;
+}
+*::-webkit-scrollbar-thumb {
+  background: var(--border);
+  border-radius: 8px;
+}
+*::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+/* ── Horizontal-overflow guard ─────────────────────────────────────────── */
+/* A wide child (long code string, stray embed) can otherwise stretch the
+   whole document; clip on the root elements stops that at the root. */
+html,
+body {
+  overflow-x: clip;
 }
 
 @custom-variant dark (&:is(.dark *));
@@ -614,7 +633,9 @@ main.lb-pixel-mode .lb-popup-close { border-radius: 0; }
     0 6px 18px -6px rgba(6, 137, 228, 0.35);
   transition: transform .22s cubic-bezier(.34,1.56,.64,1), box-shadow .22s ease, border-color .22s ease;
 }
-/* Specular highlight arc — the glossy bubble "shine" */
+/* Specular highlight arc — the glossy bubble "shine".
+   Motion rides transform (translateY), never top — layout properties are
+   off the animation menu (design-audit R2). */
 .lb-gel-mode .lb-link-card::before {
   content: "";
   position: absolute;
@@ -625,7 +646,8 @@ main.lb-pixel-mode .lb-popup-close { border-radius: 0; }
   border-radius: 9999px / 100%;
   background: linear-gradient(180deg, rgba(255, 255, 255, 0.75), rgba(255, 255, 255, 0.05));
   pointer-events: none;
-  transition: top .25s ease;
+  transform: translateY(0);
+  transition: transform .25s ease;
 }
 /* Gel press: squash + shine slides up. The generic hover transforms from
    globals (lift/scale) are overridden — gel has its own motion. */
@@ -637,7 +659,7 @@ main.lb-pixel-mode .lb-popup-close { border-radius: 0; }
     0 4px 12px -4px rgba(6, 137, 228, 0.45);
 }
 .lb-gel-mode .lb-link-card:hover::before {
-  top: 2%;
+  transform: translateY(-6%);
 }
 .lb-gel-mode .lb-link-card:active {
   transform: scaleY(0.94) scaleX(1.015);
@@ -820,7 +842,24 @@ main.lb-pixel-mode .lb-pixel-avatar img {
   .lb-gel-mode .lb-social-icon:hover,
   .lb-gel-mode .lb-gel-btn:hover,
   .lb-gel-mode .lb-gel-btn:active { transform: none !important; }
-  .lb-gel-mode .lb-link-card:hover::before { top: 4% !important; }
+  .lb-gel-mode .lb-link-card:hover::before { transform: translateY(0) !important; }
+}
+
+/* ── Global reduced-motion floor (design-audit R7) ─────────────────────── */
+/* The public-page blocks above cover the CSS animations; this catch-all
+   covers every Tailwind transition/animation utility (buttons, dialogs,
+   hovers) for users who ask for less motion. No JS required. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0.01ms !important;
+    transition-delay: 0ms !important;
+    animation-duration: 0.01ms !important;
+    animation-delay: 0ms !important;
+    animation-iteration-count: 1 !important;
+    scroll-behavior: auto !important;
+  }
 }
 
 /* ── Embedded preview: hide scrollbar (phone frame handles scroll) ────── */

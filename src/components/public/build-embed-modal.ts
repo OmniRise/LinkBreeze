@@ -73,16 +73,16 @@ export function buildEmbedModalHtml(
   linkId: number,
 ): { tile: string; dialog: string } {
   const dialogId = `lb-embed-${linkId}`;
-  const icon = embed.icon ? lucideIconSvg(embed.icon, 22) : null;
+  const icon = embed.icon ? lucideIconSvg(embed.icon, 22) : lucideIconSvg("play", 22);
   const label = embed.label ?? "Open";
   const skinStyle =
     embed.aspect === "9 / 16" ? "width:auto" : "width:min(92vw,720px);height:min(80vh,860px)";
 
   const tile = `<button type="button" class="lb-embed-open" onclick="${openHandler(dialogId, linkId)}" aria-haspopup="dialog" aria-controls="${dialogId}" aria-label="${esc(label)}: ${esc(title)}">
-  <span class="lb-embed-open-icon">${icon ?? "&#9654;"}</span>
+  <span class="lb-embed-open-icon">${icon ?? ""}</span>
   <span class="lb-embed-open-text">
     <span class="lb-embed-open-title">${esc(title)}</span>
-    <span class="lb-embed-open-label">${esc(label)} &#8250;</span>
+    <span class="lb-embed-open-label">${esc(label)}</span>
   </span>
 </button>`;
 

@@ -561,6 +561,10 @@ export function resolveThemeTokens(
     "--lb-border-width": borderWidth,
     "--lb-container-width": containerWidth,
     "--lb-alignment": alignment,
+    // Flex companions for --lb-alignment: flex children ignore text-align,
+    // so card title rows and badges justify with these instead (design-audit
+    // P1: centered themes rendered a left title over a centered description).
+    "--lb-justify": alignment === "center" ? "center" : alignment === "right" ? "flex-end" : "flex-start",
     "--lb-noise": noiseEnabled ? "1" : "0",
     // Avatar styling (1.3): shape → radius, border → ring/glow/gradient
     "--lb-avatar-radius": resolveAvatarRadius(str(theme.avatarShape, "circle")),

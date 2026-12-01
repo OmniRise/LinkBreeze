@@ -1265,7 +1265,7 @@ export function LinkDialog({ open, onOpenChange, editing, pageId, sections = [],
               resolved theme tokens. Inert (no navigation). */}
           {previewOpen ? (
             <div className="hidden min-h-0 min-w-[280px] flex-1 flex-col items-center justify-center gap-3 overflow-y-auto border-l border-border bg-violet/10 px-5 py-5 min-[980px]:flex">
-              <span className="text-[11px] font-semibold uppercase tracking-widest text-muted-foreground">
+              <span className="text-[11px] font-semibold text-muted-foreground">
                 {t("preview")}
               </span>
               {isDivider ? null : (
@@ -1273,7 +1273,7 @@ export function LinkDialog({ open, onOpenChange, editing, pageId, sections = [],
               )}
               {isTextPopup ? (
                 <>
-                  <span className="text-[11px] font-semibold uppercase tracking-widest text-muted-foreground">
+                  <span className="text-[11px] font-semibold text-muted-foreground">
                     {t("popupTextLabel")}
                   </span>
                   <PopupBodyPreview content={popupText} theme={pageTheme} />

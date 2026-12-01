@@ -93,7 +93,7 @@ function buildIcon(link: LinkRow): string {
 
   // First-letter fallback using the title's initial.
   const letter = (link.title || "?").trim().charAt(0).toUpperCase();
-  return `<span aria-hidden="true" style="${ICON_SLOT_STYLE};font-size:11px;font-weight:700;background:var(--lb-accent);color:var(--lb-btn-text, #fff)">${esc(letter)}</span>`;
+  return `<span aria-hidden="true" style="${ICON_SLOT_STYLE};font-size:11px;font-weight:700;background:var(--lb-accent);color:var(--lb-btn-text)">${esc(letter)}</span>`;
 }
 
 /** Escape attribute/HTML text for safe inline-HTML injection (output encoding). */
@@ -163,7 +163,7 @@ function buildContentRow(link: LinkRow, countHtml: string | null): string {
   // Text sits on the card background, so color-mix guarantees AA contrast
   // (4.5:1+) against it even when the raw accent alone would fall short.
   const featuredBadge = featured
-    ? `<span aria-hidden="true" style="display:inline-flex;align-items:center;gap:4px;font-size:10px;font-weight:600;text-transform:uppercase;letter-spacing:.05em;color:color-mix(in srgb, var(--lb-accent) 80%, white 20%);margin-bottom:4px">&#9733; Featured</span>`
+    ? `<span aria-hidden="true" style="display:flex;align-items:center;justify-content:var(--lb-justify, center);gap:4px;font-size:10px;font-weight:600;color:color-mix(in srgb, var(--lb-accent) 80%, white 20%);margin-bottom:4px">Featured</span>`
     : "";
 
   const description = link.description
@@ -181,7 +181,7 @@ function buildContentRow(link: LinkRow, countHtml: string | null): string {
 
   return `<span style="display:flex;flex-direction:column;flex:1;min-width:0">
       ${featuredBadge}
-      <span style="display:flex;align-items:center;font-weight:${fontWeight};font-size:${fontSize};letter-spacing:var(--lb-letter-spacing)">${title}</span>
+      <span style="display:flex;align-items:center;justify-content:var(--lb-justify, center);font-weight:${fontWeight};font-size:${fontSize};letter-spacing:var(--lb-letter-spacing)">${title}</span>
       ${description}
     </span>
     ${countHtml ?? ""}

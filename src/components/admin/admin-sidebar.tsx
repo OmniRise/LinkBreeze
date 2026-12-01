@@ -94,7 +94,7 @@ export function AdminSidebar({
   return (
     <aside
       className={cn(
-        "hidden shrink-0 flex-col border-r border-border bg-sidebar transition-[width] duration-200 md:sticky md:top-0 md:flex md:h-dvh md:self-start",
+        "hidden shrink-0 flex-col border-r border-border bg-sidebar md:sticky md:top-0 md:flex md:h-dvh md:self-start",
         rail ? "w-[62px]" : "w-60 p-4",
       )}
     >

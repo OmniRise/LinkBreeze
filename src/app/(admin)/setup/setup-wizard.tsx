@@ -369,7 +369,7 @@ export function SetupWizard({
                     key={theme.id}
                     type="button"
                     onClick={() => setSelectedTheme(theme.id)}
-                    className={`group relative overflow-hidden rounded-lg border-2 p-3 text-left transition-all ${
+                    className={`group relative overflow-hidden rounded-lg border-2 p-3 text-left transition ${
                       selectedTheme === theme.id
                         ? "border-violet ring-1 ring-violet"
                         : "border-border hover:border-muted-foreground/40"

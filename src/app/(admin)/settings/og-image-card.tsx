@@ -184,7 +184,7 @@ export function OgImageCard({
               role="radio"
               aria-checked={mode === m}
               onClick={() => handleToggle(m)}
-              className={`rounded-lg border px-3 py-1.5 text-sm font-medium transition-all ${
+              className={`rounded-lg border px-3 py-1.5 text-sm font-medium transition ${
                 mode === m
                   ? "border-primary bg-primary/10 text-primary"
                   : "border-border text-muted-foreground hover:border-primary/40 hover:text-foreground"
