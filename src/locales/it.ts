@@ -1,7 +1,7 @@
 /**
  * Italiano — locale admin UI.
  *
- * lastSyncedHash: 9401e84a3d8a ← rigenerato da `npm run i18n:check -- --update`
+ * lastSyncedHash: 5ea9ceddde5c ← rigenerato da `npm run i18n:check -- --update`
  * (mismatch = source inglese modificato, risincronizzare questo file)
  */
 import type { Messages } from "./en";
@@ -725,6 +725,20 @@ const it: Messages = {
       appearance: "Aspetto",
       security: "Sicurezza",
       data: "Dati",
+      about: "Info",
+    },
+
+    about: {
+      versionLabel: "Versione",
+      website: "Sito web",
+      docs: "Documentazione",
+      support: "Supporta su Ko-fi",
+      supportTitle: "Sostieni il progetto",
+      websiteDesc: "Guide di installazione, demo, roadmap",
+      docsDesc: "Docker, migrazione, temi",
+      githubDesc: "Codice sorgente, issue, release",
+      discordDesc: "Community, aiuto, feedback",
+      supportDesc: "Se LinkBreeze ti fa risparmiare tempo, un caffè lo mantiene gratuito per tutti.",
     },
 
     language: {

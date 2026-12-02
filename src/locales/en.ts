@@ -733,6 +733,20 @@ const en = {
       appearance: "Appearance",
       security: "Security",
       data: "Data",
+      about: "About",
+    },
+
+    about: {
+      versionLabel: "Version",
+      website: "Website",
+      docs: "Docs",
+      support: "Support on Ko-fi",
+      supportTitle: "Support the project",
+      websiteDesc: "Install guides, demo, roadmap",
+      docsDesc: "Docker, migration, theming",
+      githubDesc: "Source, issues, releases",
+      discordDesc: "Community, help, feedback",
+      supportDesc: "If LinkBreeze saves you time, a coffee keeps it free for everyone.",
     },
 
     language: {

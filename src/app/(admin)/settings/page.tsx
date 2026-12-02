@@ -36,6 +36,7 @@ import { BackupsCard } from "./backups-card";
 import { SubscribersCard } from "./subscribers-card";
 import { MigrationWizard } from "@/components/admin/MigrationWizard";
 import { SettingsTabs } from "./settings-tabs";
+import { AboutCard } from "./about-card";
 import { WalletStatusCard } from "./wallet-status-card";
 import { getTranslations } from "next-intl/server";
 import {
@@ -165,7 +166,7 @@ export default async function SettingsPage({
       </div>
 
       <SettingsTabs
-        allowed={canManageInstance ? undefined : ["security"]}
+        allowed={canManageInstance ? undefined : ["security", "about"]}
         tabs={{
           general: (
             <GeneralTab
@@ -287,10 +288,6 @@ export default async function SettingsPage({
           ),
           data: (
             <div className="flex flex-col gap-4">
-              <UpdateStatusCard
-                initial={updateStatus}
-                checksEnabled={updateCheckEnabled}
-              />
               <MigrationWizard pageId={activePage?.id ?? 0} />
               <SubscribersCard
                 subscribers={subscribers}
@@ -313,6 +310,15 @@ export default async function SettingsPage({
                 backupDir={backupOverview.backupDir}
                 freeMb={backupOverview.freeMb}
                 minFreeMb={backupOverview.minFreeMb}
+              />
+            </div>
+          ),
+          about: (
+            <div className="flex flex-col gap-4">
+              <AboutCard latestVersion={updateStatus.latestVersion} />
+              <UpdateStatusCard
+                initial={updateStatus}
+                checksEnabled={updateCheckEnabled}
               />
             </div>
           ),
