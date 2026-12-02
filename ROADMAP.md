@@ -10,18 +10,17 @@ Feature requests are welcome - open an issue or join the [Discord](https://disco
 
 - **Shared notification layer** (#13) - webhook notifications that any feature can plug into (analytics milestones today, more tomorrow), with Discord, Slack, Telegram and ntfy payloads. Code-complete on develop, shipping in v1.7.
 
-- **More embed providers** - TikTok, Odysee, Google Forms (with forms.gle short links), Tally, Cal.com and Google Maps shipped in v1.6.3, with click-to-open tiles where a full iframe does not fit. Still to build: generic Open Graph previews for any other URL. Dailymotion, Twitch, Rumble and GitHub repo cards shipped in v1.6.2.
+- **Intake forms on public pages** (#125) - fully customizable forms built in the dashboard (text, email, phone, dropdowns, checkboxes, file upload with type and size limits), rendered on the public page, with submissions, CSV export, and email or webhook notifications built on #13.
+
+- **Link guardian** - scheduled broken-link checking (off / daily / weekly, owner's choice) with a manual "check now" button and per-link health status. Bot-wall responses are reported as unknown, never as broken. Extensions: a safe fallback state for failed links (visitors see "temporarily unavailable" instead of a dead page), SSL certificate expiry indicators, and destination change detection (title, image, final URL).
 
 - **Link tags and saved filters** - tag links by campaign, product, client or lifecycle stage, save filter queries to the dashboard, and use tags as the foundation for bulk operations, conversion goals and smart ordering.
-
 
 - **Structured analytics injection** - provider dropdown wrapping the existing script allowlist (EXTRA_SCRIPT_SRC).
 
 - **Calendar links** - server-generated add-to-calendar (ICS) actions for events, launches and appointments. No client-side JavaScript.
 
 ## Next
-
-- **Link guardian** - scheduled broken-link checking (off / daily / weekly, owner's choice) with a manual "check now" button and per-link health status. Bot-wall responses are reported as unknown, never as broken. Extensions: a safe fallback state for failed links (visitors see "temporarily unavailable" instead of a dead page), SSL certificate expiry indicators, and destination change detection (title, image, final URL).
 
 - **Link-level conversion goals** - mark a link as primary, signup, purchase or newsletter and track click-through and conversion rate per goal. Built on link tags.
 
@@ -43,9 +42,9 @@ Feature requests are welcome - open an issue or join the [Discord](https://disco
 
 - **One-click update** - admin-panel update action on top of the existing update script, version notifications and backup-before-update flow, with confirmation and rollback surfaced in the UI.
 
-## Later
-
 - **Export a page as static HTML** (#80).
+
+## Later
 
 - **Component/block system** - formalize the existing page elements (links, embeds, email capture, dividers, section headers) into a token-aware block registry, with per-block scheduling, global blocks shared across pages and reusable page templates (creator, business, event, portfolio, link hub). A template gallery joins the onboarding wizard.
 
@@ -67,8 +66,6 @@ Feature requests are welcome - open an issue or join the [Discord](https://disco
 
 - **RSS and social feed cards** - optional server-rendered cards for the latest post, video, release or product. No client-side JavaScript.
 
-- **Intake forms on public pages** (#125) - fully customizable forms built in the dashboard (text, email, phone, dropdowns, checkboxes, file upload with type and size limits), rendered on the public page, with submissions, CSV export, and email or webhook notifications built on #13.
-
 - **Product block and orders** - product block (image, price, description) pointing at Stripe payment links or Gumroad; orders ledger and earnings dashboard driven by Stripe webhooks. The instance owner brings their own Stripe keys; LinkBreeze never holds funds.
 
 - **Social planner** - content calendar to plan and schedule your own posts, plus an opt-in auto-post layer where each user connects their own platform API credentials. Disabled by default; the core product works without it.
@@ -82,6 +79,8 @@ Feature requests are welcome - open an issue or join the [Discord](https://disco
 ## Shipped
 
 Recent highlights - the full history lives in [CHANGELOG.md](CHANGELOG.md):
+
+- **v1.6.3** - more embed providers: Odysee plays inline, while TikTok, Cal.com, Google Forms and Tally open as themed click-to-load popups; Google Maps works keylessly and forms.gle links embed natively. Optional social-proof counters show real clicks and views. Security closes cross-tenant A/B and reorder gaps, drops compose's default SECRET_KEY, stops admin/API responses being publicly cached, blocks private-IP preview fetches, and removes default trust in X-Forwarded-For.
 
 - **v1.6.2** - OIDC SSO flows bound to the starting browser (GHSA-5gx8-3hch-6m2f): an account-linking CSRF in the SSO callback could bind an attacker's IdP identity to a logged-in victim's account, admin included; fixed with a per-flow nonce mirrored in an httpOnly cookie and pinned by attack-driven route tests. The embed widget gains Dailymotion, Twitch, Rumble and GitHub repo cards, unknown embed URLs degrade to a clickable card instead of vanishing, and Rich-preview Open Graph data no longer truncates at apostrophes.
 
