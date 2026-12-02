@@ -10,7 +10,7 @@
 #
 # What it does:
 #   1. Detects Docker or Podman (prefers Docker)
-#   2. Pulls the latest LinkBreeze image from GHCR
+#   2. Pulls the latest LinkBreeze image from Docker Hub
 #   3. Runs the container with sensible defaults
 #   4. Optionally creates a systemd service for auto-start on boot
 #

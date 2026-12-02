@@ -43,14 +43,14 @@
   </tr>
   <tr>
     <td valign="top">📊 <strong>Privacy-first Analytics</strong><br/>Views, clicks, referrers, devices. Cookieless, IPs hashed, auto-pruned</td>
-    <td valign="top">🧭 <strong>Migration Wizard</strong><br/>Import from Linktree, Bento, Hopp.bio, LittleLink or any HTML/JSON export</td>
+    <td valign="top">🧭 <strong>Migration Wizard</strong><br/>Import from Linktree, Bento, Beacons, Taplink, Hopp.bio, LittleLink, Solo.to and more, or any HTML/JSON export</td>
   </tr>
   <tr>
     <td valign="top">🔒 <strong>Self-Hosted</strong><br/>Your data, your server. No trackers, no ads, no subscription</td>
-    <td valign="top">🐳 <strong>One-Command Install</strong><br/>One curl command. Auto-detects Docker or Podman and you are live</td>
+    <td valign="top">🐳 <strong>One-Command Install</strong><br/>One curl command. Needs Docker and you are live</td>
   </tr>
   <tr>
-    <td valign="top">📱 <strong>Embed Widgets</strong><br/>YouTube, Spotify, SoundCloud, Vimeo and Bandcamp on your page</td>
+    <td valign="top">📱 <strong>Embed Widgets</strong><br/>YouTube, Spotify, SoundCloud, Vimeo, Bandcamp, Dailymotion, Twitch, Rumble and more on your page</td>
     <td valign="top">🎯 <strong>QR Codes</strong><br/>Auto-generated, custom colors, avatar or favicon center, SVG/PNG up to 1024px</td>
   </tr>
   <tr>
@@ -77,7 +77,7 @@
 - **🖼️ Social Preview (OG) Images** - Share cards auto-rendered from your page's theme, or upload your own with fit, position and zoom control
 - **✏️ Custom CSS** - Fine-tune your page with raw CSS injection
 - **📧 Email Capture** - Collect subscriber emails on your public page, export to CSV
-- **🔔 Update Notifications** - Dashboard banner when a new version is available. No phone-home, no auto-update
+- **🔔 Update Notifications** - Dashboard banner when a new version is available. The app checks the project website for new versions once a day. No user data leaves your instance, no auto-update
 - **🔑 Fast Admin Panel** - Everything above from one clean, instant dashboard
 
 - **🌐 Custom Domains** - Bind your own domains to pages; exclusive or hub scope, automatic canonical redirects, strict admin host lock

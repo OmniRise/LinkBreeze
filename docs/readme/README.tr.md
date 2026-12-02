@@ -42,14 +42,14 @@
   </tr>
   <tr>
     <td valign="top">📊 <strong>Gizlilik Öncelikli Analitik</strong><br/>Görüntülenme, tıklama, yönlendirenler, cihazlar. Çerezsiz, IP'ler hash'lenir, eski veriler otomatik temizlenir</td>
-    <td valign="top">🧭 <strong>Taşıma Sihirbazı</strong><br/>Linktree, Bento, Hopp.bio, LittleLink veya herhangi bir HTML/JSON dışa aktarımından içe aktar</td>
+    <td valign="top">🧭 <strong>Taşıma Sihirbazı</strong><br/>Linktree, Bento, Beacons, Taplink, Hopp.bio, LittleLink, Solo.to ve daha fazlası veya herhangi bir HTML/JSON dışa aktarımından içe aktar</td>
   </tr>
   <tr>
     <td valign="top">🔒 <strong>Kendi Sunucunda</strong><br/>Verin senin, sunucun senin. İzleyici yok, reklam yok, abonelik yok</td>
-    <td valign="top">🐳 <strong>Tek Komutla Kurulum</strong><br/>Tek curl komutu. Docker veya Podman'ı otomatik algılar ve yayındasın</td>
+    <td valign="top">🐳 <strong>Tek Komutla Kurulum</strong><br/>Tek curl komutu. Docker gerekir ve yayındasın</td>
   </tr>
   <tr>
-    <td valign="top">📱 <strong>Gömülü Widget'lar</strong><br/>Sayfanda YouTube, Spotify, SoundCloud, Vimeo ve Bandcamp</td>
+    <td valign="top">📱 <strong>Gömülü Widget'lar</strong><br/>Sayfanda YouTube, Spotify, SoundCloud, Vimeo, Bandcamp, Dailymotion, Twitch, Rumble ve daha fazlası</td>
     <td valign="top">🎯 <strong>QR Kodları</strong><br/>Otomatik oluşturulur; özel renkler, merkezde avatar veya favicon, 1024 px'e kadar SVG/PNG</td>
   </tr>
   <tr>
@@ -76,7 +76,7 @@
 - **🖼️ Sosyal Önizleme (OG) Görselleri** - Sayfanın temasından otomatik oluşturulan paylaşım kartları ya da ölçek, konum ve yakınlaştırma kontrolüyle kendi görselini yükle
 - **✏️ Özel CSS** - Sayfanı ham CSS enjeksiyonuyla ince ayarla
 - **📧 E-posta Toplama** - Herkese açık sayfanda abone e-postaları topla, CSV olarak dışa aktar
-- **🔔 Güncelleme Bildirimleri** - Yeni bir sürüm mevcut olduğunda panoda banner. Sunucuya sessiz veri gönderimi yok, otomatik güncelleme yok
+- **🔔 Güncelleme Bildirimleri** - Yeni bir sürüm mevcut olduğunda panoda banner. Uygulama günde bir kez proje web sitesini kontrol ederek yeni sürümleri arar. Kullanıcı verileriniz örneğinizden dışarı çıkmaz, otomatik güncelleme yok
 - **🔑 Hızlı Yönetim Paneli** - Yukarıdaki her şey tek bir temiz ve anında açılan panoda
 
 - **🌐 Özel Alan Adları** - Kendi alan adlarını sayfalara bağla; tek sayfa ya da hub kapsamı, otomatik canonical yönlendirmeler, sıkı yönetici host kilidi

@@ -42,14 +42,14 @@
   </tr>
   <tr>
     <td valign="top">📊 <strong>隐私优先的统计分析</strong><br/>浏览量、点击量、来源、设备。不使用 Cookie，IP 哈希处理，自动清理</td>
-    <td valign="top">🧭 <strong>迁移向导</strong><br/>从 Linktree、Bento、Hopp.bio、LittleLink 或任何 HTML/JSON 导出文件导入</td>
+    <td valign="top">🧭 <strong>迁移向导</strong><br/>从 Linktree、Bento、Beacons、Taplink、Hopp.bio、LittleLink、Solo.to 等导入，或任何 HTML/JSON 导出文件</td>
   </tr>
   <tr>
     <td valign="top">🔒 <strong>自托管</strong><br/>数据归你，服务器归你。无跟踪器，无广告，无订阅</td>
-    <td valign="top">🐳 <strong>一条命令安装</strong><br/>一条 curl 命令。自动检测 Docker 或 Podman，即刻上线</td>
+    <td valign="top">🐳 <strong>一条命令安装</strong><br/>一条 curl 命令。只需 Docker，即刻上线</td>
   </tr>
   <tr>
-    <td valign="top">📱 <strong>内嵌小组件</strong><br/>在页面上嵌入 YouTube、Spotify、SoundCloud、Vimeo 和 Bandcamp</td>
+    <td valign="top">📱 <strong>内嵌小组件</strong><br/>在页面上嵌入 YouTube、Spotify、SoundCloud、Vimeo、Bandcamp、Dailymotion、Twitch、Rumble 等</td>
     <td valign="top">🎯 <strong>QR 码</strong><br/>自动生成，自定义颜色，中心嵌入头像或 favicon，SVG/PNG 最高 1024px</td>
   </tr>
   <tr>
@@ -76,7 +76,7 @@
 - **🖼️ 社交预览（OG）图片** - 根据页面主题自动渲染分享卡片，也可上传自定义图片并控制适配、位置与缩放
 - **✏️ 自定义 CSS** - 通过原生 CSS 注入精细调整你的页面
 - **📧 邮件收集** - 在公共页面收集订阅者邮箱，导出为 CSV
-- **🔔 更新通知** - 有新版本时仪表盘横幅会提醒你。不回传数据，不自动更新
+- **🔔 更新通知** - 有新版本时仪表盘横幅会提醒你。应用每天检查一次项目网站以发现新版本。不会从你的实例发送任何用户数据，不自动更新
 - **🔑 快速管理面板** - 以上所有功能，尽在一个简洁、即时的仪表盘
 
 - **🌐 自定义域名** - 将自有域名绑定到页面；独占或中心范围，自动 canonical 重定向，严格的管理后台主机锁定

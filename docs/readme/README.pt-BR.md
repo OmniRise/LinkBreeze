@@ -42,14 +42,14 @@
   </tr>
   <tr>
     <td valign="top">📊 <strong>Análises com Privacidade em Primeiro Lugar</strong><br/>Visualizações, cliques, origens, dispositivos. Sem cookies, IPs com hash, limpeza automática</td>
-    <td valign="top">🧭 <strong>Assistente de Migração</strong><br/>Importe do Linktree, Bento, Hopp.bio, LittleLink ou de qualquer exportação HTML/JSON</td>
+    <td valign="top">🧭 <strong>Assistente de Migração</strong><br/>Importe do Linktree, Bento, Beacons, Taplink, Hopp.bio, LittleLink, Solo.to e mais, ou de qualquer exportação HTML/JSON</td>
   </tr>
   <tr>
     <td valign="top">🔒 <strong>Auto-Hospedado</strong><br/>Seus dados, seu servidor. Sem rastreadores, sem anúncios, sem assinatura</td>
-    <td valign="top">🐳 <strong>Instalação com Um Comando</strong><br/>Um comando curl. Detecta Docker ou Podman automaticamente e você já está no ar</td>
+    <td valign="top">🐳 <strong>Instalação com Um Comando</strong><br/>Um comando curl. Precisa de Docker e você já está no ar</td>
   </tr>
   <tr>
-    <td valign="top">📱 <strong>Widgets Incorporados</strong><br/>YouTube, Spotify, SoundCloud, Vimeo e Bandcamp na sua página</td>
+    <td valign="top">📱 <strong>Widgets Incorporados</strong><br/>YouTube, Spotify, SoundCloud, Vimeo, Bandcamp, Dailymotion, Twitch, Rumble e mais na sua página</td>
     <td valign="top">🎯 <strong>Códigos QR</strong><br/>Gerados automaticamente, cores personalizáveis, avatar ou favicon no centro, SVG/PNG até 1024px</td>
   </tr>
   <tr>
@@ -76,7 +76,7 @@
 - **🖼️ Imagens de Pré-visualização Social (OG)** - Cartões de compartilhamento gerados automaticamente a partir do tema da sua página, ou envie a sua com controle de ajuste, posição e zoom
 - **✏️ CSS Personalizado** - Ajuste fino da sua página com injeção de CSS puro
 - **📧 Captura de E-mails** - Colete e-mails de inscritos na sua página pública, exporte para CSV
-- **🔔 Notificações de Atualização** - Banner no painel quando uma nova versão estiver disponível. Sem phone-home, sem atualização automática
+- **🔔 Notificações de Atualização** - Banner no painel quando uma nova versão estiver disponível. O app verifica o site do projeto uma vez por dia em busca de novas versões. Nenhum dado de usuário sai da sua instância, sem atualização automática
 - **🔑 Painel Admin Rápido** - Tudo acima a partir de um painel limpo e instantâneo
 
 - **🌐 Domínios personalizados** - Aponte seus próprios domínios para páginas; escopo exclusivo ou hub, redirecionamentos canônicos automáticos, bloqueio de admin estrito por host

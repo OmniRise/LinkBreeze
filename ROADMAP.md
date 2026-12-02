@@ -10,11 +10,10 @@ Feature requests are welcome - open an issue or join the [Discord](https://disco
 
 - **Shared notification layer** (#13) - webhook notifications that any feature can plug into (analytics milestones today, more tomorrow), with Discord, Slack, Telegram and ntfy payloads. Code-complete on develop, shipping in v1.7.
 
-- **More embed providers** - grow the embed widget beyond YouTube, Spotify, Vimeo, SoundCloud and Bandcamp: TikTok, Odysee, Google Forms, Tally, Cal.com, Google Maps, and generic Open Graph previews for any other URL. Dailymotion, Twitch, Rumble and GitHub repo cards shipped in v1.6.2. Discord and Slack integrations ride the shared notification layer (#13).
+- **More embed providers** - TikTok, Odysee, Google Forms (with forms.gle short links), Tally, Cal.com and Google Maps shipped in v1.6.3, with click-to-open tiles where a full iframe does not fit. Still to build: generic Open Graph previews for any other URL. Dailymotion, Twitch, Rumble and GitHub repo cards shipped in v1.6.2.
 
 - **Link tags and saved filters** - tag links by campaign, product, client or lifecycle stage, save filter queries to the dashboard, and use tags as the foundation for bulk operations, conversion goals and smart ordering.
 
-- **Social proof counters** - optional aggregate counters next to public links. Real numbers only.
 
 - **Structured analytics injection** - provider dropdown wrapping the existing script allowlist (EXTRA_SCRIPT_SRC).
 

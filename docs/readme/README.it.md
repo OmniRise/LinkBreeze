@@ -42,14 +42,14 @@
   </tr>
   <tr>
     <td valign="top">📊 <strong>Analytics Privacy-first</strong><br/>Visualizzazioni, click, referrer, dispositivi. Senza cookie, IP con hash, eliminati automaticamente</td>
-    <td valign="top">🧭 <strong>Migrazione Guidata</strong><br/>Importa da Linktree, Bento, Hopp.bio, LittleLink o da qualsiasi esportazione HTML/JSON</td>
+    <td valign="top">🧭 <strong>Migrazione Guidata</strong><br/>Importa da Linktree, Bento, Beacons, Taplink, Hopp.bio, LittleLink, Solo.to e altri, o da qualsiasi esportazione HTML/JSON</td>
   </tr>
   <tr>
     <td valign="top">🔒 <strong>Self-Hosted</strong><br/>I tuoi dati, il tuo server. Niente tracker, niente pubblicità, niente abbonamento</td>
-    <td valign="top">🐳 <strong>Installazione con un Comando</strong><br/>Un comando curl. Rileva automaticamente Docker o Podman e sei online</td>
+    <td valign="top">🐳 <strong>Installazione con un Comando</strong><br/>Un comando curl. Richiede Docker e sei online</td>
   </tr>
   <tr>
-    <td valign="top">📱 <strong>Widget Incorporati</strong><br/>YouTube, Spotify, SoundCloud, Vimeo e Bandcamp sulla tua pagina</td>
+    <td valign="top">📱 <strong>Widget Incorporati</strong><br/>YouTube, Spotify, SoundCloud, Vimeo, Bandcamp, Dailymotion, Twitch, Rumble e altri sulla tua pagina</td>
     <td valign="top">🎯 <strong>Codici QR</strong><br/>Generati automaticamente, colori personalizzati, avatar o favicon al centro, SVG/PNG fino a 1024px</td>
   </tr>
   <tr>
@@ -76,7 +76,7 @@
 - **🖼️ Immagini di Anteprima Social (OG)** - Card di condivisione generate automaticamente dal tema della tua pagina, oppure carica le tue con controllo di adattamento, posizione e zoom
 - **✏️ CSS Personalizzato** - Rifinisci la tua pagina con iniezione di CSS grezzo
 - **📧 Raccolta Email** - Raccogli le email degli iscritti sulla tua pagina pubblica, esporta in CSV
-- **🔔 Notifiche di Aggiornamento** - Banner nella dashboard quando è disponibile una nuova versione. Nessun phone-home, nessun aggiornamento automatico
+- **🔔 Notifiche di Aggiornamento** - Banner nella dashboard quando è disponibile una nuova versione. L'app controlla il sito del progetto una volta al giorno per verificare le nuove versioni. Nessun dato utente lascia la tua istanza, nessun aggiornamento automatico
 - **🔑 Pannello Admin Veloce** - Tutto quanto sopra da una dashboard pulita e istantanea
 
 - **🌐 Domini Personalizzati** - Collega i tuoi domini alle pagine; scope esclusivo o hub, reindirizzamenti canonici automatici, rigoroso blocco dell'host admin

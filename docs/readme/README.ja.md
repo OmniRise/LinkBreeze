@@ -42,14 +42,14 @@
   </tr>
   <tr>
     <td valign="top">📊 <strong>プライバシー重視のアナリティクス</strong><br/>閲覧数、クリック数、リファラー、デバイスを計測。Cookie不使用、IPはハッシュ化、自動削除</td>
-    <td valign="top">🧭 <strong>移行ウィザード</strong><br/>Linktree、Bento、Hopp.bio、LittleLinkまたは任意のHTML/JSONエクスポートからインポート</td>
+    <td valign="top">🧭 <strong>移行ウィザード</strong><br/>Linktree、Bento、Beacons、Taplink、Hopp.bio、LittleLink、Solo.toなど、または任意のHTML/JSONエクスポートからインポート</td>
   </tr>
   <tr>
     <td valign="top">🔒 <strong>セルフホスト</strong><br/>データもサーバーも自分のものに。トラッカーなし、広告なし、サブスクリプションなし</td>
-    <td valign="top">🐳 <strong>ワンコマンドインストール</strong><br/>curlコマンド1つ。DockerかPodmanを自動判定してすぐに公開</td>
+    <td valign="top">🐳 <strong>ワンコマンドインストール</strong><br/>curlコマンド1つ。Dockerがあればすぐに公開</td>
   </tr>
   <tr>
-    <td valign="top">📱 <strong>埋め込みウィジェット</strong><br/>YouTube、Spotify、SoundCloud、Vimeo、Bandcampをページに埋め込み</td>
+    <td valign="top">📱 <strong>埋め込みウィジェット</strong><br/>YouTube、Spotify、SoundCloud、Vimeo、Bandcamp、Dailymotion、Twitch、Rumbleなどをページに埋め込み</td>
     <td valign="top">🎯 <strong>QRコード</strong><br/>自動生成、色のカスタマイズ、中央にアバターまたはファビコン、SVG/PNGで最大1024px</td>
   </tr>
   <tr>
@@ -76,7 +76,7 @@
 - **🖼️ ソーシャルプレビュー(OG)画像** - ページのテーマから自動レンダリングされるシェアカード。フィット、位置、ズームを制御してオリジナル画像をアップロードすることも可能
 - **✏️ カスタムCSS** - 生CSSの注入でページを微調整
 - **📧 メールアドレス収集** - 公開ページで購読者のメールアドレスを収集、CSVエクスポート対応
-- **🔔 アップデート通知** - 新バージョンがあるとダッシュボードにバナーを表示。外部への通信なし、自動更新なし
+- **🔔 アップデート通知** - 新バージョンがあるとダッシュボードにバナーを表示。アプリは1日に1回プロジェクトのウェブサイトを確認して新バージョンを検出します。ユーザーデータは一切外部に送信されず、自動更新もなし
 - **🔑 高速な管理パネル** - 上記のすべてを1つのクリーンで即時応答のダッシュボードから操作
 
 - **🌐 カスタムドメイン** - 自分のドメインをページに紐付け。排他/ハブのスコープ選択、正規リダイレクトの自動化、厳格な管理ホストロック

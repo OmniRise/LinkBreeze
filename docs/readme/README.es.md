@@ -42,14 +42,14 @@
   </tr>
   <tr>
     <td valign="top">📊 <strong>Estadísticas que priorizan la privacidad</strong><br/>Visualizaciones, clics, referentes y dispositivos. Sin cookies, IP cifradas con hash, purgado automático</td>
-    <td valign="top">🧭 <strong>Asistente de migración</strong><br/>Importa desde Linktree, Bento, Hopp.bio, LittleLink o cualquier exportación HTML/JSON</td>
+    <td valign="top">🧭 <strong>Asistente de migración</strong><br/>Importa desde Linktree, Bento, Beacons, Taplink, Hopp.bio, LittleLink, Solo.to y más, o cualquier exportación HTML/JSON</td>
   </tr>
   <tr>
     <td valign="top">🔒 <strong>Autoalojado</strong><br/>Tus datos, tu servidor. Sin rastreadores, sin anuncios, sin suscripción</td>
-    <td valign="top">🐳 <strong>Instalación con un solo comando</strong><br/>Un comando curl. Detecta Docker o Podman automáticamente y ya estás en línea</td>
+    <td valign="top">🐳 <strong>Instalación con un solo comando</strong><br/>Un comando curl. Necesita Docker y ya estás en línea</td>
   </tr>
   <tr>
-    <td valign="top">📱 <strong>Widgets integrados</strong><br/>YouTube, Spotify, SoundCloud, Vimeo y Bandcamp en tu página</td>
+    <td valign="top">📱 <strong>Widgets integrados</strong><br/>YouTube, Spotify, SoundCloud, Vimeo, Bandcamp, Dailymotion, Twitch, Rumble y más en tu página</td>
     <td valign="top">🎯 <strong>Códigos QR</strong><br/>Generados automáticamente, colores personalizados, avatar o favicon en el centro, SVG/PNG hasta 1024px</td>
   </tr>
   <tr>
@@ -76,7 +76,7 @@
 - **🖼️ Imágenes de vista previa (OG)** - Tarjetas para compartir generadas automáticamente a partir del tema de tu página, o sube la tuya con control de ajuste, posición y zoom
 - **✏️ CSS personalizado** - Ajusta tu página al detalle mediante inyección de CSS sin procesar
 - **📧 Recopilación de correos electrónicos** - Recopila los correos de tus suscriptores en tu página pública y expórtalos a CSV
-- **🔔 Notificaciones de actualización** - Banner en el panel cuando hay una nueva versión disponible. Sin conexiones automáticas ni actualizaciones automáticas
+- **🔔 Notificaciones de actualización** - Banner en el panel cuando hay una nueva versión disponible. La app consulta el sitio web del proyecto para buscar nuevas versiones una vez al día. Ningún dato de usuario sale de tu instancia, sin actualizaciones automáticas
 - **🔑 Panel de administración rápido** - Todo lo anterior desde un panel limpio e instantáneo
 
 - **🌐 Dominios personalizados** - Apunta tus propios dominios a páginas; alcance exclusivo o hub, redirecciones canónicas automáticas, bloqueo de admin estricto por host

@@ -42,14 +42,14 @@
   </tr>
   <tr>
     <td valign="top">📊 <strong>Statistiques respectueuses de la vie privée</strong><br/>Vues, clics, référents, appareils. Sans cookies, IP hachées, purge automatique</td>
-    <td valign="top">🧭 <strong>Assistant de migration</strong><br/>Importez depuis Linktree, Bento, Hopp.bio, LittleLink ou n'importe quel export HTML/JSON</td>
+    <td valign="top">🧭 <strong>Assistant de migration</strong><br/>Importez depuis Linktree, Bento, Beacons, Taplink, Hopp.bio, LittleLink, Solo.to et plus, ou n'importe quel export HTML/JSON</td>
   </tr>
   <tr>
     <td valign="top">🔒 <strong>Auto-hébergé</strong><br/>Vos données, votre serveur. Aucun traceur, aucune pub, aucun abonnement</td>
-    <td valign="top">🐳 <strong>Installation en une commande</strong><br/>Une seule commande curl. Détecte automatiquement Docker ou Podman et vous êtes en ligne</td>
+    <td valign="top">🐳 <strong>Installation en une commande</strong><br/>Une seule commande curl. Nécessite Docker et vous êtes en ligne</td>
   </tr>
   <tr>
-    <td valign="top">📱 <strong>Widgets intégrés</strong><br/>YouTube, Spotify, SoundCloud, Vimeo et Bandcamp directement sur votre page</td>
+    <td valign="top">📱 <strong>Widgets intégrés</strong><br/>YouTube, Spotify, SoundCloud, Vimeo, Bandcamp, Dailymotion, Twitch, Rumble et plus directement sur votre page</td>
     <td valign="top">🎯 <strong>QR codes</strong><br/>Générés automatiquement, couleurs personnalisables, avatar ou favicon au centre, SVG/PNG jusqu'à 1024 px</td>
   </tr>
   <tr>
@@ -76,7 +76,7 @@
 - **🖼️ Images d'aperçu social (OG)** - Cartes de partage générées automatiquement à partir du thème de votre page, ou téléversez la vôtre avec un contrôle du recadrage, de la position et du zoom
 - **✏️ CSS personnalisé** - Ajustez votre page au pixel près avec une injection de CSS brut
 - **📧 Collecte d'e-mails** - Recueillez les e-mails des abonnés sur votre page publique, export en CSV
-- **🔔 Notifications de mise à jour** - Un bandeau du tableau de bord quand une nouvelle version est disponible. Pas de phone-home, pas de mise à jour automatique
+- **🔔 Notifications de mise à jour** - Un bandeau du tableau de bord quand une nouvelle version est disponible. L'application consulte le site du projet une fois par jour pour vérifier les nouvelles versions. Aucune donnée utilisateur ne quitte votre instance, pas de mise à jour automatique
 - **🔑 Panneau d'administration rapide** - Tout ce qui précède depuis un tableau de bord propre et instantané
 
 - **🌐 Domaines personnalisés** - Associez vos propres domaines à vos pages ; portée exclusive ou hub, redirections canoniques automatiques, verrou admin strict par hôte
