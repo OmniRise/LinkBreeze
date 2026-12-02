@@ -6,16 +6,16 @@ authoritative; translations may lag behind.
 | Language | File | Source commit (README.md) | Status |
 |----------|------|--------------------------|--------|
 | English | [README.md](../README.md) | — | authoritative |
-| العربية | [readme/README.ar.md](readme/README.ar.md) | `6fefc485aac5df9b947b60098ab8858c0b04d42c` | in review |
-| 中文 | [readme/README.zh.md](readme/README.zh.md) | `6fefc485aac5df9b947b60098ab8858c0b04d42c` | in review |
-| Français | [readme/README.fr.md](readme/README.fr.md) | `6fefc485aac5df9b947b60098ab8858c0b04d42c` | in review |
-| Deutsch | [readme/README.de.md](readme/README.de.md) | `6fefc485aac5df9b947b60098ab8858c0b04d42c` | in review |
-| Italiano | [readme/README.it.md](readme/README.it.md) | `6fefc485aac5df9b947b60098ab8858c0b04d42c` | in review |
-| 日本語 | [readme/README.ja.md](readme/README.ja.md) | `6fefc485aac5df9b947b60098ab8858c0b04d42c` | in review |
-| Português (Brasil) | [readme/README.pt-BR.md](readme/README.pt-BR.md) | `6fefc485aac5df9b947b60098ab8858c0b04d42c` | in review |
-| Русский | [readme/README.ru.md](readme/README.ru.md) | `6fefc485aac5df9b947b60098ab8858c0b04d42c` | in review |
-| Español | [readme/README.es.md](readme/README.es.md) | `6fefc485aac5df9b947b60098ab8858c0b04d42c` | in review |
-| Türkçe | [readme/README.tr.md](readme/README.tr.md) | `6fefc485aac5df9b947b60098ab8858c0b04d42c` | in review |
+| العربية | [readme/README.ar.md](readme/README.ar.md) | `222f47ad3c2d7fe5a0d585a015c6f58fa8559542` | in review |
+| 中文 | [readme/README.zh.md](readme/README.zh.md) | `222f47ad3c2d7fe5a0d585a015c6f58fa8559542` | in review |
+| Français | [readme/README.fr.md](readme/README.fr.md) | `222f47ad3c2d7fe5a0d585a015c6f58fa8559542` | in review |
+| Deutsch | [readme/README.de.md](readme/README.de.md) | `222f47ad3c2d7fe5a0d585a015c6f58fa8559542` | in review |
+| Italiano | [readme/README.it.md](readme/README.it.md) | `222f47ad3c2d7fe5a0d585a015c6f58fa8559542` | in review |
+| 日本語 | [readme/README.ja.md](readme/README.ja.md) | `222f47ad3c2d7fe5a0d585a015c6f58fa8559542` | in review |
+| Português (Brasil) | [readme/README.pt-BR.md](readme/README.pt-BR.md) | `222f47ad3c2d7fe5a0d585a015c6f58fa8559542` | in review |
+| Русский | [readme/README.ru.md](readme/README.ru.md) | `222f47ad3c2d7fe5a0d585a015c6f58fa8559542` | in review |
+| Español | [readme/README.es.md](readme/README.es.md) | `222f47ad3c2d7fe5a0d585a015c6f58fa8559542` | in review |
+| Türkçe | [readme/README.tr.md](readme/README.tr.md) | `222f47ad3c2d7fe5a0d585a015c6f58fa8559542` | in review |
 
 ## Keeping translations fresh
 
