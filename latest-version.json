@@ -1,6 +1,6 @@
 {
-  "version": "1.6.2",
-  "releasedAt": "2026-11-24",
-  "url": "https://github.com/OmniRise/LinkBreeze/releases/tag/v1.6.2",
-  "notes": "A security release plus new embeds. Security: the OIDC callback now binds every SSO flow to the browser that started it (GHSA-5gx8-3hch-6m2f), closing an account-linking CSRF that could hand a logged-in victim's account, admin included, to an attacker through their own IdP identity; instances with SSO configured should update promptly. New embeds: Dailymotion, Twitch, Rumble and GitHub repo cards join YouTube, Spotify, Vimeo, SoundCloud and Bandcamp, and unknown embed URLs now render as clickable cards instead of disappearing. Also fixes Rich-preview Open Graph truncation at apostrophes and a dependency group bump."
+  "version": "1.6.3",
+  "releasedAt": "2026-12-02",
+  "url": "https://github.com/OmniRise/LinkBreeze/releases/tag/v1.6.3",
+  "notes": "New About tab in Settings gathers project links, the Discord community and Ko-fi support in one place, and the admin sidebar draws branched connectors under the Settings menu. Embed providers expand again: TikTok, Odysee, Google Forms short links, Tally, Cal.com and Google Maps, with click-to-open tiles where a full iframe does not fit, and optional real-numbers-only social proof counters join public pages. A design-polish batch lands app-wide: reduced-motion is honored everywhere, layout-property animations are gone, themed 404s and scrollbars, and the docs get a full overhaul. node-forge is updated to 1.4.4 for a low-severity RSA parsing advisory (GHSA-w73w-hhm4-q25p), plus the usual dependency group and security hardening already on main."
 }
