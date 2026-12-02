@@ -121,6 +121,14 @@ const nextConfig: NextConfig = {
 
   // Tree-shake large barrel-export packages to reduce client bundle size.
   experimental: {
+    // Next 16 ships the Turbopack dev filesystem cache (.next persistence)
+    // ON by default. Its cache state corrupts across HMR recompiles: pages
+    // — public ones included — start fully reloading themselves ~2x/second
+    // in dev (verified twice: loop returns after edits even on a fresh
+    // .next; gone with the cache off). Dev-only flag; production builds
+    // never touch it. The cost is slower cold starts after a restart.
+    turbopackFileSystemCacheForDev: false,
+
     optimizePackageImports: [
       "lucide-react",
       "recharts",
