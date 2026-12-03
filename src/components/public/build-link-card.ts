@@ -184,9 +184,11 @@ function buildContentRow(link: LinkRow, countHtml: string | null): string {
       <span style="display:flex;align-items:center;justify-content:var(--lb-justify, center);font-weight:${fontWeight};font-size:${fontSize};letter-spacing:var(--lb-letter-spacing)">${title}</span>
       ${description}
     </span>
+    <span style="display:inline-flex;align-items:center;gap:8px;margin-left:12px;flex-shrink:0">
     ${countHtml ?? ""}
     ${icon}
-    <span aria-hidden="true" style="margin-left:10px;opacity:.6;font-size:18px;color:var(--lb-accent)">${isPopupType(link.type) ? "&#8250;" : "&#8599;"}</span>`;
+    <span aria-hidden="true" style="width:20px;height:20px;display:inline-flex;align-items:center;justify-content:center;font-size:16px;line-height:1;opacity:.65;color:var(--lb-accent)">${isPopupType(link.type) ? "&#8250;" : "&#8599;"}</span>
+    </span>`;
 }
 
 /**
@@ -257,7 +259,7 @@ export function buildLinkCardHtml(options: {
     const clicks = link.clicksCount ?? 0;
     if (shouldShowBadge(clicks, socialProof.min)) {
       const iconSvg = lucideIconSvg("mouse-pointer-click", 12);
-      countHtml = `<span title="${esc(countTitle(clicks))}" style="margin:0 8px 0 10px;opacity:.7;font-size:calc(var(--lb-font-size) - 2px);display:inline-flex;align-items:center;gap:4px;color:var(--lb-text-muted);white-space:nowrap">${iconSvg ?? ""}<span>${esc(formatCount(clicks))}</span></span>`;
+      countHtml = `<span title="${esc(countTitle(clicks))}" style="opacity:.65;font-size:calc(var(--lb-font-size) - 2px);display:inline-flex;align-items:center;gap:4px;color:var(--lb-text-muted);white-space:nowrap">${iconSvg ?? ""}<span>${esc(formatCount(clicks))}</span></span>`;
     }
   }
 

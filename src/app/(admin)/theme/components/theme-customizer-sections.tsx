@@ -68,7 +68,7 @@ export function BackgroundSection({
 
   return (
     <section className="flex flex-col gap-4">
-      <h3 className="text-sm font-semibold">{t("background")}</h3>
+      <h3 className="text-sm font-semibold">{t("backgroundStyle")}</h3>
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
         <SelectField
           label={t("typeLabel")}
@@ -315,7 +315,7 @@ export function TypographySection({
 
   return (
     <section className="flex flex-col gap-4">
-      <h3 className="text-sm font-semibold">{t("typography")}</h3>
+      {/* No h3: this section is the sole "Typography" tab body — the tab pill already names it. */}
       <FontChips value={s.fontFamily} onChange={(v) => set({ fontFamily: v })} customFonts={customFonts} />
       {fontFaceCss ? (
         <style dangerouslySetInnerHTML={{ __html: fontFaceCss }} />
@@ -559,7 +559,7 @@ export function EffectsSection({ s, set }: { s: CustomizerState; set: SetFn }) {
   const t = useTranslations("theme");
   return (
     <section className="flex flex-col gap-4">
-      <h3 className="text-sm font-semibold">{t("effects")}</h3>
+      <h3 className="text-sm font-semibold">{t("glowAndMotion")}</h3>
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         <ToggleField label={t("glow")} name="glow" checked={s.glow === "true"} onChange={(v) => set({ glow: v ? "true" : "false" })} />
         <ToggleField label={t("noiseTexture")} name="noise" checked={s.noise === "true"} onChange={(v) => set({ noise: v ? "true" : "false" })} />

@@ -281,6 +281,13 @@
       "when": 1966777761800,
       "tag": "0040_social_proof",
       "breakpoints": true
+    },
+    {
+      "idx": 40,
+      "version": "6",
+      "when": 1966777761900,
+      "tag": "0041_theme_contrast",
+      "breakpoints": true
     }
   ]
 }

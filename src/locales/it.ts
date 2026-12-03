@@ -1,7 +1,7 @@
 /**
  * Italiano — locale admin UI.
  *
- * lastSyncedHash: 5ea9ceddde5c ← rigenerato da `npm run i18n:check -- --update`
+ * lastSyncedHash: 361e25ab8a1f ← rigenerato da `npm run i18n:check -- --update`
  * (mismatch = source inglese modificato, risincronizzare questo file)
  */
 import type { Messages } from "./en";
@@ -137,7 +137,7 @@ const it: Messages = {
     subtitleRetention: "Analitiche degli ultimi {range} giorni (dati conservati {retention} giorni)",
     welcomeTitle: "Benvenuto nella tua dashboard",
     welcomeBody: "La tua pagina è online su /{slug}. Aggiungi il tuo primo link per iniziare a raccogliere analitiche.",
-    addFirstLink: "Aggiungi il tuo primo link",
+
     importExisting: "Importa la tua pagina esistente",
     subscribersLink: "{count, plural, one {# iscritto} other {# iscritti}}",
     subscribersTitle: "Iscritti email — apre Impostazioni → Dati",
@@ -602,6 +602,7 @@ const it: Messages = {
     secondary: "Secondario",
     text: "Testo",
     background: "Sfondo",
+    backgroundStyle: "Stile dello sfondo",
     cardBackground: "Sfondo card",
     cardBorder: "Bordo card",
     cardStyle: "Stile card",
@@ -611,6 +612,7 @@ const it: Messages = {
     containerWidth: "Larghezza contenitore",
     borderWidth: "Spessore bordo",
     effects: "Effetti",
+    glowAndMotion: "Bagliore e movimento",
     hoverEffect: "Effetto hover",
     revealAnimation: "Animazione di ingresso",
     noiseTexture: "Texture a rumore",
@@ -620,7 +622,7 @@ const it: Messages = {
     overlayColor: "Colore overlay",
     overlayOpacity: "Opacità overlay",
     opacity: "Opacità",
-    typography: "Tipografia",
+
     fontScale: "Scala del font",
     letterSpacing: "Spaziatura lettere",
     cardFontToggle: "Usa un font diverso per le card",
@@ -761,7 +763,7 @@ const it: Messages = {
     },
 
     general: {
-      privacyPlaceholder: "# Informativa sulla privacy\\n\\nQuesta pagina utilizza analitiche che rispettano la privacy...",
+      privacyPlaceholder: "# Informativa sulla privacy\n\nQuesta pagina utilizza analitiche che rispettano la privacy...",
       saving: "Salvataggio…",
       saved: "Salvato",
             socialProofTitle: "Prova sociale",

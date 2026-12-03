@@ -498,12 +498,33 @@ export default async function PublicPage({ params }: PageProps) {
               </section>
             ))
           ) : (
-            <p
-              className="text-center text-sm"
-              style={{ color: "var(--lb-text-muted)" }}
+            /* Themed empty state: quiet card using the page's own tokens, so an
+               unpublished page still reads as intentional (was a bare <p>). */
+            <div
+              className="mx-auto flex max-w-md flex-col items-center gap-3 px-6 py-10 text-center"
+              style={{
+                background: "var(--lb-card-bg)",
+                border: "var(--lb-border-width, 1px) solid var(--lb-card-border)",
+                borderRadius: "var(--lb-card-radius, 16px)",
+              }}
             >
-              No links yet.
-            </p>
+              <span
+                aria-hidden="true"
+                className="flex size-12 items-center justify-center rounded-full"
+                style={{
+                  background: "color-mix(in srgb, var(--lb-accent) 14%, transparent)",
+                  color: "var(--lb-accent)",
+                }}
+              >
+                <LucideIcon name="link" size={20} />
+              </span>
+              <p className="text-sm font-medium" style={{ color: "var(--lb-text)" }}>
+                No links yet.
+              </p>
+              <p className="text-xs" style={{ color: "var(--lb-text-muted)" }}>
+                Check back soon.
+              </p>
+            </div>
           )}
         </div>
 

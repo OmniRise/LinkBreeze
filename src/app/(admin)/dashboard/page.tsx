@@ -10,7 +10,6 @@ import {
   MonitorSmartphone,
   Share2,
   Minus,
-  Plus,
   DownloadCloud,
   Sparkles,
   Mail,
@@ -420,12 +419,8 @@ export default async function DashboardPage({
             </p>
           </div>
           <div className="flex flex-wrap items-center justify-center gap-2">
-            <Link
-              href="/links"
-              className="inline-flex items-center gap-2 rounded-lg bg-violet px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-violet/90"
-            >
-              <Plus className="size-4" /> {t("addFirstLink")}
-            </Link>
+            {/* "Add your first link" lives in the onboarding checklist above —
+                a second primary CTA for the same step duplicated the ask. */}
             <Link
               href="/settings?tab=data"
               className="inline-flex items-center gap-2 rounded-lg border border-border px-4 py-2 text-sm font-medium transition-colors hover:bg-muted"
