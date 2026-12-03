@@ -323,8 +323,13 @@ export default async function PublicPage({ params }: PageProps) {
   });
 
   // Map page row → ProfileRow-compatible object for ProfileHeader.
+  // Unfinished-page fallbacks (#8): a page with no name yet renders the slug
+  // as the display name (which also feeds ProfileHeader's letter-avatar
+  // fallback), so a fresh page looks deliberate instead of showing a bare
+  // "?" placeholder. Empty bio renders nothing (ProfileHeader already
+  // conditions on it).
   const profileCompat = {
-    displayName: page.title,
+    displayName: page.title?.trim() || slug,
     bio: page.bio,
     avatarUrl: page.avatarUrl,
     bannerUrl: page.bannerUrl,

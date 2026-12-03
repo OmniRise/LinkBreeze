@@ -9,16 +9,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Save feedback on the links page** — adding or editing a link now shows a success toast. The first link's toast points at the next setup step (name and bio) instead of a bare "done".
 - **Themed empty state on public pages** — a page with no links yet now renders a quiet card in the page's own theme (accent icon, "No links yet.", a short hint) instead of a bare line of text.
 
 ### Changed
 
+- **The Featured toggle explains itself** — switching it on shows "Highlighted on your public page." right under the toggle.
+- **Link thumbnails accept a file upload next to the URL paste** — the last image field that was paste-only; favicon, OG image, avatar, banner, background and custom icons already had uploads.
 - **Public link cards: one aligned action cluster** — the icon (favicon, picked icon or letter avatar), the click count and the arrow now share fixed 20px slots with uniform gaps and one opacity, instead of hand-tuned margins per element. Navigation cards keep the ↗ arrow and popup cards the › chevron, both centered in the same slot.
 - **Glassmorphism preset cards are now dark frosted glass** — the old bright translucent cards sat over a saturated mesh background and left muted text between 1.2:1 and 2.1:1 contrast, far below the WCAG 4.5:1 bar. The dark card lifts muted text above 5:1 and titles above 7:1 on every background stop, computed worst-case. Existing instances pick the fix up through migration 0041; pages that customized their own theme are untouched.
 - **Frutiger Aero muted text darkened one step** — it measured 3.0:1 on the brightest background stop; the darker teal passes 4.9:1 or better on both stops (also migration 0041).
 
 ### Fixed
 
+- **New pages shipped without the "Powered by LinkBreeze" footer** — the real table default was an empty string, and on fresh installs migration 0007 seeds the default page before the footer column even exists, so page creation never applied the attribution. New pages now get it at creation, and migration 0042 backfills existing pages whose footer is still empty; an operator who deliberately blanked it can blank it again after updating.
+- **A page with no name yet showed a "?" placeholder and no name** — it now falls back to the page slug and a letter avatar, so an unfinished page reads as intentional.
 - The privacy-policy textarea in Settings showed its placeholder as one line with literal `\n\n` characters in every language; the placeholder now renders as real multi-line markdown.
 - The dashboard welcome card and the onboarding checklist both asked you to add your first link; the welcome card now leaves that step to the checklist and keeps only the import action.
 - The theme customizer repeated the active tab's name as a section heading ("Background" under "Background"); headings now name their content, and the one that simply restated the tab is gone.

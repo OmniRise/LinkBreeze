@@ -34,6 +34,7 @@ import { LinkDialog } from "./components/link-dialog";
 import { DeleteLinkDialog } from "./components/delete-link-dialog";
 import { SectionDialog } from "./components/section-dialog";
 import { DeleteSectionDialog } from "./components/delete-section-dialog";
+import { SuccessToast } from "@/components/ui/success-toast";
 
 /** Sections are droppable containers identified by `section:<id>` / `section:null`. */
 function sectionDndId(sectionId: number | null): string {
@@ -173,6 +174,9 @@ export function LinksManager({
   const [sectionList, setSectionList] = React.useState<LinkSectionRow[]>(sections);
   const [dialogOpen, setDialogOpen] = React.useState(false);
   const [editing, setEditing] = React.useState<LinkRow | null>(null);
+  // Save feedback (#5): created vs updated wording; the FIRST link nudge
+  // points at the next checklist step (name + bio) instead of a bare "done".
+  const [toastMsg, setToastMsg] = React.useState<string | null>(null);
   const [deleting, setDeleting] = React.useState<LinkRow | null>(null);
   const [deleteOpen, setDeleteOpen] = React.useState(false);
   const [sectionDialogOpen, setSectionDialogOpen] = React.useState(false);
@@ -418,6 +422,15 @@ export function LinksManager({
           setDialogOpen(v);
           if (!v) reloadPreview();
         }}
+        onSaved={({ created }) => {
+          setToastMsg(
+            created
+              ? items.length === 0
+                ? t("firstLinkNudge")
+                : t("linkAdded")
+              : t("linkUpdated"),
+          );
+        }}
         editing={editing}
         pageId={pageId}
         sections={sectionList}
@@ -449,6 +462,9 @@ export function LinksManager({
           if (!v) reloadPreview();
         }}
       />
+      {toastMsg ? (
+        <SuccessToast message={toastMsg} onDismiss={() => setToastMsg(null)} />
+      ) : null}
     </div>
   );
 }

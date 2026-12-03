@@ -217,6 +217,11 @@ const en = {
 
 
     featured: "Featured",
+    featuredHint: "Highlighted on your public page.",
+    uploadImage: "Upload",
+    linkAdded: "Link added.",
+    linkUpdated: "Link updated.",
+    firstLinkNudge: "Your page is live — now set your name and bio.",
 
     active: "Active",
 

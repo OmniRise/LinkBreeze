@@ -183,8 +183,10 @@ describe("computeAbEditorInitial (#81 E.40/E.46)", () => {
     // Nothing that closes/refreshes may sit INSIDE the failure guard path:
     expect(guard).not.toContain("onOpenChange(false)");
     expect(guard).not.toContain("router.refresh()");
-    // ...and the close DOES happen after the guard, on the success path.
-    const afterGuard = dialog.slice(end, end + 200);
+    // ...and the close DOES happen after the guard, on the success path
+    // (the onSaved toast callback sits between the clear and the close —
+    // window covers clear → draft-clear → onSaved → refresh → close).
+    const afterGuard = dialog.slice(end, end + 320);
     expect(afterGuard).toContain("onOpenChange(false)");
   });
 

@@ -115,6 +115,7 @@ export async function ensureDefaultPage(): Promise<PageRow> {
       badgeText: profileRow?.badgeText ?? null,
       socialLinks: profileRow?.socialLinks ?? "[]",
       themeId: activeTheme?.id ?? null,
+      footerText: DEFAULT_FOOTER_TEXT,
       orderIndex: 0,
       isDefault: true,
       isPublished: true,
@@ -159,9 +160,19 @@ export interface CreatePageInput {
   slug: string;
   title?: string;
   bio?: string;
+  /** Footer attribution line. Absent = the default attribution applies. */
+  footerText?: string;
   /** #124: owning account. Absent/null = legacy unowned page (admin-managed). */
   userId?: number | null;
 }
+
+/**
+ * Attribution default for NEW pages. The schema-level default never reached
+ * the real table DDL (`footer_text DEFAULT ''`), so every created page used
+ * to ship with an empty footer — set it explicitly at creation time.
+ * Existing pages with an empty footer are left alone (may be deliberate).
+ */
+export const DEFAULT_FOOTER_TEXT = "Powered by LinkBreeze";
 
 export async function createPage(data: CreatePageInput): Promise<PageRow> {
   await ensureDefaultPage();
@@ -174,6 +185,7 @@ export async function createPage(data: CreatePageInput): Promise<PageRow> {
       slug: data.slug,
       title: data.title ?? "",
       bio: data.bio ?? "",
+      footerText: data.footerText ?? DEFAULT_FOOTER_TEXT,
       orderIndex: nextOrder,
       isDefault: false,
       isPublished: true,

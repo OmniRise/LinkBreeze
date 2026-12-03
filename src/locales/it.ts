@@ -1,7 +1,7 @@
 /**
  * Italiano — locale admin UI.
  *
- * lastSyncedHash: 361e25ab8a1f ← rigenerato da `npm run i18n:check -- --update`
+ * lastSyncedHash: 669d33efa7d7 ← rigenerato da `npm run i18n:check -- --update`
  * (mismatch = source inglese modificato, risincronizzare questo file)
  */
 import type { Messages } from "./en";
@@ -209,6 +209,11 @@ const it: Messages = {
 
 
     featured: "In evidenza",
+    featuredHint: "In evidenza sulla tua pagina pubblica.",
+    uploadImage: "Carica",
+    linkAdded: "Collegamento aggiunto.",
+    linkUpdated: "Collegamento aggiornato.",
+    firstLinkNudge: "La tua pagina è online — imposta ora nome e bio.",
 
     active: "Attivo",
 

@@ -49,6 +49,7 @@ import {
 } from "@/server/actions/links";
 import { useSavedAction } from "@/hooks/use-saved-action";
 import { previewOgData } from "@/server/actions/og-preview";
+import { uploadLinkImage } from "@/server/actions/uploads";
 import { AbTestEditor } from "./ab-test-editor";
 import { CardPreview, PopupBodyPreview } from "./card-preview";
 import {
@@ -83,6 +84,12 @@ export interface LinkDialogProps {
   /** Page's resolved theme row — drives the 1:1 live card preview. */
   pageTheme?: ThemeRow | null;
   pageSlug?: string | null;
+  /**
+   * Called once after a successful save, BEFORE the dialog closes —
+   * the parent shows the success toast (created vs updated wording,
+   * first-link onboarding nudge).
+   */
+  onSaved?: (info: { created: boolean }) => void;
 }
 
 function SectionSelect({
@@ -223,7 +230,7 @@ function SlugField({
   );
 }
 
-export function LinkDialog({ open, onOpenChange, editing, pageId, sections = [], pageTheme, pageSlug }: LinkDialogProps) {
+export function LinkDialog({ open, onOpenChange, editing, pageId, sections = [], pageTheme, pageSlug, onSaved }: LinkDialogProps) {
   const t = useTranslations("linksPage");
   const tCommon = useTranslations("common");
   const [pending, startTransition] = React.useTransition();
@@ -244,6 +251,9 @@ export function LinkDialog({ open, onOpenChange, editing, pageId, sections = [],
   const [customIconUrl, setCustomIconUrl] = React.useState(editing?.iconMode === "custom" ? editing.customIconUrl ?? "" : "");
   const [iconFileName, setIconFileName] = React.useState("");
   const iconFileRef = React.useRef<HTMLInputElement>(null);
+  // Thumbnail upload (paste a URL OR upload a file — #10 generalized).
+  const [uploadingImage, setUploadingImage] = React.useState(false);
+  const imageFileRef = React.useRef<HTMLInputElement>(null);
   // True once a NEW file is chosen in this session (drives preview swap).
   const [hasNewIconFile, setHasNewIconFile] = React.useState(false);
   const [cardStyle, setCardStyle] = React.useState<"compact" | "rich">(
@@ -555,6 +565,7 @@ export function LinkDialog({ open, onOpenChange, editing, pageId, sections = [],
       setActionError(null);
       // Saved — the draft has served its purpose.
       clearLinkDraft(pageId, editing?.id);
+      onSaved?.({ created: !editing });
       router.refresh();
       onOpenChange(false);
     });
@@ -1036,14 +1047,45 @@ export function LinkDialog({ open, onOpenChange, editing, pageId, sections = [],
                 </FormField>
 
                 <FormField label={t("thumbnail")} htmlFor="imageUrl">
-                  <Input
-                    id="imageUrl"
-                    name="imageUrl"
-                    value={imageValue}
-                    onChange={(e) => setImageValue(e.target.value)}
-                    maxLength={2048}
-                    placeholder="https://example.com/image.jpg"
-                  />
+                  <div className="flex gap-2">
+                    <Input
+                      id="imageUrl"
+                      name="imageUrl"
+                      value={imageValue}
+                      onChange={(e) => setImageValue(e.target.value)}
+                      maxLength={2048}
+                      placeholder="https://example.com/image.jpg"
+                    />
+                    <input
+                      ref={imageFileRef}
+                      type="file"
+                      accept=".jpg,.jpeg,.png,.webp,.gif,.avif"
+                      className="hidden"
+                      onChange={async () => {
+                        const file = imageFileRef.current?.files?.[0];
+                        if (!file) return;
+                        const fd = new FormData();
+                        fd.set("file", file);
+                        setUploadingImage(true);
+                        try {
+                          const res = await uploadLinkImage(fd);
+                          if (res.success) setImageValue(res.url);
+                          else setActionError(res.error ?? null);
+                        } finally {
+                          setUploadingImage(false);
+                          if (imageFileRef.current) imageFileRef.current.value = "";
+                        }
+                      }}
+                    />
+                    <Button
+                      type="button"
+                      variant="outline"
+                      disabled={uploadingImage}
+                      onClick={() => imageFileRef.current?.click()}
+                    >
+                      {uploadingImage ? tCommon("saving") : t("uploadImage")}
+                    </Button>
+                  </div>
                 </FormField>
               </div>
               ) : null}
@@ -1242,11 +1284,16 @@ export function LinkDialog({ open, onOpenChange, editing, pageId, sections = [],
             {/* Sticky footer: always-visible actions + the two booleans people
                 actually flip while adding a link. */}
             <div className="flex shrink-0 flex-wrap items-center justify-between gap-x-4 gap-y-2 border-t border-border bg-muted/50 px-5 py-3">
-              <div className="flex items-center gap-4">
-                <label className="flex items-center gap-2 text-sm text-muted-foreground">
-                  <Switch checked={highlighted} onCheckedChange={setHighlighted} />{t("featured")}</label>
-                <label className="flex items-center gap-2 text-sm text-muted-foreground">
-                  <Switch checked={active} onCheckedChange={setActive} />{t("active")}</label>
+              <div className="flex flex-col gap-1">
+                <div className="flex items-center gap-4">
+                  <label className="flex items-center gap-2 text-sm text-muted-foreground">
+                    <Switch checked={highlighted} onCheckedChange={setHighlighted} />{t("featured")}</label>
+                  <label className="flex items-center gap-2 text-sm text-muted-foreground">
+                    <Switch checked={active} onCheckedChange={setActive} />{t("active")}</label>
+                </div>
+                {highlighted ? (
+                  <p className="text-xs text-muted-foreground">{t("featuredHint")}</p>
+                ) : null}
               </div>
               <div className="ms-auto flex gap-2">
                 <Button variant="outline" type="button" onClick={() => onOpenChange(false)}>
