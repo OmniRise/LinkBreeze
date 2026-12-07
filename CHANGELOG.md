@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.6.4] - 2026-12-07
+
 ### Added
 
 - **Markdown formatting toolbar for popup text and the privacy policy** (reported by @stuff-by-rene) — writing popup-card bodies and the privacy policy no longer requires memorizing tokens: a toolbar above the textarea wraps the current selection with bold, italic, code, links, headings, bullet and numbered lists or a divider, with Ctrl/Cmd+B, Ctrl/Cmd+I and Ctrl/Cmd+K shortcuts, and every edit applies through the selection-replace path that keeps the browser's native undo working. The toolbar offers exactly what the public renderer supports — nothing that would silently render as literal text. Tooltips are a vendored warm-tooltip interaction whose colors ride the admin theme tokens and whose motion collapses under `prefers-reduced-motion`; the same shared editor now serves the link dialog's popup-text field and the Settings privacy-policy field (both previously bare textareas). Adds the `motion` package as an admin-side dependency. Verified by 20 new unit tests on the selection algebra, the full lint/tsc/vitest suite, an all-locale i18n parity check, and a live-browser pass over both surfaces including an SSR regression in the vendored tooltip (transform evaluation touching `window` during server render) caught and fixed there.
