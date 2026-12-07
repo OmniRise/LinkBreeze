@@ -1,7 +1,7 @@
 /**
  * Italiano — locale admin UI.
  *
- * lastSyncedHash: 669d33efa7d7 ← rigenerato da `npm run i18n:check -- --update`
+ * lastSyncedHash: 80486749ab85 ← rigenerato da `npm run i18n:check -- --update`
  * (mismatch = source inglese modificato, risincronizzare questo file)
  */
 import type { Messages } from "./en";
@@ -15,6 +15,19 @@ const it: Messages = {
 
   localePicker: {
     label: "Lingua",
+  },
+
+  markdownToolbar: {
+    toolbarLabel: "Formattazione",
+    bold: "Grassetto",
+    italic: "Corsivo",
+    code: "Codice",
+    link: "Link",
+    h1: "Titolo 1",
+    h2: "Titolo 2",
+    ul: "Elenco puntato",
+    ol: "Elenco numerato",
+    hr: "Separatore",
   },
 
   common: {

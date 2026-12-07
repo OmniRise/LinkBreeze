@@ -12,6 +12,7 @@ import { Button } from "@/components/ui/button";
 import { useTranslations } from "next-intl";
 import { Input } from "@/components/ui/input";
 import { FormField } from "@/components/ui/form-field";
+import { MarkdownEditor } from "@/components/admin/markdown-editor";
 import { Switch } from "@/components/ui/switch";
 import {
   Dialog,
@@ -992,10 +993,11 @@ export function LinkDialog({ open, onOpenChange, editing, pageId, sections = [],
               {/* #93 popup cards: body text (markdown subset) + optional CTA
                   label. The URL field above doubles as CTA target (text) or
                   place/address input (location) — labels swap per type. The
-                  live popup-body rendering lives in the preview pane. */}
+                  live popup-body rendering lives in the preview pane. The
+                  shared MarkdownEditor adds the formatting toolbar. */}
               {isPopupType ? (
                 <FormField label={t("popupTextLabel")} htmlFor="popupText" required={isTextPopup}>
-                  <textarea
+                  <MarkdownEditor
                     id="popupText"
                     name="popupText"
                     value={isTextPopup ? popupText : undefined}
@@ -1004,17 +1006,9 @@ export function LinkDialog({ open, onOpenChange, editing, pageId, sections = [],
                     rows={isTextPopup ? 8 : 6}
                     maxLength={5000}
                     placeholder={t("phPopupText")}
-                    className="flex min-h-[120px] w-full rounded-md border border-border bg-background px-3 py-2 text-sm shadow-sm outline-none transition-colors placeholder:text-muted-foreground focus-visible:border-violet focus-visible:ring-2 focus-visible:ring-violet/20 disabled:cursor-not-allowed disabled:opacity-50"
+                    footer={isTextPopup}
+                    textareaClassName="flex min-h-[120px] w-full rounded-md border border-border bg-background px-3 py-2 text-sm shadow-sm outline-none transition-colors placeholder:text-muted-foreground focus-visible:border-violet focus-visible:ring-2 focus-visible:ring-violet/20 disabled:cursor-not-allowed disabled:opacity-50"
                   />
-                  {isTextPopup ? (
-                    /* Syntax hint (literal markdown tokens, no translation) + char counter. */
-                    <div className="mt-1.5 flex items-center justify-between gap-3 text-[11px] text-muted-foreground">
-                      <span className="truncate font-mono">
-                        **b** · *i* · `code` · [link](url) · # h · - list · 1. list · ---
-                      </span>
-                      <span className="shrink-0 tabular-nums">{popupText.length}/5000</span>
-                    </div>
-                  ) : null}
                 </FormField>
               ) : null}
               {isPopupType ? (
