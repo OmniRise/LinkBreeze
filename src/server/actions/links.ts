@@ -8,6 +8,7 @@ import { demoGuard } from "@/lib/demo-guard";
 import { isAllowedLinkUrl, buildMapsUrl, isMapsShortLink } from "@/lib/link-url";
 import { z } from "zod";
 import { linkSchema } from "@/lib/validation/link";
+import { parsePopupFooterInput } from "@/lib/popup-footer";
 import { LOCALE_COOKIE } from "@/i18n/config";
 import { fetchAndCacheFavicon, extractDomain } from "@/lib/favicon";
 import { saveIconUpload, isLucideName, type IconMode } from "@/lib/link-icons";
@@ -354,6 +355,15 @@ export async function createLink(formData: FormData): Promise<ActionResult> {
       // #93 popup fields (null for classic link types).
       popupText: d.type === "text" || d.type === "location" ? (d.popupText || null) : null,
       ctaLabel: popup.ctaLabel,
+      // Protected popup footer (off by default; null pair for classic types).
+      ...parsePopupFooterInput(
+        {
+          popupFooterEnabled: formData.get("popupFooterEnabled"),
+          popupFooterSource: formData.get("popupFooterSource"),
+          popupFooterText: formData.get("popupFooterText"),
+        },
+        d.type,
+      ),
       redirectSlug: slug.slug,
       vcardConfig,
     });
@@ -483,6 +493,17 @@ export async function updateLink(formData: FormData): Promise<ActionResult> {
       // #93 popup fields (null for classic link types).
       popupText: d.type === "text" || d.type === "location" ? (d.popupText || null) : null,
       ctaLabel: popup.ctaLabel,
+      // Protected popup footer (off by default; null pair for classic types).
+      // Always written — the dialog submits the checkbox on every popup save,
+      // so unchecking persists the OFF pair like any other boolean.
+      ...parsePopupFooterInput(
+        {
+          popupFooterEnabled: formData.get("popupFooterEnabled"),
+          popupFooterSource: formData.get("popupFooterSource"),
+          popupFooterText: formData.get("popupFooterText"),
+        },
+        d.type,
+      ),
       // #96: only included when the form carried the field (tri-state).
       ...(redirectSlug !== undefined ? { redirectSlug } : {}),
       ...(vcardConfig !== undefined ? { vcardConfig } : {}),

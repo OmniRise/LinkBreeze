@@ -53,6 +53,7 @@ import { previewOgData } from "@/server/actions/og-preview";
 import { uploadLinkImage } from "@/server/actions/uploads";
 import { AbTestEditor } from "./ab-test-editor";
 import { CardPreview, PopupBodyPreview } from "./card-preview";
+import { POPUP_FOOTER_TEXT_MAX, resolvePopupFooter } from "@/lib/popup-footer";
 import {
   loadLinkDraft,
   saveLinkDraft,
@@ -85,6 +86,8 @@ export interface LinkDialogProps {
   /** Page's resolved theme row — drives the 1:1 live card preview. */
   pageTheme?: ThemeRow | null;
   pageSlug?: string | null;
+  /** Page footerText — the source for 'page' popup footers (live preview). */
+  pageFooterText?: string | null;
   /**
    * Called once after a successful save, BEFORE the dialog closes —
    * the parent shows the success toast (created vs updated wording,
@@ -231,7 +234,7 @@ function SlugField({
   );
 }
 
-export function LinkDialog({ open, onOpenChange, editing, pageId, sections = [], pageTheme, pageSlug, onSaved }: LinkDialogProps) {
+export function LinkDialog({ open, onOpenChange, editing, pageId, sections = [], pageTheme, pageSlug, pageFooterText, onSaved }: LinkDialogProps) {
   const t = useTranslations("linksPage");
   const tCommon = useTranslations("common");
   const [pending, startTransition] = React.useTransition();
@@ -304,6 +307,16 @@ export function LinkDialog({ open, onOpenChange, editing, pageId, sections = [],
   // section choice (lifted from SectionSelect) and the slug mirror — all
   // included in the sessionStorage draft (see link-drafts.ts).
   const [ctaLabelValue, setCtaLabelValue] = React.useState(editing?.ctaLabel ?? "");
+  // Protected popup footer: off by default; 'page' reuses the page's
+  // footerText, 'custom' carries a per-link string (kept OUT of popupText so
+  // it can't be deleted by editing the body).
+  const [popupFooterEnabled, setPopupFooterEnabled] = React.useState(
+    !!editing?.popupFooterSource,
+  );
+  const [popupFooterSource, setPopupFooterSource] = React.useState<"page" | "custom">(
+    editing?.popupFooterSource === "page" ? "page" : "custom",
+  );
+  const [popupFooterText, setPopupFooterText] = React.useState(editing?.popupFooterText ?? "");
   const [sectionValue, setSectionValue] = React.useState(
     editing?.sectionId ? String(editing.sectionId) : "none",
   );
@@ -354,6 +367,9 @@ export function LinkDialog({ open, onOpenChange, editing, pageId, sections = [],
     setDescValue(editing?.description ?? "");
     setImageValue(editing?.imageUrl ?? "");
     setCtaLabelValue(editing?.ctaLabel ?? "");
+    setPopupFooterEnabled(!!editing?.popupFooterSource);
+    setPopupFooterSource(editing?.popupFooterSource === "page" ? "page" : "custom");
+    setPopupFooterText(editing?.popupFooterText ?? "");
     setSectionValue(editing?.sectionId ? String(editing.sectionId) : "none");
     setSlugValue("");
     setVcardMode(storedVCard ? "custom" : "page");
@@ -395,6 +411,9 @@ export function LinkDialog({ open, onOpenChange, editing, pageId, sections = [],
         if (typeof draft.showUTM === "boolean") setShowUTM(draft.showUTM);
         if (typeof draft.popupText === "string") setPopupText(draft.popupText);
         if (typeof draft.ctaLabel === "string") setCtaLabelValue(draft.ctaLabel);
+        if (typeof draft.popupFooterEnabled === "boolean") setPopupFooterEnabled(draft.popupFooterEnabled);
+        if (draft.popupFooterSource === "page" || draft.popupFooterSource === "custom") setPopupFooterSource(draft.popupFooterSource);
+        if (typeof draft.popupFooterText === "string") setPopupFooterText(draft.popupFooterText);
         if (draft.sectionValue) setSectionValue(draft.sectionValue);
         if (typeof draft.slug === "string") setSlugValue(draft.slug);
         setDraftRestored(true);
@@ -431,6 +450,9 @@ export function LinkDialog({ open, onOpenChange, editing, pageId, sections = [],
       showUTM,
       popupText,
       ctaLabel: ctaLabelValue,
+      popupFooterEnabled,
+      popupFooterSource,
+      popupFooterText,
       sectionValue,
       slug: slugValue,
       vcardMode,
@@ -450,7 +472,8 @@ export function LinkDialog({ open, onOpenChange, editing, pageId, sections = [],
     return () => clearTimeout(timer);
   }, [open, pageId, editing, type, highlighted, active, scheduled, iconMode,
       lucidePick, customIconUrl, cardStyle, advancedOpen, titleValue, urlValue,
-      descValue, imageValue, showUTM, popupText, ctaLabelValue, sectionValue,
+      descValue, imageValue, showUTM, popupText, ctaLabelValue,
+      popupFooterEnabled, popupFooterSource, popupFooterText, sectionValue,
       slugValue, vcardMode, vcardOrg, vcardJob, vcardEmail, vcardPhone,
       vcardAddress]);
 
@@ -511,6 +534,22 @@ export function LinkDialog({ open, onOpenChange, editing, pageId, sections = [],
 
     formData.set("isHighlighted", highlighted ? "on" : "off");
     formData.set("isActive", active ? "on" : "off");
+    // Protected popup footer: the dialog always submits the trio on popup
+    // saves (unchecking persists the OFF pair server-side); non-popup types
+    // drop the fields entirely (the action nulls them anyway).
+    if (isPopupType) {
+      formData.set("popupFooterEnabled", popupFooterEnabled ? "on" : "off");
+      formData.set("popupFooterSource", popupFooterSource);
+      if (popupFooterEnabled && popupFooterSource === "custom") {
+        formData.set("popupFooterText", popupFooterText);
+      } else {
+        formData.delete("popupFooterText");
+      }
+    } else {
+      formData.delete("popupFooterEnabled");
+      formData.delete("popupFooterSource");
+      formData.delete("popupFooterText");
+    }
     formData.set("autoIcon", autoIcon ? "on" : "off");
     formData.set("cardStyle", cardStyle);
 
@@ -675,6 +714,11 @@ export function LinkDialog({ open, onOpenChange, editing, pageId, sections = [],
       cardStyle,
       popupText: popupText || null,
       ctaLabel: ctaLabelValue || null,
+      popupFooterSource: isPopupType && popupFooterEnabled ? popupFooterSource : null,
+      popupFooterText:
+        isPopupType && popupFooterEnabled && popupFooterSource === "custom"
+          ? popupFooterText || null
+          : null,
       redirectSlug: editing?.redirectSlug ?? null,
       abConfig: editing?.abConfig ?? null,
       vcardConfig: editing?.vcardConfig ?? null,
@@ -683,7 +727,8 @@ export function LinkDialog({ open, onOpenChange, editing, pageId, sections = [],
     }),
     [editing, pageId, type, titleValue, urlValue, descValue, iconMode, lucidePick,
       customIconUrl, hasNewIconFile, imageValue, active, cardStyle, popupText, highlighted,
-      autoIconUrl, ctaLabelValue, ogPreview],
+      autoIconUrl, ctaLabelValue, popupFooterEnabled, popupFooterSource, popupFooterText,
+      isPopupType, ogPreview],
   );
 
   // Peer fields that share a two-column row on wide panels (stack on mobile).
@@ -1024,6 +1069,71 @@ export function LinkDialog({ open, onOpenChange, editing, pageId, sections = [],
                 </FormField>
               ) : null}
 
+              {/* Protected popup footer: OFF by default, deliberately quiet —
+                  a single switch; the source + text controls only appear once
+                  enabled. The footer renders SEPARATELY from the popup body,
+                  so it survives body edits (consent notices, small print). */}
+              {isPopupType ? (
+                <div className="flex flex-col gap-3 rounded-lg border border-border/60 p-3">
+                  <label className="flex items-center gap-2 text-sm text-muted-foreground">
+                    <Switch checked={popupFooterEnabled} onCheckedChange={setPopupFooterEnabled} />
+                    {t("popupFooterLabel")}
+                  </label>
+                  {popupFooterEnabled ? (
+                    <>
+                      <div role="radiogroup" aria-label={t("popupFooterSourceLabel")} className="grid grid-cols-2 gap-2">
+                        <button
+                          type="button"
+                          role="radio"
+                          aria-checked={popupFooterSource === "page"}
+                          onClick={() => setPopupFooterSource("page")}
+                          className={`flex items-center justify-center rounded-lg border px-3 py-2 text-sm transition-colors ${
+                            popupFooterSource === "page"
+                              ? "border-violet bg-violet/5 text-foreground"
+                              : "border-border text-muted-foreground hover:border-muted-foreground/50 hover:text-foreground"
+                          }`}
+                        >
+                          {t("popupFooterSourcePage")}
+                        </button>
+                        <button
+                          type="button"
+                          role="radio"
+                          aria-checked={popupFooterSource === "custom"}
+                          onClick={() => setPopupFooterSource("custom")}
+                          className={`flex items-center justify-center rounded-lg border px-3 py-2 text-sm transition-colors ${
+                            popupFooterSource === "custom"
+                              ? "border-violet bg-violet/5 text-foreground"
+                              : "border-border text-muted-foreground hover:border-muted-foreground/50 hover:text-foreground"
+                          }`}
+                        >
+                          {t("popupFooterSourceCustom")}
+                        </button>
+                      </div>
+                      {popupFooterSource === "page" ? (
+                        <p className="text-xs text-muted-foreground">
+                          {pageFooterText?.trim()
+                            ? t("popupFooterPageHint")
+                            : t("popupFooterPageEmpty")}
+                        </p>
+                      ) : (
+                        <FormField label={t("popupFooterTextLabel")} htmlFor="popupFooterText">
+                          <textarea
+                            id="popupFooterText"
+                            name="popupFooterText"
+                            value={popupFooterText}
+                            onChange={(e) => setPopupFooterText(e.target.value)}
+                            rows={3}
+                            maxLength={POPUP_FOOTER_TEXT_MAX}
+                            placeholder={t("phPopupFooter")}
+                            className="flex min-h-[72px] w-full rounded-md border border-border bg-background px-3 py-2 text-sm shadow-sm outline-none transition-colors placeholder:text-muted-foreground focus-visible:border-violet focus-visible:ring-2 focus-visible:ring-violet/20"
+                          />
+                        </FormField>
+                      )}
+                    </>
+                  ) : null}
+                </div>
+              ) : null}
+
               {/* Description + Thumbnail: both optional one-liners — natural
                   peers on a shared row (stacked on narrow screens). Hidden for
                   dividers (#87): they render nothing but the themed line. */}
@@ -1310,14 +1420,23 @@ export function LinkDialog({ open, onOpenChange, editing, pageId, sections = [],
                 {t("preview")}
               </span>
               {isDivider ? null : (
-                <CardPreview link={previewLink} theme={pageTheme} pageSlug={pageSlug} />
+                <CardPreview
+                  link={previewLink}
+                  theme={pageTheme}
+                  pageSlug={pageSlug}
+                  pageFooterText={pageFooterText}
+                />
               )}
               {isTextPopup ? (
                 <>
                   <span className="text-[11px] font-semibold text-muted-foreground">
                     {t("popupTextLabel")}
                   </span>
-                  <PopupBodyPreview content={popupText} theme={pageTheme} />
+                  <PopupBodyPreview
+                    content={popupText}
+                    theme={pageTheme}
+                    footer={resolvePopupFooter(previewLink, pageFooterText)}
+                  />
                 </>
               ) : null}
             </div>

@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **Protected popup footer** — text and location popup cards can now show a footer line that lives OUTSIDE the editable popup body: a quiet switch in the link dialog turns it on (off by default, like every popup extra), and the content either comes from the page's existing footer text (Settings → Page → Footer, one place to maintain a shared consent notice) or a per-link custom string (markdown-lite subset, so a notice can carry a link, max 300 chars). The footer renders as a muted block under a hairline at the bottom of the dialog — deliberately quieter than the body — and survives every body edit because it is stored in its own columns (`popup_footer_source` / `popup_footer_text`, migration 0043). The REST API (v1) accepts both fields on create/PUT, the link-dialog live preview renders it exactly like the public dialog, and drafts persist the toggle across sheet reopen. Existing links are untouched (NULL = off). Verified by 14 new unit tests on resolution/parsing/escaping, an updated v1 contract snapshot, the full lint/tsc/vitest suite (1940 tests), an all-locale parity check, and a live-browser pass on a rendered page.
+
 ## [1.6.4] - 2026-12-07
 
 ### Added

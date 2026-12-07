@@ -1,6 +1,7 @@
 import type { LinkRow } from "@/server/queries";
 import { mapEmbedSrc } from "@/lib/link-url";
 import { renderMarkdownLiteString } from "@/lib/markdown-lite-string";
+import { resolvePopupFooter } from "@/lib/popup-footer";
 import type { ThemeInput } from "@/lib/theme-tokens";
 
 /**
@@ -72,13 +73,25 @@ export const POPUP_CLOSE = esc("this.closest('dialog').close('x')");
  * the theme's linkStyle so skin rules reach the dialog even where the
  * page-level mode classes (lb-gel-mode / lb-pixel-mode) don't apply.
  */
-export function buildPopupDialogHtml(link: LinkRow, theme?: ThemeInput): string {
+export function buildPopupDialogHtml(
+  link: LinkRow,
+  theme?: ThemeInput,
+  pageFooterText?: string | null,
+): string {
   const isLocation = link.type === "location";
   const mapSrc = isLocation ? mapEmbedSrc(link.url) : null;
 
   const body = (link.popupText ?? "").trim();
   const bodyHtml = body
     ? `<div class="lb-popup-body">${renderMarkdownLiteString(body)}</div>`
+    : "";
+
+  // Protected footer: muted block at the bottom, SEPARATE from the editable
+  // body (source: the page's footerText or a per-link custom string). Same
+  // markdown-lite subset as the body so a notice can carry a link.
+  const footer = resolvePopupFooter(link, pageFooterText);
+  const footerHtml = footer
+    ? `<div class="lb-popup-footer">${renderMarkdownLiteString(footer)}</div>`
     : "";
 
   // CTA — visually the email-capture subscribe button, verbatim recipe:
@@ -108,6 +121,7 @@ export function buildPopupDialogHtml(link: LinkRow, theme?: ThemeInput): string 
       <button type="button" class="lb-popup-close" onclick="${POPUP_CLOSE}" aria-label="Close">&#215;</button>
       <p class="lb-popup-title">${esc(link.title)}</p>
       ${bodyHtml}
+      ${footerHtml}
     </div>
     ${ctaHtml}
   </div>

@@ -368,6 +368,8 @@ export async function createLink(
         | "sectionId"
         | "popupText"
         | "ctaLabel"
+        | "popupFooterSource"
+        | "popupFooterText"
         | "redirectSlug"
         | "vcardConfig"
       >
@@ -402,6 +404,8 @@ export async function createLink(
       sectionId: data.sectionId ?? null,
       popupText: data.popupText ?? null,
       ctaLabel: data.ctaLabel ?? null,
+      popupFooterSource: data.popupFooterSource ?? null,
+      popupFooterText: data.popupFooterText ?? null,
       redirectSlug: data.redirectSlug ?? null,
       vcardConfig: data.vcardConfig ?? null,
       orderIndex: nextOrder,
@@ -433,6 +437,8 @@ export async function updateLink(
       | "sectionId"
       | "popupText"
       | "ctaLabel"
+      | "popupFooterSource"
+      | "popupFooterText"
       | "redirectSlug"
       | "abConfig"
       | "vcardConfig"

@@ -496,6 +496,7 @@ export default async function PublicPage({ params }: PageProps) {
                       baseDelayMs={delays[gi]?.links[li] ?? 0}
                       theme={themeInput}
                       pageSlug={slug}
+                      pageFooterText={page.footerText}
                       socialProof={spSocialProofForCards}
                     />
                   ),

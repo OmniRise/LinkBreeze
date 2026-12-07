@@ -9,6 +9,8 @@ interface LinkCardProps {
   baseDelayMs?: number;
   /** Page slug — resolves native vCard links to /api/vcard/<slug>. */
   pageSlug?: string | null;
+  /** Page footerText — the source for 'page' popup footers. */
+  pageFooterText?: string | null;
 }
 
 /**
@@ -25,9 +27,10 @@ export function LinkCard({
   theme,
   baseDelayMs = 0,
   pageSlug,
+  pageFooterText,
   socialProof,
 }: LinkCardProps & { socialProof?: { showLinks: boolean; min: number } }) {
-  const html = buildLinkCardHtml({ link, theme, index, baseDelayMs, pageSlug, socialProof });
+  const html = buildLinkCardHtml({ link, theme, index, baseDelayMs, pageSlug, pageFooterText, socialProof });
 
   return <div dangerouslySetInnerHTML={{ __html: html }} />;
 }

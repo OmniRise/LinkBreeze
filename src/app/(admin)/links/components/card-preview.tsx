@@ -24,12 +24,15 @@ export function CardPreview({
   link,
   theme,
   pageSlug,
+  pageFooterText,
 }: {
   link: LinkRow;
   /** The page's resolved theme row — real tokens, not approximations. */
   theme?: ThemeInput | null;
   /** Page slug — resolves native vCard links to /api/vcard/<slug>. */
   pageSlug?: string | null;
+  /** Page footerText — the source for 'page' popup footers. */
+  pageFooterText?: string | null;
 }) {
   const themeInput = React.useMemo<ThemeInput>(() => theme ?? {}, [theme]);
 
@@ -43,8 +46,8 @@ export function CardPreview({
   const cardHtml = React.useMemo(() => {
     return link.type === "divider"
       ? buildDividerHtml({ link, theme: themeInput, index: 0 })
-      : buildLinkCardHtml({ link, theme: themeInput, index: 0, pageSlug });
-  }, [link, themeInput, pageSlug]);
+      : buildLinkCardHtml({ link, theme: themeInput, index: 0, pageSlug, pageFooterText });
+  }, [link, themeInput, pageSlug, pageFooterText]);
 
   const varStyle = Object.entries(cssVars)
     .map(([k, v]) => `${k}:${v};`)
@@ -87,9 +90,12 @@ export function CardPreview({
 export function PopupBodyPreview({
   content,
   theme,
+  footer,
 }: {
   content: string;
   theme?: ThemeInput | null;
+  /** Protected popup footer — rendered muted under a hairline, like the public dialog. */
+  footer?: string | null;
 }) {
   const themeInput = React.useMemo<ThemeInput>(() => theme ?? {}, [theme]);
   const cssVars = React.useMemo(() => resolveThemeTokens(themeInput).cssVars, [themeInput]);
@@ -126,6 +132,11 @@ export function PopupBodyPreview({
             …
           </p>
         )}
+        {footer?.trim() ? (
+          <div className="lb-popup-footer mt-3 border-t pt-2">
+            <MarkdownLite content={footer} />
+          </div>
+        ) : null}
       </div>
     </div>
   );

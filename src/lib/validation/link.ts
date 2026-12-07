@@ -26,6 +26,12 @@ export const linkSchema = z
     // #93 popup cards: long body + optional CTA label (target = url column).
     popupText: z.string().max(5000).optional().nullable(),
     ctaLabel: z.string().max(80).optional().nullable(),
+    // Protected popup footer: source NULL/off ('page' | 'custom') + the
+    // custom text. Coherence (custom needs text) is normalized in
+    // parsePopupFooterInput, not rejected here -- older clients may send
+    // partial pairs and the stored state must stay valid.
+    popupFooterSource: z.enum(["page", "custom"]).optional().nullable(),
+    popupFooterText: z.string().max(300).optional().nullable(),
     // Custom vCard: raw per-link contact fields. The action layer encodes
     // them canonically (encodeVCardLinkConfig) — only vcard links store any.
     vcardOrganization: z.string().max(120).optional().nullable(),

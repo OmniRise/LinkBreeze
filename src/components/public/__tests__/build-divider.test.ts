@@ -31,6 +31,8 @@ const baseLink: LinkRow = {
   cardStyle: "compact",
   popupText: null,
   ctaLabel: null,
+  popupFooterSource: null,
+  popupFooterText: null,
   abConfig: null,
   vcardConfig: null,
   redirectSlug: null,

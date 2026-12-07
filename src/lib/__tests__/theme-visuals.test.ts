@@ -241,6 +241,8 @@ describe("gel link style", () => {
         cardStyle: "default",
         popupText: null,
         ctaLabel: null,
+        popupFooterSource: null,
+        popupFooterText: null,
         abConfig: null,
         vcardConfig: null,
         redirectSlug: null,
