@@ -14,6 +14,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **Dependency updates (#143)** — merged Dependabot's minimatch 11.0.8 → 11.0.10 bump, closing security alert #83 (GHSA-3924-r96c-gp9w, low severity): a proto key could bypass cache-key weighting in minimatch's shared matcher cache. The new version stays inside the existing `^11.0.1` range, so the change is lockfile-only with no code or behavior impact.
 - **The Featured toggle explains itself** — switching it on shows "Highlighted on your public page." right under the toggle.
 - **Link thumbnails accept a file upload next to the URL paste** — the last image field that was paste-only; favicon, OG image, avatar, banner, background and custom icons already had uploads.
 - **Public link cards: one aligned action cluster** — the icon (favicon, picked icon or letter avatar), the click count and the arrow now share fixed 20px slots with uniform gaps and one opacity, instead of hand-tuned margins per element. Navigation cards keep the ↗ arrow and popup cards the › chevron, both centered in the same slot.
