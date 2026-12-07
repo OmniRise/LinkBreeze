@@ -25,6 +25,19 @@ const en = {
     label: "Language",
   },
 
+  markdownToolbar: {
+    toolbarLabel: "Formatting",
+    bold: "Bold",
+    italic: "Italic",
+    code: "Code",
+    link: "Link",
+    h1: "Heading 1",
+    h2: "Heading 2",
+    ul: "Bullet list",
+    ol: "Numbered list",
+    hr: "Divider",
+  },
+
   common: {
     save: "Save",
     saving: "Saving…",

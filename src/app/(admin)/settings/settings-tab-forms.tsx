@@ -12,6 +12,7 @@ import { updatePageAction } from "@/server/actions/pages";
 import type { ThemeRow } from "@/server/queries";
 import { Input } from "@/components/ui/input";
 import { FormField } from "@/components/ui/form-field";
+import { MarkdownEditor } from "@/components/admin/markdown-editor";
 import {
   Card,
   CardContent,
@@ -249,15 +250,16 @@ export function GeneralTab({
             htmlFor="privacyPolicy"
             hint={t.rich("privacyHintRich", { slug, code: (chunk) => <code>{chunk}</code>, strong: (chunk) => <strong>{chunk}</strong>, em: (chunk) => <em>{chunk}</em> })}
           >
-            <textarea
+            <MarkdownEditor
               id="privacyPolicy"
               name="privacyPolicy"
               defaultValue={privacyPolicy}
               maxLength={20000}
               placeholder={t("privacyPlaceholder")}
               onChange={() => schedule()}
-              className="min-h-[160px] w-full rounded-lg border border-input bg-transparent px-2.5 py-2 font-mono text-sm transition-colors outline-none placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 md:text-sm dark:bg-input/30"
+              footer={false}
               spellCheck={false}
+              textareaClassName="min-h-[160px] w-full rounded-lg border border-input bg-transparent px-2.5 py-2 font-mono text-sm transition-colors outline-none placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 md:text-sm dark:bg-input/30"
             />
           </FormField>
         </CardContent>
