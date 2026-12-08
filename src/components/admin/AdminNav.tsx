@@ -10,6 +10,7 @@ import {
   Palette,
   Settings,
   ChevronDown,
+  ClipboardList,
   type LucideIcon,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -31,6 +32,7 @@ type NavItem = {
 const TOP_ITEMS: NavItem[] = [
   { href: "/dashboard", label: "dashboard", icon: LayoutDashboard },
   { href: "/links", label: "links", icon: LinkIcon },
+  { href: "/forms", label: "forms", icon: ClipboardList },
   { href: "/profile", label: "profile", icon: User },
 ];
 

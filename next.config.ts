@@ -208,7 +208,7 @@ const nextConfig: NextConfig = {
       },
       {
         // Admin pages should not be cached / framed.
-        source: "/(dashboard|links|profile|theme|settings)(:path*)?",
+        source: "/(dashboard|links|profile|theme|settings|forms)(:path*)?",
         headers: [
           ...securityHeaders,
           buildCsp(),

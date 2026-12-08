@@ -56,6 +56,10 @@
     <td width="50%" valign="top">🌐 <strong>Custom Domains</strong><br/>Bind your own domains to pages — visitors land on jane.com, no /slug</td>
     <td valign="top">⏰ <strong>Scheduled Backups</strong><br/>Daily/weekly/monthly app-internal backups with one-click restore, no cron needed</td>
   </tr>
+  <tr>
+    <td width="50%" valign="top">📝 <strong>Intake Forms</strong><br/>Contact forms with file uploads, drag-and-drop fields and webhook alerts. Works without JavaScript</td>
+    <td valign="top">💬 <strong>Webhook Notifications</strong><br/>Discord, Slack, Telegram, ntfy or generic JSON on milestones, submissions and instance events</td>
+  </tr>
 </table>
 
 
@@ -76,6 +80,7 @@
 - **🖼️ Social Preview (OG) Images** - Share cards auto-rendered from your page's theme, or upload your own with fit, position and zoom control
 - **✏️ Custom CSS** - Fine-tune your page with raw CSS injection
 - **📧 Email Capture** - Collect subscriber emails on your public page, export to CSV
+- **📝 Intake Forms** - Contact forms with 12 field types, file uploads and drag-and-drop fields. Server-rendered, so submissions work without JavaScript. Spam protection built in, CSV export included
 - **🔔 Update Notifications** - Dashboard banner when a new version is available. No phone-home, no auto-update
 - **🔔 Milestone Webhooks** - Get a Discord, Slack, Telegram or ntfy message when a page hits a click or view threshold. Setup guide in the [Webhook Notifications](#-webhook-notifications) section
 - **🔑 Fast Admin Panel** - Everything above from one clean, instant dashboard

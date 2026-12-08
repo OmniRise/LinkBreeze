@@ -339,6 +339,54 @@ a.lb-share-link:hover { color: var(--lb-text); }
   overflow-y: auto;
   overscroll-behavior: contain;
 }
+/* #125 forms: dialog holds a whole form — a bit wider than text/map cards. */
+.lb-popup-dialog.lb-form-dialog { width: min(92vw, 560px); }
+
+/* #125 forms: the between-cards bar. Deliberately DISTINCT from a link
+   card: reduced height, accent-tinted wash and border, a glyph instead of a
+   favicon, a FORM chip and a chevron — it reads as "opens a form", not as
+   a destination. Everything is token-driven, so every theme recolors it,
+   and the gel/pixel skin classes apply like on link cards. */
+.lb-form-bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 10px 14px;
+  background: color-mix(in srgb, var(--lb-accent) 12%, transparent);
+  border: var(--lb-border-width) solid
+    color-mix(in srgb, var(--lb-accent) 45%, var(--lb-card-border));
+  border-radius: var(--lb-card-radius);
+  color: var(--lb-text);
+  font-family: var(--lb-font);
+  font-size: var(--lb-font-size);
+  font-weight: var(--lb-font-weight);
+  cursor: pointer;
+  transition: filter 0.15s ease, transform 0.15s ease;
+}
+.lb-form-bar:hover { filter: brightness(1.18); }
+.lb-form-bar:active { transform: scale(0.985); }
+.lb-form-bar-glyph { display: flex; color: var(--lb-accent); }
+.lb-form-bar-title {
+  flex: 1 1 auto;
+  min-width: 0;
+  text-align: left;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.lb-form-bar-chip {
+  flex: none;
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  padding: 2px 7px;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--lb-accent) 55%, transparent);
+  color: var(--lb-accent);
+}
+.lb-form-bar-chevron { display: flex; color: var(--lb-text-muted); }
 .lb-popup-title {
   margin: 0 36px 8px 0;
   font-size: calc(var(--lb-font-size) + 4px);

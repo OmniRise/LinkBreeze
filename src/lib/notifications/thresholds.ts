@@ -8,6 +8,7 @@ import type { NotificationMetric } from "./events";
 export interface ThresholdCapableConfig {
   clicksThreshold: number | null;
   viewsThreshold: number | null;
+  formSubmissionsThreshold: number | null;
 }
 
 /** Threshold that applies to a metric on a config (null = metric off). */
@@ -17,6 +18,7 @@ export function thresholdFor(
 ): number | null {
   if (metric === "clicks") return config.clicksThreshold;
   if (metric === "views") return config.viewsThreshold;
+  if (metric === "form_submissions") return config.formSubmissionsThreshold;
   return null;
 }
 

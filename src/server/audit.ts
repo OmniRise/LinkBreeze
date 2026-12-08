@@ -36,6 +36,12 @@ export const AUDIT_ACTIONS = [
   "sso.unlinked",
   "sso.flow_mismatch",
   "settings.updated",
+  "form.created",
+  "form.updated",
+  "form.deleted",
+  "form.fields_updated",
+  "form.submission_deleted",
+  "form.submissions_cleared",
 ] as const;
 
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];

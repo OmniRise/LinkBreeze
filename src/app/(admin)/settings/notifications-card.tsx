@@ -24,8 +24,9 @@ import {
 
 const PROVIDERS = ["discord", "slack", "telegram", "ntfy", "generic"] as const;
 
-/** Checkbox contract per mode. Order fixes the settings-card layout. */
-const PAGE_EVENT_KINDS = ["milestones"] as const;
+/** Checkbox contract per mode. Order fixes the settings-card layout.
+ * Page kinds: milestone digests + intake-form events (#125). */
+const PAGE_EVENT_KINDS = ["milestones", "form_submission"] as const;
 const INSTANCE_EVENT_KINDS_UI: readonly InstanceEventKind[] = INSTANCE_EVENT_KINDS;
 
 // Scoped color-scheme + token styling: the app sets no global color-scheme,
@@ -250,6 +251,41 @@ export function NotificationsCard({
           ) : null}
           {!isInstance ? (
             <p className="text-xs text-muted-foreground">{t("thresholdHint")}</p>
+          ) : null}
+
+          {!isInstance ? (
+            <div className="grid gap-4 sm:grid-cols-2">
+              <div className="flex items-end gap-2 pb-1.5">
+                <input
+                  id="lb-webhook-form-each"
+                  name="formNotifyEach"
+                  type="checkbox"
+                  value="true"
+                  defaultChecked={initialConfig?.formNotifyEach === 1}
+                  className="size-4 accent-[var(--primary,theme(colors.violet.500))]"
+                  onChange={() => schedule()}
+                />
+                <label htmlFor="lb-webhook-form-each" className="text-sm font-medium">
+                  {t("formNotifyEach")}
+                </label>
+              </div>
+              <div className="flex flex-col gap-1.5">
+                <label htmlFor="lb-webhook-form-threshold" className="text-sm font-medium">
+                  {t("formSubmissionsThreshold")}
+                </label>
+                <input
+                  id="lb-webhook-form-threshold"
+                  name="formSubmissionsThreshold"
+                  type="number"
+                  min={1}
+                  step={1}
+                  defaultValue={initialConfig?.formSubmissionsThreshold ?? ""}
+                  placeholder="50"
+                  className={inputClasses}
+                  onChange={() => schedule()}
+                />
+              </div>
+            </div>
           ) : null}
 
           {saveError ? (

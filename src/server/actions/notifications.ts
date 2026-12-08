@@ -72,8 +72,8 @@ const saveSchema = z.object({
 });
 
 /** Collect + validate the checked `event` checkboxes into a canonical CSV.
- * Page configs default to "milestones" (the checkbox contract predates
- * instance events); instance configs must select at least one kind. */
+ * Page configs may subscribe to "milestones" and/or "form_submission";
+ * instance configs must select at least one kind. */
 function eventsCsv(formData: FormData, isInstance: boolean): string | null {
   const kinds = formData
     .getAll("event")
@@ -83,7 +83,11 @@ function eventsCsv(formData: FormData, isInstance: boolean): string | null {
     return isInstance ? null : "milestones";
   }
   for (const k of kinds) {
-    if (k !== "milestones" && !(INSTANCE_EVENT_KINDS as readonly string[]).includes(k)) {
+    if (
+      k !== "milestones" &&
+      k !== "form_submission" &&
+      !(INSTANCE_EVENT_KINDS as readonly string[]).includes(k)
+    ) {
       return null;
     }
   }
@@ -126,6 +130,10 @@ export async function saveNotificationConfigAction(
     enabled: d.enabled === "true",
     clicksThreshold: optionalThreshold(formData.get("clicksThreshold")),
     viewsThreshold: optionalThreshold(formData.get("viewsThreshold")),
+    formNotifyEach: formData.get("formNotifyEach") === "true" ? 1 : 0,
+    formSubmissionsThreshold: optionalThreshold(
+      formData.get("formSubmissionsThreshold"),
+    ),
   };
 
   const existing = d.pageId
@@ -168,13 +176,8 @@ export async function sendTestNotificationAction(
 
   const outcome = await deliverToWebhook(
     {
-      id: config.id,
-      url: config.url,
+      ...config,
       provider: config.provider as NotificationProvider,
-      events: config.events,
-      pageId: config.pageId,
-      clicksThreshold: config.clicksThreshold,
-      viewsThreshold: config.viewsThreshold,
     },
     {
       type: "test",

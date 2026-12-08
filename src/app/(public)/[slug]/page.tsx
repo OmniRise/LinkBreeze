@@ -25,6 +25,9 @@ import { LinkCard } from "@/components/public/LinkCard";
 import { DividerElement } from "@/components/public/DividerElement";
 import { EmbedWidget } from "@/components/public/EmbedWidget";
 import { EmailCapture } from "@/components/public/EmailCapture";
+import { FormBar } from "@/components/public/FormBar";
+import { FormBlock } from "@/components/public/FormBlock";
+import { getFormsForPageWithFields } from "@/server/queries/forms";
 import { SectionHeader } from "@/components/public/SectionHeader";
 import { getSetting } from "@/server/queries";
 import { SocialIcons } from "@/components/public/SocialIcons";
@@ -65,6 +68,7 @@ async function getOrigin(): Promise<string> {
 
 interface PageProps {
   params: Promise<{ slug: string }>;
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
 }
 
 export async function generateMetadata({
@@ -168,8 +172,9 @@ export async function generateMetadata({
   };
 }
 
-export default async function PublicPage({ params }: PageProps) {
+export default async function PublicPage({ params, searchParams }: PageProps) {
   const { slug: rawSlug } = await params;
+  const sp = await searchParams;
   const slug = decodeSlugParam(rawSlug);
   const page = await getPageBySlug(slug);
 
@@ -218,6 +223,15 @@ export default async function PublicPage({ params }: PageProps) {
 
   const activeLinks = await getActiveLinks(page.id);
   const sections = await getSectionsByPage(page.id);
+  // Intake forms (#125): positioned elements in the same (section, order)
+  // flow as links. Forms whose section has no rendered group (empty section
+  // or no links at all) fall back to the trailing uncategorized area.
+  const allForms = await getFormsForPageWithFields(page.id);
+  // Footer placement renders in the footer zone (after email capture),
+  // ordered within the zone; the flow ignores these forms entirely.
+  const footerForms = allForms
+    .filter((f) => f.form.placement === "footer")
+    .sort((a, b) => a.form.orderIndex - b.form.orderIndex);
 
   // Group links: uncategorized first, then each section in order. Empty
   // sections are dropped so no orphan headers render.
@@ -406,66 +420,157 @@ export default async function PublicPage({ params }: PageProps) {
           </div>
         ) : null}
 
+        {sp.ferr ? (
+          <p
+            className="mb-6 text-center text-xs"
+            style={{ color: "var(--lb-accent)" }}
+            role="alert"
+          >
+            {String(sp.ferr)}
+          </p>
+        ) : null}
+
         <div style={{ marginTop: "var(--lb-spacing)" }}>
-          {activeLinks.length > 0 ? (
-            groups.map((group, gi) => (
-              <section key={group.section?.id ?? "uncategorized"} style={{ marginBottom: "calc(var(--lb-spacing) * 1.5)" }}>
-                {group.section ? (
-                  <SectionHeader
-                    section={group.section}
-                    delayMs={delays[gi]?.header ?? 0}
-                    animationType={animate ? (theme?.animationType || "lift") : "none"}
-                    alignment={themeInput.alignment as "left" | "center" | "right" | undefined}
-                  />
+          {(() => {
+            // Flow forms only — footer forms render in the footer zone below.
+            const pageForms = allForms.filter((f) => f.form.placement !== "footer");
+            const formsFor = (sectionId: number | null) =>
+              pageForms
+                .filter((f) => (f.form.sectionId ?? null) === sectionId)
+                .sort((a, b) => a.form.orderIndex - b.form.orderIndex);
+            const renderForm = (f: (typeof pageForms)[number]) => (
+              <FormBar
+                key={f.form.id}
+                form={f.form}
+                fields={f.fields}
+                autoOpen={sp.fs === String(f.form.id)}
+              />
+            );
+            const hasContent = activeLinks.length > 0 || pageForms.length > 0;
+            if (!hasContent) {
+              return (
+                <p
+                  className="text-center text-sm"
+                  style={{ color: "var(--lb-text-muted)" }}
+                >
+                  No links yet.
+                </p>
+              );
+            }
+
+            const uncategorized = formsFor(null);
+            const orphanForms = pageForms.filter((f) => {
+              const sid = f.form.sectionId;
+              return sid !== null && !groups.some((g) => g.section?.id === sid);
+            });
+
+            return (
+              <>
+                {groups.map((group, gi) => {
+                  const groupForms = formsFor(group.section?.id ?? null);
+                  const items = [
+                    ...group.links.map((link, li) => ({
+                      order: link.orderIndex ?? 0,
+                      node: link.type === "embed" ? (
+                        <EmbedWidget
+                          key={link.id}
+                          url={link.url}
+                          title={link.title}
+                          index={0}
+                          baseDelayMs={delays[gi]?.links[li] ?? 0}
+                          animationType={theme?.animationType || "lift"}
+                          theme={themeInput}
+                          requestHost={requestHost}
+                        />
+                      ) : link.type === "divider" ? (
+                        <DividerElement
+                          key={link.id}
+                          link={link}
+                          index={0}
+                          baseDelayMs={delays[gi]?.links[li] ?? 0}
+                          theme={themeInput}
+                        />
+                      ) : (
+                        <LinkCard
+                          key={link.id}
+                          link={link}
+                          index={0}
+                          baseDelayMs={delays[gi]?.links[li] ?? 0}
+                          theme={themeInput}
+                          pageSlug={slug}
+                        />
+                      ),
+                    })),
+                    ...groupForms.map((f) => ({
+                      order: f.form.orderIndex ?? 0,
+                      node: (
+                        <FormBar
+                          key={f.form.id}
+                          form={f.form}
+                          fields={f.fields}
+                          autoOpen={sp.fs === String(f.form.id)}
+                        />
+                      ),
+                    })),
+                  ].sort((a, b) => a.order - b.order);
+
+                  return (
+                    <section
+                      key={group.section?.id ?? "uncategorized"}
+                      style={{ marginBottom: "calc(var(--lb-spacing) * 1.5)" }}
+                    >
+                      {group.section ? (
+                        <SectionHeader
+                          section={group.section}
+                          delayMs={delays[gi]?.header ?? 0}
+                          animationType={animate ? (theme?.animationType || "lift") : "none"}
+                          alignment={themeInput.alignment as "left" | "center" | "right" | undefined}
+                        />
+                      ) : null}
+                      {items.map((item, ii) => (
+                        <React.Fragment key={ii}>{item.node}</React.Fragment>
+                      ))}
+                    </section>
+                  );
+                })}
+                {orphanForms.length > 0 ? (
+                  <section style={{ marginBottom: "calc(var(--lb-spacing) * 1.5)" }}>
+                    {orphanForms.map((f) => renderForm(f))}
+                  </section>
                 ) : null}
-                {group.links.map((link, li) =>
-                  link.type === "embed" ? (
-                    <EmbedWidget
-                      key={link.id}
-                      url={link.url}
-                      title={link.title}
-                      index={0}
-                      baseDelayMs={delays[gi]?.links[li] ?? 0}
-                      animationType={theme?.animationType || "lift"}
-                      theme={themeInput}
-                      requestHost={requestHost}
-                    />
-                  ) : link.type === "divider" ? (
-                    <DividerElement
-                      key={link.id}
-                      link={link}
-                      index={0}
-                      baseDelayMs={delays[gi]?.links[li] ?? 0}
-                      theme={themeInput}
-                    />
-                  ) : (
-                    <LinkCard
-                      key={link.id}
-                      link={link}
-                      index={0}
-                      baseDelayMs={delays[gi]?.links[li] ?? 0}
-                      theme={themeInput}
-                      pageSlug={slug}
-                    />
-                  ),
-                )}
-              </section>
-            ))
-          ) : (
-            <p
-              className="text-center text-sm"
-              style={{ color: "var(--lb-text-muted)" }}
-            >
-              No links yet.
-            </p>
-          )}
+                {activeLinks.length === 0 && uncategorized.length > 0 ? (
+                  <section style={{ marginBottom: "calc(var(--lb-spacing) * 1.5)" }}>
+                    {uncategorized.map((f) => renderForm(f))}
+                  </section>
+                ) : null}
+              </>
+            );
+          })()}
         </div>
 
-        {page.emailCapture || page.shareEnabled ? (
+        {page.emailCapture || page.shareEnabled || footerForms.length > 0 ? (
           <div className="lb-footer-zone" data-lb-footer-zone>
             {page.emailCapture ? (
               <EmailCapture consentText={await getSetting("consentText")} />
             ) : null}
+
+            {footerForms.map((f) =>
+              f.form.displayMode === "inline" ? (
+                <FormBlock
+                  key={f.form.id}
+                  form={f.form}
+                  fields={f.fields}
+                  success={sp.fs === String(f.form.id)}
+                />
+              ) : (
+                <FormBar
+                  key={f.form.id}
+                  form={f.form}
+                  fields={f.fields}
+                  autoOpen={sp.fs === String(f.form.id)}
+                />
+              ),
+            )}
 
             {page.shareEnabled ? (
               <ShareBlock

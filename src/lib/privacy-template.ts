@@ -16,6 +16,10 @@ export interface PrivacyTemplateInput {
   hasAnalytics: boolean;
   /** Whether email capture is enabled on this page */
   hasEmailCapture: boolean;
+  /** Whether the page has intake forms (#125) a visitor can fill in */
+  hasForms?: boolean;
+  /** Whether any intake form accepts file uploads */
+  hasFormFileUploads?: boolean;
   /** Whether any links have embeds (YouTube, Spotify, etc.) */
   hasEmbeds: boolean;
   /** Whether an external analytics script is configured */
@@ -74,6 +78,21 @@ export function generatePrivacyPolicy(input: PrivacyTemplateInput): string {
       `If you choose to subscribe with your email address, it is stored in the site's database and may be used to send updates or newsletters. Your email is never sold or shared with third parties.`,
       ``,
       `You can request deletion of your email at any time. ${contactLine}`,
+      ``,
+    );
+  }
+
+  // Intake forms (#125)
+  if (input.hasForms) {
+    const uploadsNote = input.hasFormFileUploads
+      ? ` Some forms also accept file uploads; uploaded files are stored with the submission and are only visible to the site owner.`
+      : ``;
+    sections.push(
+      `## Contact Forms`,
+      ``,
+      `This page has contact forms you can fill in. If you submit a form, your answers are stored in the site's database so the site owner can read them. Please do not share information you would not want stored.${uploadsNote}`,
+      ``,
+      `You can ask for a submission to be deleted at any time. ${contactLine}`,
       ``,
     );
   }
