@@ -11,6 +11,13 @@ one-click catalog listings.
 | `truenas/` | TrueNAS 24.10+ Apps catalog | PR to `truenas/apps` from the `OmniRise/LinkBreeze-TrueNAS-App` fork |
 | `unraid/` | Unraid Community Applications | Public repo `OmniRise/LinkBreeze-Unraid-Templates`, submitted at ca.unraid.net/submit |
 
+Community packaging: [`LuYifei-TOS-Apps/tos-linkbreeze`](https://github.com/LuYifei-TOS-Apps/tos-linkbreeze)
+ships a TerraMaster TOS 7 package (x86_64 + aarch64). It is third-party
+maintained, pins the official image, and credits this project. There is no
+local manifest under `packaging/` for it — the packaging-sync workflow opens
+a version-bump issue there on each release instead (best-effort; see the
+workflow header for the token requirement).
+
 Policy: these catalogs are maintained by the project. Any other platform
 or hosting-provider deploy integration is community-PR territory (see
 ../.github/CONTRIBUTING.md).
