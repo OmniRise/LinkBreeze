@@ -144,7 +144,7 @@ export default async function AuditPage({
         <div className="overflow-x-auto rounded-lg border border-border">
           <table className="w-full text-sm">
             <thead>
-              <tr className="border-b border-border text-left text-xs uppercase tracking-wide text-muted-foreground">
+              <tr className="border-b border-border text-left text-xs text-muted-foreground">
                 <th className="px-3 py-2 font-medium">{t("when")}</th>
                 <th className="px-3 py-2 font-medium">{t("who")}</th>
                 <th className="px-3 py-2 font-medium">{t("what")}</th>

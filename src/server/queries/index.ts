@@ -34,6 +34,7 @@ import {
   desc,
   isNull,
   isNotNull,
+  inArray,
   sql,
 } from "drizzle-orm";
 
@@ -119,6 +120,7 @@ export async function ensureDefaultPage(): Promise<PageRow> {
       badgeText: profileRow?.badgeText ?? null,
       socialLinks: profileRow?.socialLinks ?? "[]",
       themeId: activeTheme?.id ?? null,
+      footerText: DEFAULT_FOOTER_TEXT,
       orderIndex: 0,
       isDefault: true,
       isPublished: true,
@@ -163,9 +165,19 @@ export interface CreatePageInput {
   slug: string;
   title?: string;
   bio?: string;
+  /** Footer attribution line. Absent = the default attribution applies. */
+  footerText?: string;
   /** #124: owning account. Absent/null = legacy unowned page (admin-managed). */
   userId?: number | null;
 }
+
+/**
+ * Attribution default for NEW pages. The schema-level default never reached
+ * the real table DDL (`footer_text DEFAULT ''`), so every created page used
+ * to ship with an empty footer — set it explicitly at creation time.
+ * Existing pages with an empty footer are left alone (may be deliberate).
+ */
+export const DEFAULT_FOOTER_TEXT = "Powered by LinkBreeze";
 
 export async function createPage(data: CreatePageInput): Promise<PageRow> {
   await ensureDefaultPage();
@@ -178,6 +190,7 @@ export async function createPage(data: CreatePageInput): Promise<PageRow> {
       slug: data.slug,
       title: data.title ?? "",
       bio: data.bio ?? "",
+      footerText: data.footerText ?? DEFAULT_FOOTER_TEXT,
       orderIndex: nextOrder,
       isDefault: false,
       isPublished: true,
@@ -1334,12 +1347,24 @@ export async function recordPageview(
   country: string | null,
   pageId?: number,
 ): Promise<void> {
-  await db.insert(analyticsPageviews).values({
-    visitorHash,
-    referrer: referrer ?? null,
-    deviceType: deviceType ?? null,
-    country: country ?? null,
-    pageId: pageId ?? null,
+  // Transaction so the analytics insert and the retention-proof views
+  // counter can't drift apart if one fails (mirrors recordClick).
+  db.transaction((tx) => {
+    tx.insert(analyticsPageviews).values({
+      visitorHash,
+      referrer: referrer ?? null,
+      deviceType: deviceType ?? null,
+      country: country ?? null,
+      pageId: pageId ?? null,
+    }).run();
+    // Social proof: pages.views_count is the retention-proof all-time
+    // counter (the raw rows above are pruned after the retention window).
+    if (pageId !== undefined) {
+      tx.update(pages)
+        .set({ viewsCount: sql`${pages.viewsCount} + 1` })
+        .where(eq(pages.id, pageId))
+        .run();
+    }
   });
   await pruneAnalyticsIfDue();
   // #13: milestone webhooks — emit is throw-safe and delivery is
@@ -1698,6 +1723,20 @@ export async function getLink(id: number): Promise<LinkRow | null> {
   return rows[0] ?? null;
 }
 
+/**
+ * Batch id → pageId resolution for bulk actions (reorder gates). One query
+ * instead of N point selects. Rows for unknown ids are simply absent.
+ */
+export async function getLinksByIds(
+  ids: number[],
+): Promise<{ id: number; pageId: number | null }[]> {
+  if (ids.length === 0) return [];
+  return db
+    .select({ id: links.id, pageId: links.pageId })
+    .from(links)
+    .where(inArray(links.id, ids));
+}
+
 // #96 custom /go/ redirect slugs. A ref is numeric (id form — behavior
 // unchanged) or a slug (case-insensitive; stored lowercase). Pure-number
 // refs NEVER match the slug column, so /go/<ref> has exactly one meaning.
@@ -1792,6 +1831,27 @@ export async function markInviteUsed(inviteId: number, userId: number): Promise<
     .update(invites)
     .set({ usedAt: sql`(datetime('now'))`, usedBy: userId })
     .where(eq(invites.id, inviteId));
+}
+
+/**
+ * Atomically claim a pending, unexpired invite (security audit AB-3): a
+ * single conditional UPDATE — SQLite serializes writes, so of N concurrent
+ * acceptances exactly one row update wins and everyone else gets null.
+ * usedBy is stamped afterwards by markInviteUsed once the account exists.
+ */
+export async function claimInvite(tokenHash: string): Promise<InviteRow | null> {
+  const rows = await db
+    .update(invites)
+    .set({ usedAt: sql`(datetime('now'))` })
+    .where(
+      and(
+        eq(invites.tokenHash, tokenHash),
+        isNull(invites.usedAt),
+        sql`datetime(${invites.expiresAt}) > datetime('now')`,
+      ),
+    )
+    .returning();
+  return rows[0] ?? null;
 }
 
 export async function listInvites(): Promise<InviteRow[]> {

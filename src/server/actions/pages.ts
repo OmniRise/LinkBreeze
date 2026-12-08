@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { getSession } from "@/lib/auth";
+import { requireInstanceAdmin } from "@/server/access";
 import { demoGuard } from "@/lib/demo-guard";
 import {
   type ActionResult,
@@ -150,6 +151,10 @@ const updatePageSchema = z.object({
   customCss: z.string().max(10000).optional(),
   emailCapture: z.boolean().optional(),
   shareEnabled: z.boolean().optional(),
+  // Social proof counters (opt-in public badges).
+  socialProofMode: z.enum(["off", "links", "page", "both"]).optional(),
+  socialProofPlacement: z.enum(["header", "footer"]).optional(),
+  socialProofMin: z.coerce.number().int().min(0).max(10_000_000).optional(),
   faviconUrl: safeMediaUrl.max(500).optional().nullable(),
   privacyPolicy: z.string().max(20000).optional(),
   qrSettings: z.string().max(500).optional(),
@@ -326,6 +331,20 @@ export async function updatePageAction(formData: FormData): Promise<ActionResult
     data.emailCapture = emailCapture === "on";
   }
 
+  // Social proof: dropdowns/threshold follow the same present = explicit
+  // contract — forms without the fields must not reset them.
+  for (const key of ["socialProofMode", "socialProofPlacement"] as const) {
+    if (formData.has(key)) {
+      const raw = String(formData.get(key) ?? "").trim();
+      if (raw) data[key] = raw;
+    }
+  }
+  const socialProofMin = formData.get("socialProofMin");
+  if (socialProofMin !== null && String(socialProofMin).trim() !== "") {
+    const n = Number(socialProofMin);
+    if (Number.isFinite(n)) data.socialProofMin = Math.max(0, Math.min(10_000_000, Math.floor(n)));
+  }
+
   // Remove undefined keys — undefined is the "absent from form, leave
   // unchanged" marker. Empty strings stay: they are legitimate saves
   // (the user cleared the field) and the zod layer validates them.
@@ -357,6 +376,13 @@ export async function updatePageAction(formData: FormData): Promise<ActionResult
   // Save global consent text setting alongside page settings.
   const consentText = formData.get("consentText");
   if (consentText !== null) {
+    // Instance-wide setting — page ownership alone must not write it
+    // (security audit CT-3): a forged member payload could otherwise rewrite
+    // the consent banner every public page renders. The General settings tab
+    // that legitimately posts this field is instance-admin UI, so admins
+    // keep their flow; members' own page saves never carry the field.
+    const denied = await requireInstanceAdmin();
+    if (denied) return denied;
     const { updateSetting } = await import("@/server/queries");
     await updateSetting("consentText", (consentText as string) || "");
   }

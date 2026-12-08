@@ -97,7 +97,7 @@ jobs:
             exit 0
           fi
           git add -A
-          git commit -m "chore: sync LinkBreeze ${{ steps.ver.outputs.vversion }}"
+          git commit -m "chore: sync LinkBreeze ${{ steps.ver.outputs.version }}"
           git push origin main
           echo "Runtipi store: pushed." >> "$GITHUB_STEP_SUMMARY"
 
@@ -118,7 +118,7 @@ jobs:
             exit 0
           fi
           git add -A
-          git commit -m "chore: sync LinkBreeze ${{ steps.ver.outputs.vversion }}"
+          git commit -m "chore: sync LinkBreeze ${{ steps.ver.outputs.version }}"
           git push origin main
           echo "Unraid templates: pushed." >> "$GITHUB_STEP_SUMMARY"
 
@@ -141,7 +141,7 @@ jobs:
             exit 0
           fi
           git add -A
-          git commit -m "chore: sync LinkBreeze ${{ steps.ver.outputs.vversion }}"
+          git commit -m "chore: sync LinkBreeze ${{ steps.ver.outputs.version }}"
           git push origin "$CASAOS_BRANCH"
           echo "CasaOS branch: pushed (upstream PR updates automatically)." >> "$GITHUB_STEP_SUMMARY"
 
@@ -163,6 +163,6 @@ jobs:
             exit 0
           fi
           git add -A
-          git commit -m "chore: sync LinkBreeze ${{ steps.ver.outputs.vversion }}"
+          git commit -m "chore: sync LinkBreeze ${{ steps.ver.outputs.version }}"
           git push origin "$TRUENAS_BRANCH"
           echo "TrueNAS branch: pushed (upstream PR updates automatically)." >> "$GITHUB_STEP_SUMMARY"

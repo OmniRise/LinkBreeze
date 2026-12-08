@@ -26,6 +26,7 @@ import {
   createUser,
   getRoleById,
   getValidInvite,
+  claimInvite,
   getUserByUsername,
   markInviteUsed,
   purgeExpiredInvites,
@@ -40,6 +41,7 @@ export interface InviteToken {
 }
 
 import { hashInviteToken, INVITE_TTL_DAYS } from "@/lib/invite-token";
+import { clientIp } from "@/lib/rate-limit-ip";
 
 /** Mint an invitation: 32 random bytes, stored hashed, valid 7 days. */
 export async function createInviteAction(formData: FormData): Promise<ActionResult<{ token: string; expiresAt: string }>> {
@@ -134,12 +136,20 @@ const acceptSchema = z.object({
  */
 export async function acceptInviteAction(formData: FormData): Promise<ActionResult> {
   const h = await headers();
-  const ip =
-    (h.get("x-forwarded-for")?.split(",")[0] || "").trim() ||
-    (h.get("x-real-ip") || "").toString() ||
-    "0.0.0.0";
+  const ip = clientIp(h);
   const rl = rateLimit(`invite:${ip}`, 5, 60_000);
   if (!rl.ok) {
+    return {
+      success: false,
+      error: "Too many attempts — try again in a minute.",
+      errorCode: ErrorCode.RATE_LIMIT,
+    };
+  }
+
+  // AB-4: a global ceiling too — XFF rotation can no longer mint per-IP
+  // buckets, but a shared key must still not accept unbounded attempts.
+  const globalRl = rateLimit("invite-accept:global", 10, 60_000);
+  if (!globalRl.ok) {
     return {
       success: false,
       error: "Too many attempts — try again in a minute.",
@@ -166,6 +176,13 @@ export async function acceptInviteAction(formData: FormData): Promise<ActionResu
   if (invite.roleId && !(await getRoleById(invite.roleId))) {
     return notFoundError("The invited role no longer exists");
   }
+
+  // Atomic claim (security audit AB-3): getValidInvite above is only a
+  // read — two concurrent acceptances could both pass it. The conditional
+  // UPDATE serializes them: the winner proceeds, a loser (or an expired
+  // token) is turned away here.
+  const claimed = await claimInvite(hashInviteToken(token));
+  if (!claimed) return notFoundError("This invitation is invalid, expired, or already used");
 
   const user = await createUser(username, await hashPassword(password), invite.roleId ? { roleId: invite.roleId } : {});
   if (await accountPagePolicy() !== "manual") {

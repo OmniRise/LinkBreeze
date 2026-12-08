@@ -8,14 +8,13 @@
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue?style=for-the-badge)](../../LICENSE)
 [![Docker](https://img.shields.io/badge/omnirise%2Flinkbreeze-2496ED?style=for-the-badge&logo=docker&logoColor=white)](https://hub.docker.com/r/omnirise/linkbreeze)
+[![Latest Release](https://img.shields.io/github/v/release/OmniRise/LinkBreeze?style=for-the-badge&logo=github&color=blue)](https://github.com/OmniRise/LinkBreeze/releases/latest)
 
 [![Website](https://img.shields.io/badge/linkbreeze-533fd6?style=for-the-badge&logo=googlechrome&logoColor=white)](https://linkbreeze.omnirise.dev/)
 [![OmniRise](https://img.shields.io/badge/omnirise-06B6D4?style=for-the-badge&logo=rocket&logoColor=white)](https://omnirise.dev)
-[![YouTube](https://img.shields.io/badge/YouTube-red?style=for-the-badge&logo=youtube&logoColor=white)](https://www.youtube.com/watch?v=_Ipf-_1B4BY)
-
-[![CI](https://img.shields.io/github/actions/workflow/status/OmniRise/LinkBreeze/ci.yml?style=for-the-badge&logo=githubactions&label=CI&logoColor=white)](https://github.com/OmniRise/LinkBreeze/actions/workflows/ci.yml)
-[![Latest Release](https://img.shields.io/github/v/release/OmniRise/LinkBreeze?style=for-the-badge&logo=github&color=blue)](https://github.com/OmniRise/LinkBreeze/releases/latest)
 [![Discord](https://img.shields.io/discord/1559020936253022209?style=for-the-badge&logo=discord&logoColor=white&label=Discord&color=5865F2)](https://discord.gg/bAJMW3bAJa)
+
+[![Ko-fi](https://ko-fi.com/img/githubbutton_sm.svg)](https://ko-fi.com/linkbreeze)
 
 </div>
 
@@ -42,14 +41,14 @@
   </tr>
   <tr>
     <td valign="top">📊 <strong>Gizlilik Öncelikli Analitik</strong><br/>Görüntülenme, tıklama, yönlendirenler, cihazlar. Çerezsiz, IP'ler hash'lenir, eski veriler otomatik temizlenir</td>
-    <td valign="top">🧭 <strong>Taşıma Sihirbazı</strong><br/>Linktree, Bento, Hopp.bio, LittleLink veya herhangi bir HTML/JSON dışa aktarımından içe aktar</td>
+    <td valign="top">🧭 <strong>Taşıma Sihirbazı</strong><br/>Linktree, Bento, Beacons, Taplink, Hopp.bio, LittleLink, Solo.to ve daha fazlası veya herhangi bir HTML/JSON dışa aktarımından içe aktar</td>
   </tr>
   <tr>
     <td valign="top">🔒 <strong>Kendi Sunucunda</strong><br/>Verin senin, sunucun senin. İzleyici yok, reklam yok, abonelik yok</td>
-    <td valign="top">🐳 <strong>Tek Komutla Kurulum</strong><br/>Tek curl komutu. Docker veya Podman'ı otomatik algılar ve yayındasın</td>
+    <td valign="top">🐳 <strong>Tek Komutla Kurulum</strong><br/>Tek curl komutu. Docker gerekir ve yayındasın</td>
   </tr>
   <tr>
-    <td valign="top">📱 <strong>Gömülü Widget'lar</strong><br/>Sayfanda YouTube, Spotify, SoundCloud, Vimeo ve Bandcamp</td>
+    <td valign="top">📱 <strong>Gömülü Widget'lar</strong><br/>Sayfanda YouTube, Spotify, SoundCloud, Vimeo, Bandcamp, Dailymotion, Twitch, Rumble ve daha fazlası</td>
     <td valign="top">🎯 <strong>QR Kodları</strong><br/>Otomatik oluşturulur; özel renkler, merkezde avatar veya favicon, 1024 px'e kadar SVG/PNG</td>
   </tr>
   <tr>
@@ -76,8 +75,7 @@
 - **🖼️ Sosyal Önizleme (OG) Görselleri** - Sayfanın temasından otomatik oluşturulan paylaşım kartları ya da ölçek, konum ve yakınlaştırma kontrolüyle kendi görselini yükle
 - **✏️ Özel CSS** - Sayfanı ham CSS enjeksiyonuyla ince ayarla
 - **📧 E-posta Toplama** - Herkese açık sayfanda abone e-postaları topla, CSV olarak dışa aktar
-- **🔔 Güncelleme Bildirimleri** - Yeni bir sürüm mevcut olduğunda panoda banner. Sunucuya sessiz veri gönderimi yok, otomatik güncelleme yok
-- **🔔 Kilometre Taşı Webhook'ları** - Bir sayfa bir tıklama veya görüntüleme eşiğine ulaştığında Discord, Slack, Telegram veya ntfy mesajı alın. Kurulum rehberi Webhook bildirimleri bölümünde
+- **🔔 Güncelleme Bildirimleri** - Yeni bir sürüm mevcut olduğunda panoda banner. Uygulama günde bir kez proje web sitesini kontrol ederek yeni sürümleri arar. Kullanıcı verileriniz örneğinizden dışarı çıkmaz, otomatik güncelleme yok
 - **🔑 Hızlı Yönetim Paneli** - Yukarıdaki her şey tek bir temiz ve anında açılan panoda
 
 - **🌐 Özel Alan Adları** - Kendi alan adlarını sayfalara bağla; tek sayfa ya da hub kapsamı, otomatik canonical yönlendirmeler, sıkı yönetici host kilidi
@@ -385,6 +383,7 @@ Tüm yapılandırma ortam değişkenleri üzerinden yapılır. **[`.env.example`
 | `BACKUP_DIR` | `./data/backups` | Zamanlanmış yedek depolama dizini (kalıcı `./data` volume'unun içinde tut) |
 | `BACKUP_MIN_FREE_MB` | `50` | Boş alan bu değerin altına düşerse yedek yazmayı atla |
 | `SECRET_KEY` | Otomatik oluşturulur | Oturumlar için HMAC imzalama anahtarı |
+| `LINKBREEZE_TRUST_X_FORWARDED_FOR` | `false` | Hız sınırı ve denetim için istemci kimliği: `X-Forwarded-For`'ın SON atlmasına güvenir - yalnızca gerçek istemci IP'sini üzerine yazan veya ekleyen, kontrolünüzdeki bir proxy'nin (nginx, Caddy) arkasında etkinleştirin; doğrudan bağlantıda bu başlık saldırganın kontrolündedir ve güvenilmez |
 | `EXTRA_SCRIPT_SRC` | _(boş)_ | CSP için boşlukla ayrılmış analitik alan adları (örn. `plausible.io umami.is`) |
 | `LINKBREEZE_PRIMARY_HOST` | _(boş)_ | Yönetim panelinin barındığı birincil host; özel alan adı yönetici kilidi diğer tüm hostlara 404 döndürür (ortam değişkeni, panodaki ayarı geçersiz kılar) |
 | `LINKBREEZE_TRUST_X_FORWARDED_HOST` | `false` | Alan adı yönlendirmesi için `X-Forwarded-Host` başlığına güven - yalnızca bu başlığı ÜZERİNE YAZAN bir proxy arkasında etkinleştir (nginx, Caddy); varsayılan `Host` başlığı sahteciliğe açık değildir |
@@ -522,37 +521,6 @@ Tema motoru, CSS özel özelliklerine (`--lb-*`) dayalı bir token sistemidir - 
 
 </details>
 
-
-## 🔔 Webhook bildirimleri
-
-Bir sayfa bir tıklama veya görüntüleme kilometresini geçtiğinde Discord, Slack, Telegram veya ntfy mesajı alın. Sayfa başına bir webhook, yönetici panelinden yapılandırılır - ortam değişkeni yok, yeniden başlatma yok.
-
-<details>
-<summary>🔧 &nbsp;Webhook kurulumu (Discord + Telegram)</summary>
-
-**Ayarlar → Entegrasyon → Webhook bildirimleri** bölümünü aç, sayfayı seç, sonra:
-
-- **Webhook URL'si** - alıcı URL (aşağıdaki sağlayıcı adımlarına bakın)
-- **Sağlayıcı** - Discord, Slack, Telegram veya ntfy
-- **Tıklama / Görüntüleme eşiği** - her N tıklama veya N görüntülemede bildir; o metriği kapatmak için alanı boş bırakın
-- Teslimatı doğrulamak için **Test bildirimi gönder** ile kaydedin. Son 10 deneme (durum, HTTP kodu, hata) formun altındaki teslimat günlüğünde gösterilir
-
-**Discord, adım adım:**
-
-1. Sunucunuzda: **Sunucu Ayarları → Entegrasyonlar → Webhook'lar → Yeni Webhook** yolunu izleyin ve duyuru kanalını seçin
-2. **Webhook URL'sini Kopyala** (`https://discord.com/api/webhooks/123/abc-def` gibi görünür)
-3. LinkBreeze'de webhook URL'si olarak yapıştırın, **Discord** sağlayıcısını seçin, eşiklerinizi girin ve kaydedin. Mesajlar zengin embed'ler olarak gelir
-
-**Telegram, adım adım:**
-
-1. [@BotFather](https://t.me/BotFather) hesabına mesaj atın → `/newbot` → bot token'ını kopyalayın
-2. Botu kanalınıza yönetici olarak ekleyin (gönderi paylaşma iznine ihtiyacı var)
-3. URL'yi oluşturun: `https://api.telegram.org/bot<TOKEN>/sendMessage?chat_id=@yourchannel` (`<TOKEN>` yerine bot token'ını, `@yourchannel` yerine kanal adını yazın; özel sohbetler için sayısal chat id kullanın)
-4. LinkBreeze'e yapıştırın, **Telegram** sağlayıcısını seçin, eşiklerinizi girin ve kaydedin. Mesajlar biçimlendirilmiş metin olarak gelir
-
-Bildirim yalnızca eşiğin tam katlarında tetiklenir (100, 200, 300...), eşik başına bir kez. Alıcı erişilemezse teslimat 3 kez denenir ve başarısız olarak günlüğe kaydedilir - sayfanız hiç yavaşlamaz ve webhook o kilometre taşı için atlanır. Webhook URL'leri veritabanında saklanır ve hiçbir zaman yedeklere veya günlüklere açık metin olarak eklenmez.
-
-</details>
 ## 📖 Belgeler ve Bağlantılar
 
 [Katkıda Bulunma](../../.github/CONTRIBUTING.md) · [Güvenlik Politikası](../../.github/SECURITY.md) · [Değişiklik Günlüğü](../../CHANGELOG.md) · [Sorun Giderme](../TROUBLESHOOTING.md) · [Özel Alan Adları](../custom-domains.md) · [Mimari Kararlar](../adr) · [Yapılandırma başvurusu](../../.env.example)

@@ -8,14 +8,13 @@
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue?style=for-the-badge)](../../LICENSE)
 [![Docker](https://img.shields.io/badge/omnirise%2Flinkbreeze-2496ED?style=for-the-badge&logo=docker&logoColor=white)](https://hub.docker.com/r/omnirise/linkbreeze)
+[![Latest Release](https://img.shields.io/github/v/release/OmniRise/LinkBreeze?style=for-the-badge&logo=github&color=blue)](https://github.com/OmniRise/LinkBreeze/releases/latest)
 
 [![Website](https://img.shields.io/badge/linkbreeze-533fd6?style=for-the-badge&logo=googlechrome&logoColor=white)](https://linkbreeze.omnirise.dev/)
 [![OmniRise](https://img.shields.io/badge/omnirise-06B6D4?style=for-the-badge&logo=rocket&logoColor=white)](https://omnirise.dev)
-[![YouTube](https://img.shields.io/badge/YouTube-red?style=for-the-badge&logo=youtube&logoColor=white)](https://www.youtube.com/watch?v=_Ipf-_1B4BY)
-
-[![CI](https://img.shields.io/github/actions/workflow/status/OmniRise/LinkBreeze/ci.yml?style=for-the-badge&logo=githubactions&label=CI&logoColor=white)](https://github.com/OmniRise/LinkBreeze/actions/workflows/ci.yml)
-[![Latest Release](https://img.shields.io/github/v/release/OmniRise/LinkBreeze?style=for-the-badge&logo=github&color=blue)](https://github.com/OmniRise/LinkBreeze/releases/latest)
 [![Discord](https://img.shields.io/discord/1559020936253022209?style=for-the-badge&logo=discord&logoColor=white&label=Discord&color=5865F2)](https://discord.gg/bAJMW3bAJa)
+
+[![Ko-fi](https://ko-fi.com/img/githubbutton_sm.svg)](https://ko-fi.com/linkbreeze)
 
 </div>
 
@@ -42,14 +41,14 @@
   </tr>
   <tr>
     <td valign="top">📊 <strong>プライバシー重視のアナリティクス</strong><br/>閲覧数、クリック数、リファラー、デバイスを計測。Cookie不使用、IPはハッシュ化、自動削除</td>
-    <td valign="top">🧭 <strong>移行ウィザード</strong><br/>Linktree、Bento、Hopp.bio、LittleLinkまたは任意のHTML/JSONエクスポートからインポート</td>
+    <td valign="top">🧭 <strong>移行ウィザード</strong><br/>Linktree、Bento、Beacons、Taplink、Hopp.bio、LittleLink、Solo.toなど、または任意のHTML/JSONエクスポートからインポート</td>
   </tr>
   <tr>
     <td valign="top">🔒 <strong>セルフホスト</strong><br/>データもサーバーも自分のものに。トラッカーなし、広告なし、サブスクリプションなし</td>
-    <td valign="top">🐳 <strong>ワンコマンドインストール</strong><br/>curlコマンド1つ。DockerかPodmanを自動判定してすぐに公開</td>
+    <td valign="top">🐳 <strong>ワンコマンドインストール</strong><br/>curlコマンド1つ。Dockerがあればすぐに公開</td>
   </tr>
   <tr>
-    <td valign="top">📱 <strong>埋め込みウィジェット</strong><br/>YouTube、Spotify、SoundCloud、Vimeo、Bandcampをページに埋め込み</td>
+    <td valign="top">📱 <strong>埋め込みウィジェット</strong><br/>YouTube、Spotify、SoundCloud、Vimeo、Bandcamp、Dailymotion、Twitch、Rumbleなどをページに埋め込み</td>
     <td valign="top">🎯 <strong>QRコード</strong><br/>自動生成、色のカスタマイズ、中央にアバターまたはファビコン、SVG/PNGで最大1024px</td>
   </tr>
   <tr>
@@ -76,8 +75,7 @@
 - **🖼️ ソーシャルプレビュー(OG)画像** - ページのテーマから自動レンダリングされるシェアカード。フィット、位置、ズームを制御してオリジナル画像をアップロードすることも可能
 - **✏️ カスタムCSS** - 生CSSの注入でページを微調整
 - **📧 メールアドレス収集** - 公開ページで購読者のメールアドレスを収集、CSVエクスポート対応
-- **🔔 アップデート通知** - 新バージョンがあるとダッシュボードにバナーを表示。外部への通信なし、自動更新なし
-- **🔔 マイルストーン Webhook** - ページがクリック数または閲覧数のしきい値に達すると、Discord・Slack・Telegram・ntfy にメッセージを送ります。セットアップ方法は「Webhook通知」セクションを参照
+- **🔔 アップデート通知** - 新バージョンがあるとダッシュボードにバナーを表示。アプリは1日に1回プロジェクトのウェブサイトを確認して新バージョンを検出します。ユーザーデータは一切外部に送信されず、自動更新もなし
 - **🔑 高速な管理パネル** - 上記のすべてを1つのクリーンで即時応答のダッシュボードから操作
 
 - **🌐 カスタムドメイン** - 自分のドメインをページに紐付け。排他/ハブのスコープ選択、正規リダイレクトの自動化、厳格な管理ホストロック
@@ -385,6 +383,7 @@ cloudflared tunnel --url http://localhost:3000
 | `BACKUP_DIR` | `./data/backups` | 定期バックアップの保存ディレクトリ(永続化した`./data`ボリューム内に置いてください) |
 | `BACKUP_MIN_FREE_MB` | `50` | 空き容量がこの値を下回るとバックアップの書き込みをスキップ |
 | `SECRET_KEY` | 自動生成 | セッション用のHMAC署名キー |
+| `LINKBREEZE_TRUST_X_FORWARDED_FOR` | `false` | レート制限と監査のクライアント識別: `X-Forwarded-For` の最終ホップを信頼します - 実際のクライアントIPを上書き・追記する自分が管理するプロキシ（nginx、Caddy）の背後でのみ有効化してください。直接接続ではこのヘッダーは攻撃者が制御するため信頼されません |
 | `EXTRA_SCRIPT_SRC` | _(空)_ | CSP用のアナリティクスドメイン(空白区切り、例:`plausible.io umami.is`) |
 | `LINKBREEZE_PRIMARY_HOST` | _(空)_ | 管理画面をホストするプライマリホスト。カスタムドメインの管理ロックが他のすべてのホストに404を返します(環境変数は管理画面の設定より優先) |
 | `LINKBREEZE_TRUST_X_FORWARDED_HOST` | `false` | ドメインルーティングで`X-Forwarded-Host`を信頼 - このヘッダーを上書きするプロキシ(nginx、Caddy)の背後でのみ有効化してください。デフォルトの`Host`ヘッダーは偽装できません |
@@ -522,37 +521,6 @@ curl -s -o /dev/null -w '%{http_code}\n' --oauth2-bearer "$LB_API_KEY" -H "If-No
 
 </details>
 
-
-## 🔔 Webhook通知
-
-ページがクリックや閲覧のマイルストーンを超えると、Discord・Slack・Telegram・ntfy にメッセージが届きます。ページごとに 1 つの webhook、管理ダッシュボードで設定 - 環境変数も再起動も不要です。
-
-<details>
-<summary>🔧 &nbsp;Webhook のセットアップ（Discord + Telegram）</summary>
-
-**設定 → 連携 → Webhook 通知**を開き、ページを選択して：
-
-- **Webhook URL** - 受信側の URL（下記のプロバイダー別手順を参照）
-- **プロバイダー** - Discord、Slack、Telegram、ntfy
-- **クリック / 閲覧のしきい値** - N クリック / N 閲覧ごとに通知します。空欄にするとその指標の通知は無効になります
-- **テスト通知を送信**で保存して配信を確認します。直近 10 回の試行（ステータス、HTTP コード、エラー）がフォーム下の配信記録に表示されます
-
-**Discord の手順：**
-
-1. サーバーで **サーバー設定 → 連携 → ウェブフック → 新しいウェブフック** を開き、アナウンスチャンネルを選択
-2. **ウェブフック URL をコピー**（`https://discord.com/api/webhooks/123/abc-def` のような形式）
-3. LinkBreeze にウェブフック URL を貼り付け、プロバイダーで **Discord** を選び、しきい値を入力して保存します。メッセージはリッチエンベッドで届きます
-
-**Telegram の手順：**
-
-1. [@BotFather](https://t.me/BotFather) に `/newbot` と送信 → ボットトークンをコピー
-2. チャンネルにボットを管理者として追加します（投稿する権限が必要です）
-3. URL を組み立てます: `https://api.telegram.org/bot<TOKEN>/sendMessage?chat_id=@yourchannel`（`<TOKEN>` をボットトークンに、`@yourchannel` をチャンネルハンドルに置き換えてください。非公開チャットでは数値のチャット ID を使用します）
-4. LinkBreeze に貼り付け、プロバイダーで **Telegram** を選び、しきい値を入力して保存します。メッセージは整形されたテキストで届きます
-
-マイルストーンはしきい値のちょうど倍数（100、200、300...）でのみ、しきい値ごとに 1 回発火します。受信側がダウンしている場合、配信は 3 回再試行され、失敗として記録されます - ページが遅くなることはなく、そのマイルストーンの webhook は単にスキップされます。Webhook URL はデータベースに保存され、バックアップやログに平文で含まれることはありません。
-
-</details>
 ## 📖 ドキュメントとリンク
 
 [コントリビューション](../../.github/CONTRIBUTING.md) · [セキュリティポリシー](../../.github/SECURITY.md) · [変更履歴](../../CHANGELOG.md) · [トラブルシューティング](../TROUBLESHOOTING.md) · [カスタムドメイン](../custom-domains.md) · [アーキテクチャ決定記録](../adr) · [設定リファレンス](../../.env.example)

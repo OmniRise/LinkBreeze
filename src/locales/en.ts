@@ -25,6 +25,19 @@ const en = {
     label: "Language",
   },
 
+  markdownToolbar: {
+    toolbarLabel: "Formatting",
+    bold: "Bold",
+    italic: "Italic",
+    code: "Code",
+    link: "Link",
+    h1: "Heading 1",
+    h2: "Heading 2",
+    ul: "Bullet list",
+    ol: "Numbered list",
+    hr: "Divider",
+  },
+
   common: {
     save: "Save",
     saving: "Saving…",
@@ -221,7 +234,7 @@ const en = {
     subtitleRetention: "Analytics for the last {range} days (data kept {retention} days)",
     welcomeTitle: "Welcome to your dashboard",
     welcomeBody: "Your page is live at /{slug}. Add your first link to start collecting analytics.",
-    addFirstLink: "Add your first link",
+
     importExisting: "Import your existing page",
     subscribersLink: "{count, plural, one {# subscriber} other {# subscribers}}",
     subscribersTitle: "Email subscribers — opens Settings → Data",
@@ -293,6 +306,11 @@ const en = {
 
 
     featured: "Featured",
+    featuredHint: "Highlighted on your public page.",
+    uploadImage: "Upload",
+    linkAdded: "Link added.",
+    linkUpdated: "Link updated.",
+    firstLinkNudge: "Your page is live — now set your name and bio.",
 
     active: "Active",
 
@@ -686,6 +704,7 @@ const en = {
     secondary: "Secondary",
     text: "Text",
     background: "Background",
+    backgroundStyle: "Background style",
     cardBackground: "Card background",
     cardBorder: "Card border",
     cardStyle: "Card style",
@@ -695,6 +714,7 @@ const en = {
     containerWidth: "Container width",
     borderWidth: "Border width",
     effects: "Effects",
+    glowAndMotion: "Glow and motion",
     hoverEffect: "Hover effect",
     revealAnimation: "Reveal animation",
     noiseTexture: "Noise texture",
@@ -704,7 +724,7 @@ const en = {
     overlayColor: "Overlay color",
     overlayOpacity: "Overlay opacity",
     opacity: "Opacity",
-    typography: "Typography",
+
     fontScale: "Font scale",
     letterSpacing: "Letter spacing",
     cardFontToggle: "Use a different font for cards",
@@ -849,6 +869,20 @@ const en = {
       appearance: "Appearance",
       security: "Security",
       data: "Data",
+      about: "About",
+    },
+
+    about: {
+      versionLabel: "Version",
+      website: "Website",
+      docs: "Docs",
+      support: "Support on Ko-fi",
+      supportTitle: "Support the project",
+      websiteDesc: "Install guides, demo, roadmap",
+      docsDesc: "Docker, migration, theming",
+      githubDesc: "Source, issues, releases",
+      discordDesc: "Community, help, feedback",
+      supportDesc: "If LinkBreeze saves you time, a coffee keeps it free for everyone.",
     },
 
     language: {
@@ -871,8 +905,21 @@ const en = {
     },
 
     general: {
-      privacyPlaceholder: "# Privacy Policy\\n\\nThis page uses privacy-respecting analytics...",
+            socialProofTitle: "Social proof",
+      socialProofDescription: "Show real numbers on your public page: page views and link clicks. Nothing appears until you pick a mode.",
+      spModeLabel: "Show",
+      spMode_off: "Off",
+      spMode_links: "Link counters",
+      spMode_page: "Page stats",
+      spMode_both: "Both",
+      spPlacementLabel: "Stats placement",
+      spPlacement_header: "Top (under the bio)",
+      spPlacement_footer: "Bottom of the page",
+      spMinLabel: "Minimum to display",
+      spMinHint: "Any counter below this value stays hidden (0 = always show).",
+privacyPlaceholder: "# Privacy Policy\n\nThis page uses privacy-respecting analytics...",
       saving: "Saving…",
+      saved: "Saved",
       saveGeneral: "Save general settings",
     footerPlaceholder: "© 2026 Jane Doe",
       title: "General",

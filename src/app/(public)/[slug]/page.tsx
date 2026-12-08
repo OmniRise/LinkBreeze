@@ -2,6 +2,8 @@ import * as React from "react";
 import type { Metadata } from "next";
 import { headers } from "next/headers";
 import { notFound } from "next/navigation";
+import { LucideIcon } from "@/components/public/LucideIcon";
+import { countTitle, formatCount, isSocialProofMode, isSocialProofPlacement, shouldShowBadge } from "@/lib/social-proof";
 import {
   getPageBySlug,
   getActiveLinks,
@@ -47,6 +49,7 @@ import {
 } from "@/lib/theme-tokens";
 import { parseCustomFontId, buildFontFaceCss } from "@/lib/custom-fonts";
 import { decodeSlugParam } from "@/lib/link-slug";
+import { trustedForwardedHost } from "@/lib/host-routing";
 
 export const revalidate = 60;
 
@@ -61,7 +64,7 @@ async function getOrigin(): Promise<string> {
   if (process.env.BASE_URL) return process.env.BASE_URL.replace(/\/$/, "");
   const h = await headers();
   const host =
-    (h.get("x-forwarded-host") || h.get("host") || "localhost").toString();
+    (trustedForwardedHost(h) || h.get("host") || "localhost").toString();
   const proto = (h.get("x-forwarded-proto") || "http").toString();
   return `${proto}://${host}`;
 }
@@ -233,6 +236,22 @@ export default async function PublicPage({ params, searchParams }: PageProps) {
     .filter((f) => f.form.placement === "footer")
     .sort((a, b) => a.form.orderIndex - b.form.orderIndex);
 
+  // Social proof (opt-in public badges): real numbers only, hidden below the
+  // page's configured minimum. Views come from the retention-proof
+  // pages.views_count counter; clicks are the same links.clicks_count the
+  // dashboard shows (outbound clicks, popup opens excluded).
+  const spMode = isSocialProofMode(page.socialProofMode) ? page.socialProofMode : "off";
+  const spPlacement = isSocialProofPlacement(page.socialProofPlacement)
+    ? page.socialProofPlacement
+    : "header";
+  const spMin = page.socialProofMin;
+  const spShowLinks = spMode === "links" || spMode === "both";
+  const pageViews = page.viewsCount;
+  const pageClicks = activeLinks.reduce((sum, l) => sum + (l.clicksCount ?? 0), 0);
+  const spShowViews = spMode === "page" || spMode === "both" ? shouldShowBadge(pageViews, spMin) : false;
+  const spShowClicks = spMode === "page" || spMode === "both" ? shouldShowBadge(pageClicks, spMin) : false;
+  const spSocialProofForCards = { showLinks: spShowLinks, min: spMin };
+
   // Group links: uncategorized first, then each section in order. Empty
   // sections are dropped so no orphan headers render.
   const groups = groupLinksBySection(activeLinks, sections);
@@ -318,8 +337,13 @@ export default async function PublicPage({ params, searchParams }: PageProps) {
   });
 
   // Map page row → ProfileRow-compatible object for ProfileHeader.
+  // Unfinished-page fallbacks (#8): a page with no name yet renders the slug
+  // as the display name (which also feeds ProfileHeader's letter-avatar
+  // fallback), so a fresh page looks deliberate instead of showing a bare
+  // "?" placeholder. Empty bio renders nothing (ProfileHeader already
+  // conditions on it).
   const profileCompat = {
-    displayName: page.title,
+    displayName: page.title?.trim() || slug,
     bio: page.bio,
     avatarUrl: page.avatarUrl,
     bannerUrl: page.bannerUrl,
@@ -414,6 +438,31 @@ export default async function PublicPage({ params, searchParams }: PageProps) {
       >
         <ProfileHeader profile={profileCompat as never} theme={themeInput} />
 
+        {/* Social proof page-level stats row (header placement) */}
+        {spPlacement === "header" && (spShowViews || spShowClicks) ? (
+        <div
+          className="lb-social-proof-row"
+          style={{
+            margin: "calc(var(--lb-spacing) * 1.25) 0 calc(var(--lb-spacing))",
+            ...(socialsReveal as React.CSSProperties),
+          }}
+          aria-label="Page statistics"
+        >
+          {spShowViews ? (
+          <span className="lb-sp-chip" title={countTitle(pageViews)}>
+            <LucideIcon name="eye" size={14} />
+            {formatCount(pageViews)}
+          </span>
+          ) : null}
+          {spShowClicks ? (
+          <span className="lb-sp-chip" title={countTitle(pageClicks)}>
+            <LucideIcon name="mouse-pointer-click" size={14} />
+            {formatCount(pageClicks)}
+          </span>
+          ) : null}
+        </div>
+        ) : null}
+
         {socialLinks.length > 0 ? (
           <div className="mb-8 mt-6" style={socialsReveal as React.CSSProperties}>
             <SocialIcons socialLinks={socialLinks} theme={themeInput} />
@@ -449,12 +498,24 @@ export default async function PublicPage({ params, searchParams }: PageProps) {
             const hasContent = activeLinks.length > 0 || pageForms.length > 0;
             if (!hasContent) {
               return (
-                <p
-                  className="text-center text-sm"
-                  style={{ color: "var(--lb-text-muted)" }}
+                <div
+                  className="lb-pixel-input-wrap lb-pixel-clip lb-pixel-shadow lb-gel-btn flex flex-col items-center gap-1 border px-4 py-8 text-center"
+                  style={{
+                    borderRadius: "var(--lb-card-radius)",
+                    borderColor: "var(--lb-card-border)",
+                    borderWidth: "var(--lb-border-width)",
+                    background: "color-mix(in srgb, var(--lb-accent) 14%, transparent)",
+                    color: "var(--lb-accent)",
+                  }}
                 >
-                  No links yet.
-                </p>
+                  <LucideIcon name="link" size={20} />
+                  <p className="text-sm font-medium" style={{ color: "var(--lb-text)" }}>
+                    No links yet.
+                  </p>
+                  <p className="text-xs" style={{ color: "var(--lb-text-muted)" }}>
+                    Check back soon.
+                  </p>
+                </div>
               );
             }
 
@@ -476,6 +537,7 @@ export default async function PublicPage({ params, searchParams }: PageProps) {
                           key={link.id}
                           url={link.url}
                           title={link.title}
+                          linkId={link.id}
                           index={0}
                           baseDelayMs={delays[gi]?.links[li] ?? 0}
                           animationType={theme?.animationType || "lift"}
@@ -498,6 +560,7 @@ export default async function PublicPage({ params, searchParams }: PageProps) {
                           baseDelayMs={delays[gi]?.links[li] ?? 0}
                           theme={themeInput}
                           pageSlug={slug}
+                          socialProof={spSocialProofForCards}
                         />
                       ),
                     })),
@@ -586,6 +649,26 @@ export default async function PublicPage({ params, searchParams }: PageProps) {
         <footer
           className="lb-footer"
         >
+          {spPlacement === "footer" && (spShowViews || spShowClicks) ? (
+            <div
+              className="lb-social-proof-row"
+              style={{ margin: "0 0 calc(var(--lb-spacing))" }}
+              aria-label="Page statistics"
+            >
+              {spShowViews ? (
+              <span className="lb-sp-chip" title={countTitle(pageViews)}>
+                <LucideIcon name="eye" size={14} />
+                {formatCount(pageViews)}
+              </span>
+              ) : null}
+              {spShowClicks ? (
+              <span className="lb-sp-chip" title={countTitle(pageClicks)}>
+                <LucideIcon name="mouse-pointer-click" size={14} />
+                {formatCount(pageClicks)}
+              </span>
+              ) : null}
+            </div>
+          ) : null}
           {page.footerText ? <p className="lb-footer-text">{page.footerText}</p> : null}
           <a
             href={`/${page.slug}/privacy`}

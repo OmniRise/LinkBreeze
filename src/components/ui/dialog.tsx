@@ -62,7 +62,7 @@ function DialogContent({
                 // sheet — slides up, full width, rounded top.
                 // Desktop (md+): full-height left-docked sheet — slides in from
                 // the navbar side (left). (AddLink rework.)
-                "fixed inset-x-0 bottom-0 z-50 flex max-h-[92dvh] w-full flex-col gap-0 overflow-hidden rounded-t-2xl bg-popover p-0 text-sm text-popover-foreground shadow-[0_20px_60px_-20px_rgba(5,3,20,0.8)] ring-1 ring-foreground/10 transition-[width] duration-200 ease-out outline-none data-open:animate-in data-open:fade-in-0 data-closed:animate-out data-closed:fade-out",
+                "fixed inset-x-0 bottom-0 z-50 flex max-h-[92dvh] w-full flex-col gap-0 overflow-hidden rounded-t-2xl bg-popover p-0 text-sm text-popover-foreground shadow-[0_20px_60px_-20px_rgba(5,3,20,0.8)] ring-1 ring-foreground/10 outline-none data-open:animate-in data-open:fade-in-0 data-closed:animate-out data-closed:fade-out",
                 "max-md:data-open:slide-in-from-bottom-8 max-md:data-closed:slide-out-to-bottom-8",
                 "md:inset-y-0 md:inset-x-auto md:bottom-auto md:left-0 md:max-h-none md:h-full md:w-[640px] md:rounded-t-none md:rounded-r-2xl md:data-open:slide-in-from-left-8 md:data-closed:slide-out-to-left-8",
                 className

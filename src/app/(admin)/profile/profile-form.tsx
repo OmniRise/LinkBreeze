@@ -476,7 +476,7 @@ export function ProfileForm({ profile, pageId }: ProfileFormProps) {
                     title={getPlatformLabel(p)}
                     onClick={() => addSocialPlatform(p)}
                     className={cn(
-                      "flex size-9 items-center justify-center rounded-lg border border-border text-muted-foreground transition-all hover:scale-110 hover:border-violet/30 hover:bg-violet/15 hover:text-lavender",
+                      "flex size-9 items-center justify-center rounded-lg border border-border text-muted-foreground transition hover:scale-110 hover:border-violet/30 hover:bg-violet/15 hover:text-lavender",
                       alreadyAdded && "pointer-events-none opacity-30",
                     )}
                   >

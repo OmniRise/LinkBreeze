@@ -7,6 +7,7 @@ import {
   Shield,
   Database,
   Plug,
+  Info,
   type LucideIcon,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -24,6 +25,7 @@ const TABS: Tab[] = [
   { id: "appearance", label: "Appearance", icon: Palette },
   { id: "security", label: "Security", icon: Shield },
   { id: "data", label: "Data", icon: Database },
+  { id: "about", label: "About", icon: Info },
 ];
 
 export function SettingsTabs({

@@ -8,14 +8,13 @@
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue?style=for-the-badge)](LICENSE)
 [![Docker](https://img.shields.io/badge/omnirise%2Flinkbreeze-2496ED?style=for-the-badge&logo=docker&logoColor=white)](https://hub.docker.com/r/omnirise/linkbreeze)
+[![Latest Release](https://img.shields.io/github/v/release/OmniRise/LinkBreeze?style=for-the-badge&logo=github&color=blue)](https://github.com/OmniRise/LinkBreeze/releases/latest)
 
 [![Website](https://img.shields.io/badge/linkbreeze-533fd6?style=for-the-badge&logo=googlechrome&logoColor=white)](https://linkbreeze.omnirise.dev/)
 [![OmniRise](https://img.shields.io/badge/omnirise-06B6D4?style=for-the-badge&logo=rocket&logoColor=white)](https://omnirise.dev)
-[![YouTube](https://img.shields.io/badge/YouTube-red?style=for-the-badge&logo=youtube&logoColor=white)](https://www.youtube.com/watch?v=_Ipf-_1B4BY)
-
-[![CI](https://img.shields.io/github/actions/workflow/status/OmniRise/LinkBreeze/ci.yml?style=for-the-badge&logo=githubactions&label=CI&logoColor=white)](https://github.com/OmniRise/LinkBreeze/actions/workflows/ci.yml)
-[![Latest Release](https://img.shields.io/github/v/release/OmniRise/LinkBreeze?style=for-the-badge&logo=github&color=blue)](https://github.com/OmniRise/LinkBreeze/releases/latest)
 [![Discord](https://img.shields.io/discord/1559020936253022209?style=for-the-badge&logo=discord&logoColor=white&label=Discord&color=5865F2)](https://discord.gg/bAJMW3bAJa)
+
+[![Ko-fi](https://ko-fi.com/img/githubbutton_sm.svg)](https://ko-fi.com/linkbreeze)
 
 </div>
 
@@ -42,14 +41,14 @@
   </tr>
   <tr>
     <td valign="top">📊 <strong>Privacy-first Analytics</strong><br/>Views, clicks, referrers, devices. Cookieless, IPs hashed, auto-pruned</td>
-    <td valign="top">🧭 <strong>Migration Wizard</strong><br/>Import from Linktree, Bento, Hopp.bio, LittleLink or any HTML/JSON export</td>
+    <td valign="top">🧭 <strong>Migration Wizard</strong><br/>Import from Linktree, Bento, Beacons, Taplink, Hopp.bio, LittleLink, Solo.to and more, or any HTML/JSON export</td>
   </tr>
   <tr>
     <td valign="top">🔒 <strong>Self-Hosted</strong><br/>Your data, your server. No trackers, no ads, no subscription</td>
-    <td valign="top">🐳 <strong>One-Command Install</strong><br/>One curl command. Auto-detects Docker or Podman and you are live</td>
+    <td valign="top">🐳 <strong>One-Command Install</strong><br/>One curl command. Needs Docker and you are live</td>
   </tr>
   <tr>
-    <td valign="top">📱 <strong>Embed Widgets</strong><br/>YouTube, Spotify, SoundCloud, Vimeo and Bandcamp on your page</td>
+    <td valign="top">📱 <strong>Embed Widgets</strong><br/>YouTube, Spotify, SoundCloud, Vimeo, Bandcamp, Dailymotion, Twitch, Rumble and more on your page</td>
     <td valign="top">🎯 <strong>QR Codes</strong><br/>Auto-generated, custom colors, avatar or favicon center, SVG/PNG up to 1024px</td>
   </tr>
   <tr>
@@ -81,7 +80,7 @@
 - **✏️ Custom CSS** - Fine-tune your page with raw CSS injection
 - **📧 Email Capture** - Collect subscriber emails on your public page, export to CSV
 - **📝 Intake Forms** - Contact forms with 12 field types, file uploads and drag-and-drop fields. Server-rendered, so submissions work without JavaScript. Spam protection built in, CSV export included
-- **🔔 Update Notifications** - Dashboard banner when a new version is available. No phone-home, no auto-update
+- **🔔 Update Notifications** - Dashboard banner when a new version is available. The app checks the project website for new versions once a day. No user data leaves your instance, no auto-update
 - **🔔 Milestone Webhooks** - Get a Discord, Slack, Telegram or ntfy message when a page hits a click or view threshold. Setup guide in the [Webhook Notifications](#-webhook-notifications) section
 - **🔑 Fast Admin Panel** - Everything above from one clean, instant dashboard
 
@@ -390,6 +389,7 @@ All configuration is via environment variables. **[`.env.example`](.env.example)
 | `BACKUP_DIR` | `./data/backups` | Scheduled-backup storage directory (keep inside the persistent `./data` volume) |
 | `BACKUP_MIN_FREE_MB` | `50` | Skip writing backups when free space drops below this |
 | `SECRET_KEY` | Auto-generated | HMAC signing key for sessions |
+| `LINKBREEZE_TRUST_X_FORWARDED_FOR` | `false` | Rate-limit/audit client identity: trust the LAST `X-Forwarded-For` hop - only enable behind a proxy you control that overwrites or appends the real client IP (nginx, Caddy); on a direct bind the header is attacker-controlled and is not trusted |
 | `EXTRA_SCRIPT_SRC` | _(empty)_ | Space-separated analytics domains for CSP (e.g. `plausible.io umami.is`) |
 | `LINKBREEZE_PRIMARY_HOST` | _(empty)_ | Primary host your admin lives on; the custom-domains admin lock 404s every other host (env beats the admin setting) |
 | `LINKBREEZE_TRUST_X_FORWARDED_HOST` | `false` | Trust `X-Forwarded-Host` for domain routing - only enable behind a proxy that OVERWRITES it (nginx, Caddy); the default `Host` header cannot be spoofed |

@@ -8,14 +8,13 @@
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue?style=for-the-badge)](../../LICENSE)
 [![Docker](https://img.shields.io/badge/omnirise%2Flinkbreeze-2496ED?style=for-the-badge&logo=docker&logoColor=white)](https://hub.docker.com/r/omnirise/linkbreeze)
+[![Latest Release](https://img.shields.io/github/v/release/OmniRise/LinkBreeze?style=for-the-badge&logo=github&color=blue)](https://github.com/OmniRise/LinkBreeze/releases/latest)
 
 [![Website](https://img.shields.io/badge/linkbreeze-533fd6?style=for-the-badge&logo=googlechrome&logoColor=white)](https://linkbreeze.omnirise.dev/)
 [![OmniRise](https://img.shields.io/badge/omnirise-06B6D4?style=for-the-badge&logo=rocket&logoColor=white)](https://omnirise.dev)
-[![YouTube](https://img.shields.io/badge/YouTube-red?style=for-the-badge&logo=youtube&logoColor=white)](https://www.youtube.com/watch?v=_Ipf-_1B4BY)
-
-[![CI](https://img.shields.io/github/actions/workflow/status/OmniRise/LinkBreeze/ci.yml?style=for-the-badge&logo=githubactions&label=CI&logoColor=white)](https://github.com/OmniRise/LinkBreeze/actions/workflows/ci.yml)
-[![Latest Release](https://img.shields.io/github/v/release/OmniRise/LinkBreeze?style=for-the-badge&logo=github&color=blue)](https://github.com/OmniRise/LinkBreeze/releases/latest)
 [![Discord](https://img.shields.io/discord/1559020936253022209?style=for-the-badge&logo=discord&logoColor=white&label=Discord&color=5865F2)](https://discord.gg/bAJMW3bAJa)
+
+[![Ko-fi](https://ko-fi.com/img/githubbutton_sm.svg)](https://ko-fi.com/linkbreeze)
 
 </div>
 
@@ -42,14 +41,14 @@
   </tr>
   <tr>
     <td valign="top">📊 <strong>Estadísticas que priorizan la privacidad</strong><br/>Visualizaciones, clics, referentes y dispositivos. Sin cookies, IP cifradas con hash, purgado automático</td>
-    <td valign="top">🧭 <strong>Asistente de migración</strong><br/>Importa desde Linktree, Bento, Hopp.bio, LittleLink o cualquier exportación HTML/JSON</td>
+    <td valign="top">🧭 <strong>Asistente de migración</strong><br/>Importa desde Linktree, Bento, Beacons, Taplink, Hopp.bio, LittleLink, Solo.to y más, o cualquier exportación HTML/JSON</td>
   </tr>
   <tr>
     <td valign="top">🔒 <strong>Autoalojado</strong><br/>Tus datos, tu servidor. Sin rastreadores, sin anuncios, sin suscripción</td>
-    <td valign="top">🐳 <strong>Instalación con un solo comando</strong><br/>Un comando curl. Detecta Docker o Podman automáticamente y ya estás en línea</td>
+    <td valign="top">🐳 <strong>Instalación con un solo comando</strong><br/>Un comando curl. Necesita Docker y ya estás en línea</td>
   </tr>
   <tr>
-    <td valign="top">📱 <strong>Widgets integrados</strong><br/>YouTube, Spotify, SoundCloud, Vimeo y Bandcamp en tu página</td>
+    <td valign="top">📱 <strong>Widgets integrados</strong><br/>YouTube, Spotify, SoundCloud, Vimeo, Bandcamp, Dailymotion, Twitch, Rumble y más en tu página</td>
     <td valign="top">🎯 <strong>Códigos QR</strong><br/>Generados automáticamente, colores personalizados, avatar o favicon en el centro, SVG/PNG hasta 1024px</td>
   </tr>
   <tr>
@@ -76,8 +75,7 @@
 - **🖼️ Imágenes de vista previa (OG)** - Tarjetas para compartir generadas automáticamente a partir del tema de tu página, o sube la tuya con control de ajuste, posición y zoom
 - **✏️ CSS personalizado** - Ajusta tu página al detalle mediante inyección de CSS sin procesar
 - **📧 Recopilación de correos electrónicos** - Recopila los correos de tus suscriptores en tu página pública y expórtalos a CSV
-- **🔔 Notificaciones de actualización** - Banner en el panel cuando hay una nueva versión disponible. Sin conexiones automáticas ni actualizaciones automáticas
-- **🔔 Webhooks de hitos** - Recibe un mensaje en Discord, Slack, Telegram o ntfy cuando una página alcanza un umbral de clics o vistas. Guía de configuración en la sección de Notificaciones webhook
+- **🔔 Notificaciones de actualización** - Banner en el panel cuando hay una nueva versión disponible. La app consulta el sitio web del proyecto para buscar nuevas versiones una vez al día. Ningún dato de usuario sale de tu instancia, sin actualizaciones automáticas
 - **🔑 Panel de administración rápido** - Todo lo anterior desde un panel limpio e instantáneo
 
 - **🌐 Dominios personalizados** - Apunta tus propios dominios a páginas; alcance exclusivo o hub, redirecciones canónicas automáticas, bloqueo de admin estricto por host
@@ -385,6 +383,7 @@ Toda la configuración se realiza mediante variables de entorno. **[`.env.exampl
 | `BACKUP_DIR` | `./data/backups` | Directorio de almacenamiento de copias programadas (mantener dentro del volumen persistente `./data`) |
 | `BACKUP_MIN_FREE_MB` | `50` | Omitir la escritura de copias cuando el espacio libre baje de este valor |
 | `SECRET_KEY` | Generada automáticamente | Clave de firma HMAC para las sesiones |
+| `LINKBREEZE_TRUST_X_FORWARDED_FOR` | `false` | Identidad de cliente para límites de tasa y auditoría: confía en el ÚLTIMO salto de `X-Forwarded-For` - actívalo solo detrás de un proxy que tú controlas que sobrescriba o añada la IP real del cliente (nginx, Caddy); en un acceso directo la cabecera está controlada por el atacante y no se confía en ella |
 | `EXTRA_SCRIPT_SRC` | _(vacío)_ | Dominios de analítica separados por espacios para la CSP (por ejemplo, `plausible.io umami.is`) |
 | `LINKBREEZE_PRIMARY_HOST` | _(vacío)_ | Host principal donde vive tu administración; el bloqueo de dominios personalizados devuelve 404 en todos los demás hosts (la variable de entorno tiene prioridad sobre el ajuste) |
 | `LINKBREEZE_TRUST_X_FORWARDED_HOST` | `false` | Confiar en `X-Forwarded-Host` para el enrutamiento de dominios - actívalo solo detrás de un proxy que SOBREESCRIBA la cabecera (nginx, Caddy); la cabecera `Host` por defecto no puede falsificarse |
@@ -522,37 +521,6 @@ El motor de temas es un sistema de tokens basado en propiedades CSS personalizad
 
 </details>
 
-
-## 🔔 Notificaciones webhook
-
-Recibe un mensaje en Discord, Slack, Telegram o ntfy cuando una página cruza un hito de clics o vistas. Un webhook por página, configurado desde el panel de administración - sin variables de entorno, sin reinicios.
-
-<details>
-<summary>🔧 &nbsp;Configuración del webhook (Discord + Telegram)</summary>
-
-Abre **Configuración → Integración → Notificaciones webhook**, elige la página y luego:
-
-- **URL del webhook** - la URL del receptor (ver los pasos del proveedor abajo)
-- **Proveedor** - Discord, Slack, Telegram o ntfy
-- **Umbral de clics / Vistas** - notificar cada N clics o N vistas; deja un campo vacío para desactivar esa métrica
-- Guarda con **Enviar notificación de prueba** para verificar la entrega. Los últimos 10 intentos (estado, código HTTP, error) se muestran en el registro de entregas bajo el formulario
-
-**Discord, paso a paso:**
-
-1. En tu servidor: **Configuración del servidor → Integraciones → Webhooks → Nuevo webhook**, elige el canal de anuncios
-2. **Copiar URL del webhook** (tiene este aspecto: `https://discord.com/api/webhooks/123/abc-def`)
-3. Pégala como URL del webhook en LinkBreeze, elige el proveedor **Discord**, introduce tus umbrales y guarda. Los mensajes llegan como embeds enriquecidos
-
-**Telegram, paso a paso:**
-
-1. Envía un mensaje a [@BotFather](https://t.me/BotFather) → `/newbot` → copia el token del bot
-2. Añade el bot a tu canal como administrador (necesita permiso para publicar)
-3. Construye la URL: `https://api.telegram.org/bot<TOKEN>/sendMessage?chat_id=@yourchannel` (sustituye `<TOKEN>` por el token del bot y `@yourchannel` por el handle del canal; para chats privados usa el id de chat numérico)
-4. Pégala en LinkBreeze, elige el proveedor **Telegram**, introduce tus umbrales y guarda. Los mensajes llegan como texto formateado
-
-Un hito se dispara solo en múltiplos exactos del umbral (100, 200, 300...), una vez por umbral. Si el receptor está caído, la entrega se reintenta 3 veces y queda registrada como fallida - tu página nunca se ralentiza y el webhook simplemente se omite para ese hito. Las URLs de webhook se guardan en la base de datos y nunca se incluyen en copias de seguridad ni logs en texto plano.
-
-</details>
 ## 📖 Documentación y enlaces
 
 [Guía de contribución](../../.github/CONTRIBUTING.md) · [Política de seguridad](../../.github/SECURITY.md) · [Registro de cambios](../../CHANGELOG.md) · [Solución de problemas](../TROUBLESHOOTING.md) · [Custom Domains](../custom-domains.md) · [Decisiones de arquitectura](../adr) · [Referencia de configuración](../../.env.example)

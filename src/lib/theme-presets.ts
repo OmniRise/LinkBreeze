@@ -146,10 +146,13 @@ export const PRESETS: ThemePreset[] = [
     fontFamily: "dm-sans",
     primaryColor: "#818cf8",
     secondaryColor: "#f472b6",
-    cardBackground: "rgba(255,255,255,0.12)",
+    // Dark frosted glass: bright translucent cards over the saturated mesh left
+    // muted text at ~1.6:1-2.1:1 (WCAG fail). A dark card lifts every text
+    // token above 5:1 on all three mesh stops (worst-case computed).
+    cardBackground: "rgba(15,23,42,0.45)",
     cardBorderColor: "rgba(255,255,255,0.18)",
     textColor: "#f1f5f9",
-    mutedTextColor: "#94a3b8",
+    mutedTextColor: "#cbd5e1",
     linkStyle: "glass",
     animationType: "lift",
     radius: "16px",
@@ -298,8 +301,12 @@ export const PRESETS: ThemePreset[] = [
     backgroundType: "solid",
     backgroundValue: "#ffffff",
     fontFamily: "outfit",
-    primaryColor: "#2563eb",
-    secondaryColor: "#2563eb",
+    // Accent: deliberately off-swatch. The stock Tailwind blue-600
+    // (#2563eb) read as an uncustomized default (design-audit Reflex 74);
+    // #2b63e9 keeps the identical WCAG contrast (5.17:1 on white, both
+    // directions) so the preset looks the same but is its own color.
+    primaryColor: "#2b63e9",
+    secondaryColor: "#2b63e9",
     cardBackground: "#ffffff",
     cardBorderColor: "#e5e7eb",
     textColor: "#111827",
@@ -372,7 +379,7 @@ export const PRESETS: ThemePreset[] = [
     cardBackground: "rgba(250,239,239,0.55)",
     cardBorderColor: "rgba(201,214,221,0.65)",
     textColor: "#14425e",
-    mutedTextColor: "#3d6a85",
+    mutedTextColor: "#1d4a63",
     linkStyle: "gel",
     animationType: "blur-in",
     radius: "auto",

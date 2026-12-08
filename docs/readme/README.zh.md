@@ -8,14 +8,13 @@
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue?style=for-the-badge)](../../LICENSE)
 [![Docker](https://img.shields.io/badge/omnirise%2Flinkbreeze-2496ED?style=for-the-badge&logo=docker&logoColor=white)](https://hub.docker.com/r/omnirise/linkbreeze)
+[![Latest Release](https://img.shields.io/github/v/release/OmniRise/LinkBreeze?style=for-the-badge&logo=github&color=blue)](https://github.com/OmniRise/LinkBreeze/releases/latest)
 
 [![Website](https://img.shields.io/badge/linkbreeze-533fd6?style=for-the-badge&logo=googlechrome&logoColor=white)](https://linkbreeze.omnirise.dev/)
 [![OmniRise](https://img.shields.io/badge/omnirise-06B6D4?style=for-the-badge&logo=rocket&logoColor=white)](https://omnirise.dev)
-[![YouTube](https://img.shields.io/badge/YouTube-red?style=for-the-badge&logo=youtube&logoColor=white)](https://www.youtube.com/watch?v=_Ipf-_1B4BY)
-
-[![CI](https://img.shields.io/github/actions/workflow/status/OmniRise/LinkBreeze/ci.yml?style=for-the-badge&logo=githubactions&label=CI&logoColor=white)](https://github.com/OmniRise/LinkBreeze/actions/workflows/ci.yml)
-[![Latest Release](https://img.shields.io/github/v/release/OmniRise/LinkBreeze?style=for-the-badge&logo=github&color=blue)](https://github.com/OmniRise/LinkBreeze/releases/latest)
 [![Discord](https://img.shields.io/discord/1559020936253022209?style=for-the-badge&logo=discord&logoColor=white&label=Discord&color=5865F2)](https://discord.gg/bAJMW3bAJa)
+
+[![Ko-fi](https://ko-fi.com/img/githubbutton_sm.svg)](https://ko-fi.com/linkbreeze)
 
 </div>
 
@@ -42,14 +41,14 @@
   </tr>
   <tr>
     <td valign="top">📊 <strong>隐私优先的统计分析</strong><br/>浏览量、点击量、来源、设备。不使用 Cookie，IP 哈希处理，自动清理</td>
-    <td valign="top">🧭 <strong>迁移向导</strong><br/>从 Linktree、Bento、Hopp.bio、LittleLink 或任何 HTML/JSON 导出文件导入</td>
+    <td valign="top">🧭 <strong>迁移向导</strong><br/>从 Linktree、Bento、Beacons、Taplink、Hopp.bio、LittleLink、Solo.to 等导入，或任何 HTML/JSON 导出文件</td>
   </tr>
   <tr>
     <td valign="top">🔒 <strong>自托管</strong><br/>数据归你，服务器归你。无跟踪器，无广告，无订阅</td>
-    <td valign="top">🐳 <strong>一条命令安装</strong><br/>一条 curl 命令。自动检测 Docker 或 Podman，即刻上线</td>
+    <td valign="top">🐳 <strong>一条命令安装</strong><br/>一条 curl 命令。只需 Docker，即刻上线</td>
   </tr>
   <tr>
-    <td valign="top">📱 <strong>内嵌小组件</strong><br/>在页面上嵌入 YouTube、Spotify、SoundCloud、Vimeo 和 Bandcamp</td>
+    <td valign="top">📱 <strong>内嵌小组件</strong><br/>在页面上嵌入 YouTube、Spotify、SoundCloud、Vimeo、Bandcamp、Dailymotion、Twitch、Rumble 等</td>
     <td valign="top">🎯 <strong>QR 码</strong><br/>自动生成，自定义颜色，中心嵌入头像或 favicon，SVG/PNG 最高 1024px</td>
   </tr>
   <tr>
@@ -76,8 +75,7 @@
 - **🖼️ 社交预览（OG）图片** - 根据页面主题自动渲染分享卡片，也可上传自定义图片并控制适配、位置与缩放
 - **✏️ 自定义 CSS** - 通过原生 CSS 注入精细调整你的页面
 - **📧 邮件收集** - 在公共页面收集订阅者邮箱，导出为 CSV
-- **🔔 更新通知** - 有新版本时仪表盘横幅会提醒你。不回传数据，不自动更新
-- **🔔 里程碑 Webhook** - 当页面达到点击或浏览阈值时，通过 Discord、Slack、Telegram 或 ntfy 收到消息。设置方法见 Webhook 通知章节
+- **🔔 更新通知** - 有新版本时仪表盘横幅会提醒你。应用每天检查一次项目网站以发现新版本。不会从你的实例发送任何用户数据，不自动更新
 - **🔑 快速管理面板** - 以上所有功能，尽在一个简洁、即时的仪表盘
 
 - **🌐 自定义域名** - 将自有域名绑定到页面；独占或中心范围，自动 canonical 重定向，严格的管理后台主机锁定
@@ -385,6 +383,7 @@ cloudflared tunnel --url http://localhost:3000
 | `BACKUP_DIR` | `./data/backups` | 定时备份的存储目录（保留在持久化的 `./data` 卷内） |
 | `BACKUP_MIN_FREE_MB` | `50` | 剩余空间低于该值时跳过写入备份 |
 | `SECRET_KEY` | 自动生成 | 用于会话的 HMAC 签名密钥 |
+| `LINKBREEZE_TRUST_X_FORWARDED_FOR` | `false` | 限流与审计的客户端身份：信任 `X-Forwarded-For` 的最后一跳 —— 仅在你控制的代理（nginx、Caddy）覆盖或追加真实客户端 IP 时启用；直连部署中该请求头可被攻击者控制，默认不信任 |
 | `EXTRA_SCRIPT_SRC` | _(空)_ | CSP 允许的统计域名，空格分隔（如 `plausible.io umami.is`） |
 | `LINKBREEZE_PRIMARY_HOST` | _（空）_ | 管理后台所在的主机；自定义域名的主机锁定会对其他所有主机返回 404（环境变量优先于后台设置） |
 | `LINKBREEZE_TRUST_X_FORWARDED_HOST` | `false` | 让域名路由信任 `X-Forwarded-Host` - 仅在代理会覆写该请求头时启用（nginx、Caddy）；默认的 `Host` 请求头无法被伪造 |
@@ -522,37 +521,6 @@ curl -s -o /dev/null -w '%{http_code}\n' --oauth2-bearer "$LB_API_KEY" -H "If-No
 
 </details>
 
-
-## 🔔 Webhook 通知
-
-当页面跨越点击或浏览里程碑时，通过 Discord、Slack、Telegram 或 ntfy 收到消息。每页一个 webhook，在管理后台配置 - 无需环境变量，无需重启。
-
-<details>
-<summary>🔧 &nbsp;Webhook 设置（Discord + Telegram）</summary>
-
-打开 **设置 → 集成 → Webhook 通知**，选择页面，然后：
-
-- **Webhook 地址** - 接收端 URL（见下方的服务商步骤）
-- **服务** - Discord、Slack、Telegram 或 ntfy
-- **点击阈值 / 浏览阈值** - 每 N 次点击或 N 次浏览通知一次；留空字段则关闭对应指标
-- 使用 **发送测试通知** 保存并验证送达。表单下方的最近发送记录显示最近 10 次尝试（状态、HTTP 状态码、错误信息）
-
-**Discord，逐步操作：**
-
-1. 在你的服务器中：**服务器设置 → 集成 → Webhook → 新建 Webhook**，选择公告频道
-2. **复制 Webhook URL**（形如 `https://discord.com/api/webhooks/123/abc-def`）
-3. 将其作为 webhook 地址粘贴到 LinkBreeze，选择 **Discord** 服务，填写阈值并保存。消息以富文本 embed 形式送达
-
-**Telegram，逐步操作：**
-
-1. 向 [@BotFather](https://t.me/BotFather) 发消息 → `/newbot` → 复制机器人 token
-2. 将机器人添加到你的频道并设为管理员（需要发帖权限）
-3. 构造 URL：`https://api.telegram.org/bot<TOKEN>/sendMessage?chat_id=@yourchannel`（将 `<TOKEN>` 替换为机器人 token，`@yourchannel` 替换为频道句柄；私聊请使用数字 chat id）
-4. 粘贴到 LinkBreeze，选择 **Telegram** 服务，填写阈值并保存。消息以格式化文本送达
-
-里程碑只在阈值的整数倍时触发（100、200、300...），每个阈值触发一次。如果接收端宕机，会重试 3 次并记录为失败 - 你的页面不会因此变慢，该里程碑的 webhook 直接跳过。Webhook 地址存储在数据库中，永远不会以明文出现在备份或日志里。
-
-</details>
 ## 📖 文档与链接
 
 [贡献指南](../../.github/CONTRIBUTING.md) · [安全策略](../../.github/SECURITY.md) · [更新日志](../../CHANGELOG.md) · [故障排查](../TROUBLESHOOTING.md) · [Custom Domains](../custom-domains.md) · [架构决策](../adr) · [配置参考](../../.env.example)

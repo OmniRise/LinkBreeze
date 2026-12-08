@@ -1,7 +1,6 @@
 /**
  * Italiano — locale admin UI.
  *
- * lastSyncedHash: f102cf1f9538 ← rigenerato da `npm run i18n:check -- --update`
  * (mismatch = source inglese modificato, risincronizzare questo file)
  */
 import type { Messages } from "./en";
@@ -15,6 +14,19 @@ const it: Messages = {
 
   localePicker: {
     label: "Lingua",
+  },
+
+  markdownToolbar: {
+    toolbarLabel: "Formattazione",
+    bold: "Grassetto",
+    italic: "Corsivo",
+    code: "Codice",
+    link: "Link",
+    h1: "Titolo 1",
+    h2: "Titolo 2",
+    ul: "Elenco puntato",
+    ol: "Elenco numerato",
+    hr: "Separatore",
   },
 
   common: {
@@ -213,7 +225,7 @@ const it: Messages = {
     subtitleRetention: "Analitiche degli ultimi {range} giorni (dati conservati {retention} giorni)",
     welcomeTitle: "Benvenuto nella tua dashboard",
     welcomeBody: "La tua pagina è online su /{slug}. Aggiungi il tuo primo link per iniziare a raccogliere analitiche.",
-    addFirstLink: "Aggiungi il tuo primo link",
+
     importExisting: "Importa la tua pagina esistente",
     subscribersLink: "{count, plural, one {# iscritto} other {# iscritti}}",
     subscribersTitle: "Iscritti email — apre Impostazioni → Dati",
@@ -285,6 +297,11 @@ const it: Messages = {
 
 
     featured: "In evidenza",
+    featuredHint: "In evidenza sulla tua pagina pubblica.",
+    uploadImage: "Carica",
+    linkAdded: "Collegamento aggiunto.",
+    linkUpdated: "Collegamento aggiornato.",
+    firstLinkNudge: "La tua pagina è online — imposta ora nome e bio.",
 
     active: "Attivo",
 
@@ -678,6 +695,7 @@ const it: Messages = {
     secondary: "Secondario",
     text: "Testo",
     background: "Sfondo",
+    backgroundStyle: "Stile dello sfondo",
     cardBackground: "Sfondo card",
     cardBorder: "Bordo card",
     cardStyle: "Stile card",
@@ -687,6 +705,7 @@ const it: Messages = {
     containerWidth: "Larghezza contenitore",
     borderWidth: "Spessore bordo",
     effects: "Effetti",
+    glowAndMotion: "Bagliore e movimento",
     hoverEffect: "Effetto hover",
     revealAnimation: "Animazione di ingresso",
     noiseTexture: "Texture a rumore",
@@ -696,7 +715,7 @@ const it: Messages = {
     overlayColor: "Colore overlay",
     overlayOpacity: "Opacità overlay",
     opacity: "Opacità",
-    typography: "Tipografia",
+
     fontScale: "Scala del font",
     letterSpacing: "Spaziatura lettere",
     cardFontToggle: "Usa un font diverso per le card",
@@ -841,6 +860,20 @@ const it: Messages = {
       appearance: "Aspetto",
       security: "Sicurezza",
       data: "Dati",
+      about: "Info",
+    },
+
+    about: {
+      versionLabel: "Versione",
+      website: "Sito web",
+      docs: "Documentazione",
+      support: "Supporta su Ko-fi",
+      supportTitle: "Sostieni il progetto",
+      websiteDesc: "Guide di installazione, demo, roadmap",
+      docsDesc: "Docker, migrazione, temi",
+      githubDesc: "Codice sorgente, issue, release",
+      discordDesc: "Community, aiuto, feedback",
+      supportDesc: "Se LinkBreeze ti fa risparmiare tempo, un caffè lo mantiene gratuito per tutti.",
     },
 
     language: {
@@ -863,9 +896,22 @@ const it: Messages = {
     },
 
     general: {
-      privacyPlaceholder: "# Informativa sulla privacy\\n\\nQuesta pagina utilizza analitiche che rispettano la privacy...",
+      privacyPlaceholder: "# Informativa sulla privacy\n\nQuesta pagina utilizza analitiche che rispettano la privacy...",
       saving: "Salvataggio…",
-      saveGeneral: "Salva impostazioni generali",
+      saved: "Salvato",
+            socialProofTitle: "Prova sociale",
+      socialProofDescription: "Mostra numeri reali sulla tua pagina pubblica: visualizzazioni della pagina e clic sui link. Non viene mostrato nulla finché non scegli una modalità.",
+      spModeLabel: "Mostra",
+      spMode_off: "Disattivato",
+      spMode_links: "Contatori dei link",
+      spMode_page: "Statistiche della pagina",
+      spMode_both: "Entrambi",
+      spPlacementLabel: "Posizione delle statistiche",
+      spPlacement_header: "In alto (sotto la bio)",
+      spPlacement_footer: "In fondo alla pagina",
+      spMinLabel: "Valore minimo",
+      spMinHint: "Nasconde qualsiasi contatore sotto questo valore (0 = mostra sempre).",
+saveGeneral: "Salva impostazioni generali",
     footerPlaceholder: "© 2026 Jane Doe",
       title: "Generale",
       description: "Slug della pagina, titolo, metadati SEO, footer e informativa sulla privacy.",

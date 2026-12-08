@@ -2,14 +2,33 @@
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
 
-/* ── Hide scrollbars everywhere (all browsers) ──────────────────────────── */
-/* Page still scrolls — only the ugly scrollbar track/thumb is hidden.       */
+/* ── Scroll affordance ─────────────────────────────────────────────────── */
+/* Scrollbars stay visible (thin + themed) so scrollable regions announce
+   themselves — the global hide removed the only cue that long sheets and
+   settings tabs scroll. The public embedded frame still hides them (the
+   phone frame owns scrolling; see body.lb-embedded below). */
 * {
-  scrollbar-width: none;          /* Firefox */
-  -ms-overflow-style: none;       /* IE/Edge legacy */
+  scrollbar-width: thin;          /* Firefox */
+  scrollbar-color: var(--border) transparent;
 }
 *::-webkit-scrollbar {
-  display: none;                   /* Chrome, Safari, Opera, Edge */
+  width: 8px;
+  height: 8px;
+}
+*::-webkit-scrollbar-thumb {
+  background: var(--border);
+  border-radius: 8px;
+}
+*::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+/* ── Horizontal-overflow guard ─────────────────────────────────────────── */
+/* A wide child (long code string, stray embed) can otherwise stretch the
+   whole document; clip on the root elements stops that at the root. */
+html,
+body {
+  overflow-x: clip;
 }
 
 @custom-variant dark (&:is(.dark *));
@@ -426,6 +445,91 @@ a.lb-share-link:hover { color: var(--lb-text); }
 .lb-popup-body .lb-md-h1 { font-size: calc(var(--lb-font-size) + 3px); }
 .lb-popup-body .lb-md-h2 { font-size: calc(var(--lb-font-size) + 1px); }
 .lb-popup-body .lb-md-list { margin: 4px 0 10px; padding-left: 20px; color: var(--lb-text); }
+
+/* Embed click-to-open tiles (#13 follow-up): TikTok / Cal.com / Forms /
+   Tally render a themed preview tile; tapping opens a native dialog whose
+   iframe attaches lazily. Tokens only — inherits every theme. */
+.lb-embed-open {
+  display: flex;
+  align-items: center;
+  gap: calc(var(--lb-btn-padding-x) / 1.5);
+  width: 100%;
+  padding: calc(var(--lb-btn-padding-y) * 1.4) var(--lb-btn-padding-x);
+  background: transparent;
+  border: 0;
+  cursor: pointer;
+  text-align: left;
+  color: var(--lb-text);
+  font-family: var(--lb-font);
+}
+.lb-embed-open:hover .lb-embed-open-title { color: var(--lb-accent); }
+.lb-embed-open-icon {
+  width: 40px;
+  height: 40px;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--lb-card-radius);
+  background: color-mix(in srgb, var(--lb-accent) 14%, transparent);
+  color: var(--lb-accent);
+}
+.lb-embed-open-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.lb-embed-open-title {
+  font-weight: calc(var(--lb-font-weight) + 100);
+  font-size: var(--lb-font-size);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  transition: color .15s ease;
+}
+.lb-embed-open-label {
+  font-size: calc(var(--lb-font-size) - 2px);
+  opacity: 0.65;
+  color: var(--lb-text);
+}
+.lb-embed-dialog-body {
+  padding: 14px;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+/* Height chain for tall documents: the dialog carries the height inline,
+   the panel takes 100% of it, and the flex body fills the rest — without
+   this the iframe's height:100% resolves against an auto-height parent
+   and collapses to its 150px default (bit 2026-11-24, Cal.com). */
+.lb-embed-dialog .lb-popup-panel { height: 100%; }
+.lb-embed-frame { border-radius: min(var(--lb-card-radius), 12px); }
+/* Cal.com and other light-background embeds wash out the translucent close
+   button — give it a solid-ish themed backing inside embed dialogs. */
+.lb-embed-dialog .lb-popup-close {
+  background: color-mix(in srgb, var(--lb-card-bg) 92%, transparent);
+  border: var(--lb-border-width) solid var(--lb-card-border);
+}
+
+/* Social proof stats row (opt-in): numeric chips, icon + compact count.
+   Token-driven like every other public surface; centered to match the
+   page's column rhythm in both header and footer placements. */
+.lb-social-proof-row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.lb-sp-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 14px;
+  border-radius: 9999px;
+  border: var(--lb-border-width) solid var(--lb-card-border);
+  background: color-mix(in srgb, var(--lb-card-bg) 70%, transparent);
+  color: var(--lb-text-muted);
+  font-size: calc(var(--lb-font-size) - 1px);
+  font-family: var(--lb-font);
+}
 .lb-popup-body .lb-md-list li { margin: 3px 0; }
 .lb-popup-body ol.lb-md-ol { list-style: decimal; }
 .lb-popup-body .lb-md-hr { border: none; border-top: 1px solid var(--lb-card-border); margin: 14px 0; }
@@ -577,7 +681,9 @@ main.lb-pixel-mode .lb-popup-close { border-radius: 0; }
     0 6px 18px -6px rgba(6, 137, 228, 0.35);
   transition: transform .22s cubic-bezier(.34,1.56,.64,1), box-shadow .22s ease, border-color .22s ease;
 }
-/* Specular highlight arc — the glossy bubble "shine" */
+/* Specular highlight arc — the glossy bubble "shine".
+   Motion rides transform (translateY), never top — layout properties are
+   off the animation menu (design-audit R2). */
 .lb-gel-mode .lb-link-card::before {
   content: "";
   position: absolute;
@@ -588,7 +694,8 @@ main.lb-pixel-mode .lb-popup-close { border-radius: 0; }
   border-radius: 9999px / 100%;
   background: linear-gradient(180deg, rgba(255, 255, 255, 0.75), rgba(255, 255, 255, 0.05));
   pointer-events: none;
-  transition: top .25s ease;
+  transform: translateY(0);
+  transition: transform .25s ease;
 }
 /* Gel press: squash + shine slides up. The generic hover transforms from
    globals (lift/scale) are overridden — gel has its own motion. */
@@ -600,7 +707,7 @@ main.lb-pixel-mode .lb-popup-close { border-radius: 0; }
     0 4px 12px -4px rgba(6, 137, 228, 0.45);
 }
 .lb-gel-mode .lb-link-card:hover::before {
-  top: 2%;
+  transform: translateY(-6%);
 }
 .lb-gel-mode .lb-link-card:active {
   transform: scaleY(0.94) scaleX(1.015);
@@ -783,9 +890,183 @@ main.lb-pixel-mode .lb-pixel-avatar img {
   .lb-gel-mode .lb-social-icon:hover,
   .lb-gel-mode .lb-gel-btn:hover,
   .lb-gel-mode .lb-gel-btn:active { transform: none !important; }
-  .lb-gel-mode .lb-link-card:hover::before { top: 4% !important; }
+  .lb-gel-mode .lb-link-card:hover::before { transform: translateY(0) !important; }
+}
+
+/* ── Global reduced-motion floor (design-audit R7) ─────────────────────── */
+/* The public-page blocks above cover the CSS animations; this catch-all
+   covers every Tailwind transition/animation utility (buttons, dialogs,
+   hovers) for users who ask for less motion. No JS required. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0.01ms !important;
+    transition-delay: 0ms !important;
+    animation-duration: 0.01ms !important;
+    animation-delay: 0ms !important;
+    animation-iteration-count: 1 !important;
+    scroll-behavior: auto !important;
+  }
 }
 
 /* ── Embedded preview: hide scrollbar (phone frame handles scroll) ────── */
 body.lb-embedded { scrollbar-width: none; }
 body.lb-embedded::-webkit-scrollbar { display: none; }
+
+/* ── WarmTooltip (vendored React Bits, MIT) — colors ride admin tokens ── */
+.warm-tooltip__trigger {
+  --wt-surface: var(--popover);
+  --wt-fuse-ms: 400ms;
+  --wt-ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+
+  position: relative;
+  display: inline-flex;
+  vertical-align: middle;
+  touch-action: manipulation;
+  -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.warm-tooltip__trigger[data-pressing] {
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.warm-tooltip__fuse {
+  position: absolute;
+  left: 4px;
+  right: 4px;
+  height: 2px;
+  border-radius: 1px;
+  background: var(--wt-surface);
+  opacity: 0;
+  transform: scaleX(0);
+  transform-origin: left center;
+  pointer-events: none;
+  transition:
+    transform 125ms var(--wt-ease-out),
+    opacity 125ms var(--wt-ease-out);
+}
+
+.warm-tooltip__fuse[data-side='top'] { top: -4px; }
+.warm-tooltip__fuse[data-side='bottom'] { bottom: -4px; }
+
+.warm-tooltip__fuse[data-side='left'],
+.warm-tooltip__fuse[data-side='right'] {
+  top: 4px;
+  bottom: 4px;
+  left: auto;
+  right: auto;
+  width: 2px;
+  height: auto;
+  transform: scaleY(0);
+  transform-origin: center top;
+}
+
+.warm-tooltip__fuse[data-side='left'] { left: -4px; }
+.warm-tooltip__fuse[data-side='right'] { right: -4px; }
+
+.warm-tooltip__fuse[data-fuse='arming'] {
+  opacity: 1;
+  transform: scaleX(1);
+  transition:
+    transform var(--wt-fuse-ms) linear,
+    opacity 80ms var(--wt-ease-out);
+}
+
+.warm-tooltip__fuse[data-side='left'][data-fuse='arming'],
+.warm-tooltip__fuse[data-side='right'][data-fuse='arming'] {
+  transform: scaleY(1);
+}
+
+.warm-tooltip {
+  --wt-surface: var(--popover);
+  --wt-ink: var(--popover-foreground);
+  --wt-radius: 8px;
+  --wt-font: 12.5px;
+  --wt-origin: center bottom;
+
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: 9999;
+  display: block;
+  pointer-events: none;
+  font-family: inherit;
+}
+
+.warm-tooltip__box {
+  position: absolute;
+  inset: 0;
+  border-radius: var(--wt-radius);
+  background: var(--wt-surface);
+  color: var(--wt-ink);
+  border: 1px solid var(--border);
+  box-shadow:
+    0 1px 2px rgba(0, 0, 0, 0.12),
+    0 8px 24px -8px rgba(0, 0, 0, 0.45);
+  transform-origin: var(--wt-origin);
+}
+
+.warm-tooltip__layer {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.warm-tooltip__text {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: var(--wt-font);
+  font-weight: 500;
+  line-height: 1.2;
+  letter-spacing: -0.01em;
+  white-space: nowrap;
+}
+
+.warm-tooltip__kbd {
+  display: inline-flex;
+  align-items: center;
+  height: 1.55em;
+  padding: 0 0.45em;
+  border-radius: 0.4em;
+  background: color-mix(in srgb, var(--wt-ink) 9%, transparent);
+  box-shadow: inset 0 -1px 0 color-mix(in srgb, var(--wt-ink) 12%, transparent);
+  color: color-mix(in srgb, var(--wt-ink) 72%, transparent);
+  font-family: inherit;
+  font-size: 0.86em;
+  font-weight: 500;
+  letter-spacing: 0.02em;
+  font-variant-numeric: tabular-nums;
+}
+
+.warm-tooltip__arrow {
+  position: absolute;
+  width: 8px;
+  height: 8px;
+  margin: -4px;
+  border-radius: 2px;
+  background: var(--wt-surface);
+  transform: rotate(45deg);
+}
+
+.warm-tooltip__arrow[data-side='top'] { bottom: 1px; }
+.warm-tooltip__arrow[data-side='bottom'] { top: 1px; }
+.warm-tooltip__arrow[data-side='left'] { right: 1px; }
+.warm-tooltip__arrow[data-side='right'] { left: 1px; }
+
+@media (prefers-contrast: more) {
+  .warm-tooltip__box {
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--wt-ink) 40%, transparent);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .warm-tooltip__fuse {
+    transition: none;
+  }
+}
