@@ -1016,7 +1016,7 @@ export function LinkDialog({ open, onOpenChange, editing, pageId, sections = [],
                     </>
                   )}
                 </>
-              ) : (
+              ) : isPopupType ? null : (
               <FormField
                 label={urlLabel}
                 htmlFor="url"
@@ -1035,102 +1035,123 @@ export function LinkDialog({ open, onOpenChange, editing, pageId, sections = [],
               </FormField>
               )}
 
-              {/* #93 popup cards: body text (markdown subset) + optional CTA
-                  label. The URL field above doubles as CTA target (text) or
-                  place/address input (location) — labels swap per type. The
-                  live popup-body rendering lives in the preview pane. The
-                  shared MarkdownEditor adds the formatting toolbar. */}
+              {/* #93 popup cards: ONE merged block — the body (with the #145
+                  formatting toolbar) and, attached below a hairline, the
+                  protected footer. The footer renders SEPARATELY from the
+                  editable body, so it survives body edits (consent notices,
+                  small print); the merged layout mirrors the live preview
+                  (body / hairline / muted footer). Off by default. */}
               {isPopupType ? (
                 <FormField label={t("popupTextLabel")} htmlFor="popupText" required={isTextPopup}>
-                  <MarkdownEditor
-                    id="popupText"
-                    name="popupText"
-                    value={isTextPopup ? popupText : undefined}
-                    defaultValue={isTextPopup ? undefined : editing?.popupText ?? ""}
-                    onChange={isTextPopup ? (e) => setPopupText(e.target.value) : undefined}
-                    rows={isTextPopup ? 8 : 6}
-                    maxLength={5000}
-                    placeholder={t("phPopupText")}
-                    footer={isTextPopup}
-                    textareaClassName="flex min-h-[120px] w-full rounded-md border border-border bg-background px-3 py-2 text-sm shadow-sm outline-none transition-colors placeholder:text-muted-foreground focus-visible:border-violet focus-visible:ring-2 focus-visible:ring-violet/20 disabled:cursor-not-allowed disabled:opacity-50"
-                  />
-                </FormField>
-              ) : null}
-              {isPopupType ? (
-                <FormField label={t("ctaLabel")} htmlFor="ctaLabel">
-                  <Input
-                    id="ctaLabel"
-                    name="ctaLabel"
-                    value={ctaLabelValue}
-                    onChange={(e) => setCtaLabelValue(e.target.value)}
-                    maxLength={80}
-                    placeholder={isTextPopup ? t("phCtaLabel") : t("phCtaLabelLocation")}
-                  />
+                  <div className="overflow-hidden rounded-lg border border-border bg-background transition-colors focus-within:border-violet">
+                    <MarkdownEditor
+                      id="popupText"
+                      name="popupText"
+                      value={isTextPopup ? popupText : undefined}
+                      defaultValue={isTextPopup ? undefined : editing?.popupText ?? ""}
+                      onChange={isTextPopup ? (e) => setPopupText(e.target.value) : undefined}
+                      rows={isTextPopup ? 8 : 6}
+                      maxLength={5000}
+                      placeholder={t("phPopupText")}
+                      footer={isTextPopup}
+                      textareaClassName="flex min-h-[120px] w-full border-0 bg-background px-3 py-2 text-sm shadow-none outline-none placeholder:text-muted-foreground focus-visible:ring-0 disabled:cursor-not-allowed disabled:opacity-50"
+                    />
+                    <div className="border-t border-border bg-muted/40 px-3 py-2.5">
+                      <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+                        <label className="flex items-center gap-2 text-sm text-muted-foreground">
+                          <Switch checked={popupFooterEnabled} onCheckedChange={setPopupFooterEnabled} />
+                          {t("popupFooterLabel")}
+                        </label>
+                        {popupFooterEnabled ? (
+                          <div role="radiogroup" aria-label={t("popupFooterSourceLabel")} className="ml-auto flex gap-1.5">
+                            <button
+                              type="button"
+                              role="radio"
+                              aria-checked={popupFooterSource === "page"}
+                              onClick={() => setPopupFooterSource("page")}
+                              className={`rounded-full border px-2.5 py-1 text-xs transition-colors ${
+                                popupFooterSource === "page"
+                                  ? "border-violet bg-violet/5 text-foreground"
+                                  : "border-border text-muted-foreground hover:border-muted-foreground/50 hover:text-foreground"
+                              }`}
+                            >
+                              {t("popupFooterSourcePage")}
+                            </button>
+                            <button
+                              type="button"
+                              role="radio"
+                              aria-checked={popupFooterSource === "custom"}
+                              onClick={() => setPopupFooterSource("custom")}
+                              className={`rounded-full border px-2.5 py-1 text-xs transition-colors ${
+                                popupFooterSource === "custom"
+                                  ? "border-violet bg-violet/5 text-foreground"
+                                  : "border-border text-muted-foreground hover:border-muted-foreground/50 hover:text-foreground"
+                              }`}
+                            >
+                              {t("popupFooterSourceCustom")}
+                            </button>
+                          </div>
+                        ) : null}
+                      </div>
+                      {popupFooterEnabled ? (
+                        popupFooterSource === "page" ? (
+                          <p className="mt-2 text-xs text-muted-foreground">
+                            {pageFooterText?.trim()
+                              ? t("popupFooterPageHint")
+                              : t("popupFooterPageEmpty")}
+                          </p>
+                        ) : (
+                          <div className="mt-2">
+                            {/* Same shared editor as the body (#145): the
+                                toolbar offers exactly what the footer renderer
+                                supports (markdown-lite), so nothing silently
+                                renders as literal text. footer={false}: the
+                                protected footer is deliberately quiet. */}
+                            <MarkdownEditor
+                              id="popupFooterText"
+                              name="popupFooterText"
+                              value={popupFooterText}
+                              onChange={(e) => setPopupFooterText(e.target.value)}
+                              rows={3}
+                              maxLength={POPUP_FOOTER_TEXT_MAX}
+                              placeholder={t("phPopupFooter")}
+                              footer={false}
+                              ariaLabel={t("popupFooterTextLabel")}
+                              textareaClassName="flex min-h-[64px] w-full border-0 bg-transparent px-0 py-1 text-sm text-muted-foreground shadow-none outline-none placeholder:text-muted-foreground/70 focus-visible:ring-0"
+                            />
+                          </div>
+                        )
+                      ) : null}
+                    </div>
+                  </div>
                 </FormField>
               ) : null}
 
-              {/* Protected popup footer: OFF by default, deliberately quiet —
-                  a single switch; the source + text controls only appear once
-                  enabled. The footer renders SEPARATELY from the popup body,
-                  so it survives body edits (consent notices, small print). */}
+              {/* CTA: target URL + button label as ONE unit — the button is
+                  the only thing that uses the URL, so they live together. */}
               {isPopupType ? (
                 <div className="flex flex-col gap-3 rounded-lg border border-border/60 p-3">
-                  <label className="flex items-center gap-2 text-sm text-muted-foreground">
-                    <Switch checked={popupFooterEnabled} onCheckedChange={setPopupFooterEnabled} />
-                    {t("popupFooterLabel")}
-                  </label>
-                  {popupFooterEnabled ? (
-                    <>
-                      <div role="radiogroup" aria-label={t("popupFooterSourceLabel")} className="grid grid-cols-2 gap-2">
-                        <button
-                          type="button"
-                          role="radio"
-                          aria-checked={popupFooterSource === "page"}
-                          onClick={() => setPopupFooterSource("page")}
-                          className={`flex items-center justify-center rounded-lg border px-3 py-2 text-sm transition-colors ${
-                            popupFooterSource === "page"
-                              ? "border-violet bg-violet/5 text-foreground"
-                              : "border-border text-muted-foreground hover:border-muted-foreground/50 hover:text-foreground"
-                          }`}
-                        >
-                          {t("popupFooterSourcePage")}
-                        </button>
-                        <button
-                          type="button"
-                          role="radio"
-                          aria-checked={popupFooterSource === "custom"}
-                          onClick={() => setPopupFooterSource("custom")}
-                          className={`flex items-center justify-center rounded-lg border px-3 py-2 text-sm transition-colors ${
-                            popupFooterSource === "custom"
-                              ? "border-violet bg-violet/5 text-foreground"
-                              : "border-border text-muted-foreground hover:border-muted-foreground/50 hover:text-foreground"
-                          }`}
-                        >
-                          {t("popupFooterSourceCustom")}
-                        </button>
-                      </div>
-                      {popupFooterSource === "page" ? (
-                        <p className="text-xs text-muted-foreground">
-                          {pageFooterText?.trim()
-                            ? t("popupFooterPageHint")
-                            : t("popupFooterPageEmpty")}
-                        </p>
-                      ) : (
-                        <FormField label={t("popupFooterTextLabel")} htmlFor="popupFooterText">
-                          <textarea
-                            id="popupFooterText"
-                            name="popupFooterText"
-                            value={popupFooterText}
-                            onChange={(e) => setPopupFooterText(e.target.value)}
-                            rows={3}
-                            maxLength={POPUP_FOOTER_TEXT_MAX}
-                            placeholder={t("phPopupFooter")}
-                            className="flex min-h-[72px] w-full rounded-md border border-border bg-background px-3 py-2 text-sm shadow-sm outline-none transition-colors placeholder:text-muted-foreground focus-visible:border-violet focus-visible:ring-2 focus-visible:ring-violet/20"
-                          />
-                        </FormField>
-                      )}
-                    </>
-                  ) : null}
+                  <FormField label={urlLabel} htmlFor="url" required={!isTextPopup}>
+                    <Input
+                      id="url"
+                      name="url"
+                      value={urlValue}
+                      onChange={(e) => setUrlValue(e.target.value)}
+                      required={!isTextPopup}
+                      maxLength={2048}
+                      placeholder={urlPlaceholder}
+                    />
+                  </FormField>
+                  <FormField label={t("ctaLabel")} htmlFor="ctaLabel">
+                    <Input
+                      id="ctaLabel"
+                      name="ctaLabel"
+                      value={ctaLabelValue}
+                      onChange={(e) => setCtaLabelValue(e.target.value)}
+                      maxLength={80}
+                      placeholder={isTextPopup ? t("phCtaLabel") : t("phCtaLabelLocation")}
+                    />
+                  </FormField>
                 </div>
               ) : null}
 
