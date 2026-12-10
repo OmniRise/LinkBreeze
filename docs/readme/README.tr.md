@@ -194,6 +194,7 @@ Platformunuzun uygulama mağazasından tek tıkla kurulum. Güncellemeler aynı 
 - **Unraid**: **Apps** sekmesi → **LinkBreeze** arayın → **Yükle**
 - **CasaOS / ZimaOS**: inceleniyor, App Store PR [#1112](https://github.com/IceWhaleTech/CasaOS-AppStore/pull/1112)
 - **TrueNAS** (24.10+): **Apps** sekmesi → **Discover Apps** → **LinkBreeze** arayın → **Yükle**
+- **TerraMaster TOS** (topluluk): paket [LuYifei-TOS-Apps](https://github.com/LuYifei-TOS-Apps/tos-linkbreeze) tarafından sürdürülüyor — TOS App Center'dan yükleyin
 
 </details>
 

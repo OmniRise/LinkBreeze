@@ -28,6 +28,21 @@ const profileSchema = z.object({
 });
 
 export async function POST(req: NextRequest) {
+  // GHSA-r952-rjr8-pj4r: onboarding writes are instance-wide (profile, global
+  // slug, default page) — the gate is the role ROW, not the bare session.
+  const blocked = demoBlock();
+  if (blocked) {
+    return NextResponse.json({ success: false, error: blocked }, { status: 403 });
+  }
+  try {
+    await requireInstanceAdminOrThrow();
+  } catch (err) {
+    return NextResponse.json(
+      { success: false, error: err instanceof Error ? err.message : "Unauthorized" },
+      { status: err instanceof Error && err.message === "Forbidden" ? 403 : 401 },
+    );
+  }
+
   const session = await getSession();
   if (!session) {
     return NextResponse.json({ success: false, error: "Unauthorized" }, { status: 401 });

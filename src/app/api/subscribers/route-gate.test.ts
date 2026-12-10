@@ -19,6 +19,9 @@ const mocks = vi.hoisted(() => ({
     exportedAt: "2026-11-14T00:00:00.000Z",
   })),
   setActiveTheme: vi.fn(async () => {}),
+  updateProfile: vi.fn(async () => {}),
+  updateSetting: vi.fn(async () => {}),
+  updatePage: vi.fn(async () => {}),
 }));
 
 vi.mock("@/server/access", () => ({ requireInstanceAdminOrThrow: mocks.gate }));
@@ -28,10 +31,10 @@ vi.mock("@/server/queries", () => ({
   getAllSubscribers: mocks.getAllSubscribers,
   clearSubscribers: mocks.clearSubscribers,
   setActiveTheme: mocks.setActiveTheme,
-  updateProfile: vi.fn(async () => {}),
-  updateSetting: vi.fn(async () => {}),
+  updateProfile: mocks.updateProfile,
+  updateSetting: mocks.updateSetting,
   getDefaultPage: vi.fn(async () => ({ id: 1 })),
-  updatePage: vi.fn(async () => {}),
+  updatePage: mocks.updatePage,
 }));
 vi.mock("@/server/actions/data", () => ({
   exportBackupPayload: mocks.exportBackupPayload,
@@ -40,7 +43,7 @@ vi.mock("@/server/actions/data", () => ({
 import { GET as exportGET } from "@/app/api/subscribers/export/route";
 import { DELETE as clearDELETE } from "@/app/api/subscribers/clear/route";
 import { GET as backupGET } from "@/app/api/backup/route";
-import { PUT as onboardingPUT } from "@/app/api/onboarding/route";
+import { PUT as onboardingPUT, POST as onboardingPOST } from "@/app/api/onboarding/route";
 
 const putRequest = (themeId: number) =>
   new NextRequest("http://localhost/api/onboarding", {
@@ -105,5 +108,52 @@ describe("onboarding PUT — instance-admin gate", () => {
     const res = await onboardingPUT(putRequest(2));
     expect(res.status).toBe(200);
     expect(mocks.setActiveTheme).toHaveBeenCalledWith(2);
+  });
+});
+
+describe("onboarding POST — instance-admin gate (GHSA-r952-rjr8-pj4r)", () => {
+  const postRequest = (body: Record<string, unknown>) =>
+    new NextRequest("http://localhost/api/onboarding", {
+      method: "POST",
+      body: JSON.stringify(body),
+    });
+
+  const validBody = { displayName: "New Name", bio: "hello", slug: "new-slug" };
+
+  it("returns 403 for a non-admin member and never writes instance state", async () => {
+    mocks.gate.mockRejectedValueOnce(new Error("Forbidden"));
+    const res = await onboardingPOST(postRequest(validBody));
+    expect(res.status).toBe(403);
+    expect(mocks.updateProfile).not.toHaveBeenCalled();
+    expect(mocks.updateSetting).not.toHaveBeenCalled();
+    expect(mocks.updatePage).not.toHaveBeenCalled();
+  });
+
+  it("returns 401 without a session", async () => {
+    mocks.gate.mockRejectedValueOnce(new Error("Unauthorized"));
+    const res = await onboardingPOST(postRequest(validBody));
+    expect(res.status).toBe(401);
+    expect(mocks.updateProfile).not.toHaveBeenCalled();
+  });
+
+  it("writes nothing in demo mode, even for an admin", async () => {
+    mocks.demoBlock.mockReturnValueOnce("This is a read-only demo.");
+    const res = await onboardingPOST(postRequest(validBody));
+    expect(res.status).toBe(403);
+    expect(mocks.gate).not.toHaveBeenCalled();
+    expect(mocks.updateProfile).not.toHaveBeenCalled();
+    expect(mocks.updateSetting).not.toHaveBeenCalled();
+  });
+
+  it("writes profile, global slug and default page for an instance admin", async () => {
+    const res = await onboardingPOST(postRequest(validBody));
+    expect(res.status).toBe(200);
+    expect(mocks.updateProfile).toHaveBeenCalledWith({ displayName: "New Name", bio: "hello" });
+    expect(mocks.updateSetting).toHaveBeenCalledWith("slug", "new-slug");
+    expect(mocks.updatePage).toHaveBeenCalledWith(1, {
+      title: "New Name",
+      bio: "hello",
+      slug: "new-slug",
+    });
   });
 });

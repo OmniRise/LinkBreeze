@@ -194,6 +194,7 @@ Container Manager(DSM 7.2以降):
 - **Unraid**: **Apps** タブ → **LinkBreeze** を検索 → **Install**
 - **CasaOS / ZimaOS**: 審査中、App Store PR [#1112](https://github.com/IceWhaleTech/CasaOS-AppStore/pull/1112)
 - **TrueNAS** (24.10+): **Apps** タブ → **Discover Apps** → **LinkBreeze** を検索 → **Install**
+- **TerraMaster TOS**（コミュニティ）: パッケージは [LuYifei-TOS-Apps](https://github.com/LuYifei-TOS-Apps/tos-linkbreeze) がメンテナンス — TOS App Center からインストール
 
 </details>
 

@@ -146,6 +146,14 @@ body {
   }
 }
 
+
+/* Markdown editor mirror (components/admin/markdown-mirror.tsx): the source
+   textarea hides its glyphs with -webkit-text-fill-color; without this rule
+   the inherited transparent fill would also swallow the placeholder. */
+.lb-md-source::placeholder {
+  -webkit-text-fill-color: currentColor;
+}
+
 /* ── Aurora atmosphere ─────────────────────────────────────────── */
 :root,
 .dark {

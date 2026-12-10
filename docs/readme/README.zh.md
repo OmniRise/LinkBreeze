@@ -194,6 +194,7 @@ Container Manager（DSM 7.2+）：
 - **Unraid**: **Apps** 标签页 → 搜索 **LinkBreeze** → **Install**
 - **CasaOS / ZimaOS**: 审核中，App Store PR [#1112](https://github.com/IceWhaleTech/CasaOS-AppStore/pull/1112)
 - **TrueNAS** (24.10+)：**Apps** 标签页 → **Discover Apps** → 搜索 **LinkBreeze** → **Install**
+- **TerraMaster TOS**（社区）：软件包由 [LuYifei-TOS-Apps](https://github.com/LuYifei-TOS-Apps/tos-linkbreeze) 维护 — 从 TOS App Center 安装
 
 </details>
 
