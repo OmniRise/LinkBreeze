@@ -91,6 +91,9 @@ async function handleVcardQr(
   const origin = getOrigin(request);
   const linkParam = searchParams.get("link");
   const fields = parseVCardFieldsParam(searchParams.get("fields"));
+  // vCard version for both QR flavors: 3.0 default, ?v=4 opt-in (same
+  // contract as the .vcf download route).
+  const version: 3 | 4 = searchParams.get("v") === "4" ? 4 : 3;
 
   let vcardUrl = `${origin}/api/vcard/${slug}`;
   let staticInput: Parameters<typeof estimateStaticVCard>[0] | null = null;
@@ -156,6 +159,9 @@ async function handleVcardQr(
   }
   if (!staticInput) staticInput = pageToVCardInput(page, origin);
 
+  // The dynamic QR must deliver the same version the admin asked for.
+  if (version === 4) vcardUrl += `${vcardUrl.includes("?") ? "&" : "?"}v=4`;
+
   const style = mergeStyle(parseQrStyle(page?.qrSettings), searchParams);
 
   if (mode === "vcard") {
@@ -200,7 +206,7 @@ async function handleVcardQr(
   // Static: hard guard BEFORE rendering — too big means 422, never a
   // silently unreadable QR. The payload IS the QR content, so the page
   // style pipeline (logo overlay etc.) does not apply here.
-  const estimate = estimateStaticVCard(staticInput, fields);
+  const estimate = estimateStaticVCard(staticInput, fields, version);
   if (!estimate.ok) {
     return NextResponse.json(
       {
@@ -214,7 +220,7 @@ async function handleVcardQr(
   }
   try {
     if (format === "png") {
-      const png = await generateStaticVCardQrPng(staticInput, fields);
+      const png = await generateStaticVCardQrPng(staticInput, fields, version);
       return new NextResponse(new Uint8Array(png), {
         status: 200,
         headers: {
@@ -226,7 +232,7 @@ async function handleVcardQr(
         },
       });
     }
-    const svg = await generateStaticVCardQrSvg(staticInput, fields);
+    const svg = await generateStaticVCardQrSvg(staticInput, fields, version);
     return new NextResponse(svg, {
       status: 200,
       headers: {

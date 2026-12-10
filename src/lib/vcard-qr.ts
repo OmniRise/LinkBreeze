@@ -1,7 +1,7 @@
 import "server-only";
 import * as QRCode from "qrcode";
 import { buildStaticVCardPayload } from "@/lib/vcard-static";
-import type { VCardInput } from "@/lib/wallet/vcard";
+import type { VCardInput, VCardVersion } from "@/lib/wallet/vcard";
 
 /**
  * Static vCard QR renderers (SVG/PNG). Payload + size guard live in the
@@ -13,8 +13,9 @@ import type { VCardInput } from "@/lib/wallet/vcard";
 export async function generateStaticVCardQrSvg(
   input: VCardInput,
   fields?: ReadonlySet<string> | null,
+  version: VCardVersion = 3,
 ): Promise<string> {
-  const payload = buildStaticVCardPayload(input, fields);
+  const payload = buildStaticVCardPayload(input, fields, version);
   return QRCode.toString(payload, {
     type: "svg",
     errorCorrectionLevel: "L",
@@ -27,8 +28,9 @@ export async function generateStaticVCardQrSvg(
 export async function generateStaticVCardQrPng(
   input: VCardInput,
   fields?: ReadonlySet<string> | null,
+  version: VCardVersion = 3,
 ): Promise<Buffer> {
-  const payload = buildStaticVCardPayload(input, fields);
+  const payload = buildStaticVCardPayload(input, fields, version);
   return QRCode.toBuffer(payload, {
     type: "png",
     errorCorrectionLevel: "L",

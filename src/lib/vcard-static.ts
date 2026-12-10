@@ -1,4 +1,4 @@
-import { buildVCard, type VCardInput } from "@/lib/wallet/vcard";
+import { buildVCard, type VCardInput, type VCardVersion } from "@/lib/wallet/vcard";
 
 /**
  * Static vCard QR payload + size/scan estimate — PURE module (no qrcode,
@@ -40,6 +40,7 @@ const BYTE_CAPACITY_L = [
 export function buildStaticVCardPayload(
   input: VCardInput,
   fields?: ReadonlySet<string> | null,
+  version: VCardVersion = 3,
 ): string {
   return buildVCard({
     ...input,
@@ -48,7 +49,7 @@ export function buildStaticVCardPayload(
     note: null, // NOTE is close second — keep the mini card scannable
     nickname: null, // page identity is noise on a printed mini card
     fields,
-  });
+  }, version);
 }
 
 export interface StaticQrEstimate {
@@ -64,20 +65,21 @@ export interface StaticQrEstimate {
 export function estimateStaticVCard(
   input: VCardInput,
   fields?: ReadonlySet<string> | null,
+  version: VCardVersion = 3,
 ): StaticQrEstimate {
-  const payload = buildStaticVCardPayload(input, fields);
+  const payload = buildStaticVCardPayload(input, fields, version);
   const bytes = new TextEncoder().encode(payload).length;
-  let version: number | null = null;
+  let qrVersion: number | null = null;
   for (let v = 0; v < BYTE_CAPACITY_L.length; v += 1) {
     if (bytes <= BYTE_CAPACITY_L[v]) {
-      version = v + 1;
+      qrVersion = v + 1;
       break;
     }
   }
   return {
     bytes,
-    version,
-    ok: bytes <= VCARD_STATIC_QR_MAX_BYTES && version !== null,
+    version: qrVersion,
+    ok: bytes <= VCARD_STATIC_QR_MAX_BYTES && qrVersion !== null,
     warn: bytes > VCARD_STATIC_QR_WARN_BYTES,
   };
 }

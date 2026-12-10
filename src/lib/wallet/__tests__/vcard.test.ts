@@ -8,7 +8,7 @@ describe("buildVCard", () => {
     origin: "https://links.example.com",
   };
 
-  it("produces a minimal spec-valid vCard 4.0", () => {
+  it("produces a minimal spec-valid vCard 3.0", () => {
     const vc = buildVCard(base);
     expect(vc).toContain("BEGIN:VCARD");
     expect(vc).toContain("VERSION:3.0");
@@ -66,7 +66,7 @@ describe("buildVCard", () => {
     expect(vc).toContain("EMAIL;TYPE=INTERNET:hi@acme.dev");
     expect(vc).toContain("TEL;TYPE=CELL:+212600000000");
     expect(vc).toContain("ADR;TYPE=WORK:;;Casablanca\\, MA");
-    expect(vc).toContain("PHOTO;VALUE=URI:https://acme.dev/me.png");
+    expect(vc).toContain("PHOTO;VALUE=uri:https://acme.dev/me.png");
     expect(vc).toContain("X-SOCIALPROFILE;TYPE=x:https://x.com/acme");
   });
 
@@ -235,5 +235,70 @@ describe("buildVCard multi-entry (v2)", () => {
     expect(vc).toContain("item1.URL:https://shop.example.com");
     expect(vc).toContain("item1.X-ABLabel:Shop");
     expect(vc).not.toContain("plain.example.com");
+  });
+});
+
+describe("vCard version output", () => {
+  const base = {
+    title: "Jürgen Müller",
+    slug: "juergen",
+    origin: "https://links.example.com",
+  };
+
+  it("3.0 keeps the legacy TYPE tokens and declares 3.0", () => {
+    const vc = buildVCard({
+      ...base,
+      phones: [{ value: "+49 1", type: "cell" }],
+      emails: [{ value: "a@x.dev" }],
+    });
+    expect(vc.startsWith("BEGIN:VCARD\r\nVERSION:3.0\r\n")).toBe(true);
+    expect(vc).toContain("TEL;TYPE=CELL:+49 1");
+    expect(vc).toContain("EMAIL;TYPE=INTERNET:a@x.dev");
+  });
+
+  it("4.0 uses 4.0 syntax, no 3.0-only parameters, and VERSION right after BEGIN", () => {
+    const vc = buildVCard(
+      {
+        ...base,
+        phones: [{ value: "+49 1", type: "cell" }],
+        emails: [{ value: "a@x.dev" }],
+      },
+      4,
+    );
+    expect(vc.startsWith("BEGIN:VCARD\r\nVERSION:4.0\r\n")).toBe(true);
+    expect(vc).toContain("TEL;TYPE=cell:+49 1");
+    expect(vc).toContain("EMAIL:a@x.dev");
+    expect(vc).not.toContain("TYPE=INTERNET");
+    expect(vc).not.toContain("ENCODING=");
+    expect(vc).not.toContain("CHARSET=");
+  });
+
+  it("embeds a data-URI photo per version", () => {
+    const dataUri = `data:image/png;base64,${"A".repeat(120)}`;
+    const v3 = buildVCard({ ...base, photoUrl: dataUri });
+    const v4 = buildVCard({ ...base, photoUrl: dataUri }, 4);
+    expect(v3).toContain("PHOTO;ENCODING=b;TYPE=PNG:");
+    expect(v3).not.toContain("data:image/png");
+    expect(v4).toContain("PHOTO;VALUE=uri;MEDIATYPE=image/png:data:image/png;base64,");
+  });
+
+  it("folds every physical line to <= 75 UTF-8 octets without splitting characters", () => {
+    const vc = buildVCard({
+      ...base,
+      title: "ü".repeat(80),
+      bio: "ö".repeat(80),
+      photoUrl: `data:image/jpeg;base64,${"B".repeat(200)}`,
+    });
+    const encoder = new TextEncoder();
+    for (const line of vc.split("\r\n")) {
+      expect(encoder.encode(line).length).toBeLessThanOrEqual(75);
+    }
+    expect(vc.replace(/\r\n[ \t]/g, "")).toContain(`FN:${"ü".repeat(80)}`);
+  });
+
+  it("filename carries the version only when asked", () => {
+    expect(vcardFilename("jane")).toBe("jane.vcf");
+    expect(vcardFilename("jane", 3)).toBe("jane-3.0.vcf");
+    expect(vcardFilename("jane", 4)).toBe("jane-4.0.vcf");
   });
 });

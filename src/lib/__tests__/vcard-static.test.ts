@@ -30,6 +30,12 @@ describe("buildStaticVCardPayload", () => {
     expect(payload).toContain("FN:Jane Doe");
   });
 
+  it("accepts an explicit vCard version (4.0)", () => {
+    const payload = buildStaticVCardPayload(base, null, 4);
+    expect(payload).toContain("VERSION:4.0");
+    expect(payload).not.toContain("VERSION:3.0");
+  });
+
   it("respects the fields filter like the download route", () => {
     const payload = buildStaticVCardPayload(
       {

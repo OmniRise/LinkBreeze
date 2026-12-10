@@ -3,7 +3,7 @@ import { getPageBySlug, getLink } from "@/server/queries";
 import { isSlugServedOnHost } from "@/server/domains";
 import { pickRequestHost } from "@/lib/host-routing";
 import { rateLimit } from "@/lib/rate-limit";
-import { buildVCard, vcardFilename, pageToVCardInput } from "@/lib/wallet/vcard";
+import { buildVCard, vcardFilename, pageToVCardInput, photoProperty, foldVCardLine } from "@/lib/wallet/vcard";
 import { parseVCardLinkConfig, buildCustomVCard } from "@/lib/vcard-link";
 import { clientIp } from "@/lib/rate-limit-ip";
 import { parseVCardFieldsParam } from "@/lib/vcard-fields";
@@ -99,22 +99,23 @@ export async function GET(
 
   // Embed a locally-stored avatar as base64 so the SAVED contact actually
   // carries the face (URI-only photos are skipped by many contacts apps).
-  // The PHOTO line already reflects card-level overrides (custom photoUrl),
-  // so derive the embed source from the built card, not the page row.
-  const photoMatch = vcard.match(/^PHOTO;VALUE=URI:(.*)$/m);
-  const embedded = photoMatch ? await photoToEmbeddedDataUri(photoMatch[1]) : null;
-  if (embedded) {
-    vcard = vcard.replace(
-      /^PHOTO;VALUE=URI:.*$/m,
-      `PHOTO;VALUE=URI:${embedded}`,
-    );
+  // Match the whole LOGICAL line (folded continuations included), recover
+  // the URL by unfolding, and rebuild the line for the requested version
+  // (the embedded payload is long and must be folded again).
+  const photoLine = vcard.match(/^PHOTO[^\r\n]*(?:\r\n[ \t][^\r\n]*)*/m)?.[0] ?? null;
+  const photoUrl = photoLine
+    ? photoLine.replace(/\r\n[ \t]/g, "").replace(/^PHOTO[^:]*:/, "")
+    : null;
+  const embedded = photoUrl ? await photoToEmbeddedDataUri(photoUrl) : null;
+  if (photoLine && embedded) {
+    vcard = vcard.replace(photoLine, foldVCardLine(photoProperty(embedded, version)));
   }
 
   return new NextResponse(vcard, {
     status: 200,
     headers: {
       "Content-Type": "text/vcard; charset=utf-8",
-      "Content-Disposition": `attachment; filename="${vcardFilename(page.slug)}"`,
+      "Content-Disposition": `attachment; filename="${vcardFilename(page.slug, version)}"`,
       "Cache-Control": "no-store",
     },
   });

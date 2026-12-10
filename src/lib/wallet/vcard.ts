@@ -3,15 +3,21 @@ import { blockSelected, scalarSelected } from "@/lib/vcard-fields";
 import { parseVCardExtra } from "@/lib/vcard-extra";
 
 /**
- * vCard 4.0 generation for a public page.
+ * vCard generation for a public page — 3.0 by default, 4.0 opt-in.
  *
  * Pure module — no DB import, no filesystem access. The route handler
  * resolves the PageRow and passes it in, so tests can call this with
  * literal fixtures.
  *
- * vCard 4.0 spec: RFC 6350. Lines are CRLF-terminated per spec; long
- * lines are folded at 75 octets. Most contact apps tolerate LF, but
- * spec-correct CRLF costs nothing and avoids Outlook quirks.
+ * Why 3.0 is the default: vCard has no version negotiation, the receiver
+ * switches on the VERSION line alone, and 4.0 is not a superset of 3.0.
+ * Apple's 4.0 importer intermittently decodes the (valid) UTF-8 payload as
+ * MacRoman ("für" → "f√∂r"), while 3.0 imports consistently everywhere.
+ * 4.0 stays available via ?v=4 for standards-compliant targets.
+ *
+ * Lines are CRLF-terminated per spec; long lines are folded at 75 octets.
+ * Most contact apps tolerate LF, but spec-correct CRLF costs nothing and
+ * avoids Outlook quirks.
  *
  * Multi-entry support (v2): phones/emails/addresses/urls/socials may be
  * arrays, each entry optionally labeled. Labeled entries use the item
@@ -43,7 +49,7 @@ function escapeVcardValue(value: string): string {
  * (worst case a line is under 75*4 octets before folding, fine for
  * every parser we care about).
  */
-function foldLine(line: string): string {
+export function foldVCardLine(line: string): string {
   // RFC 6350/2425 fold at 75 OCTETS, never splitting a multi-byte char.
   const encoder = new TextEncoder();
   if (encoder.encode(line).length <= 75) return line;
@@ -65,6 +71,33 @@ function foldLine(line: string): string {
   }
   if (current) parts.push(current);
   return parts.join("\r\n ");
+}
+
+/** MIME subtype → vCard 3.0 PHOTO TYPE token (JPEG, PNG, WEBP, …). */
+function photoTypeToken(mime: string): string {
+  return (mime.split("/")[1] ?? "JPEG").split("+")[0].toUpperCase();
+}
+
+/**
+ * PHOTO content line for a version.
+ *
+ * 3.0 (RFC 2426 §3.1.4) treats PHOTO as binary by default and wants inline
+ * images as `ENCODING=b;TYPE=<format>`; a plain URI needs no VALUE override.
+ * 4.0 (RFC 6350 §6.2.4) has a URI-only PHOTO, so an embedded image is a
+ * `data:` URI and the MIME type rides in MEDIATYPE. Data URIs are emitted
+ * unescaped: URI values are not TEXT and must not go through the escaping
+ * rules (a literal `;base64,` would otherwise become `\;base64\,`).
+ */
+export function photoProperty(photoUrl: string, version: VCardVersion = 3): string {
+  const url = photoUrl.trim();
+  const data = /^data:([^;,]+);base64,([\s\S]*)$/.exec(url);
+  if (data) {
+    const [, mime, base64] = data;
+    return version === 4
+      ? `PHOTO;VALUE=uri;MEDIATYPE=${mime}:${url}`
+      : `PHOTO;ENCODING=b;TYPE=${photoTypeToken(mime)}:${base64}`;
+  }
+  return `PHOTO;VALUE=uri:${url}`;
 }
 
 export type VCardVersion = 3 | 4;
@@ -343,7 +376,7 @@ export function buildVCard(input: VCardInput, version: VCardVersion = 3): string
   });
 
   if (input.photoUrl && input.photoUrl.trim()) {
-    lines.push(`PHOTO;VALUE=URI:${escapeVcardValue(input.photoUrl.trim())}`);
+    lines.push(photoProperty(input.photoUrl, version));
   }
 
   const socials = input.socials ?? [];
@@ -361,13 +394,17 @@ export function buildVCard(input: VCardInput, version: VCardVersion = 3): string
 
   lines.push("END:VCARD");
 
-  return lines.map(foldLine).join("\r\n") + "\r\n";
+  return lines.map(foldVCardLine).join("\r\n") + "\r\n";
 }
 
-/** Filename-safe vCard attachment name for a page. */
-export function vcardFilename(slug: string): string {
+/**
+ * Filename-safe vCard attachment name for a page. With a version the name
+ * says which format the download is (`jane-3.0.vcf` / `jane-4.0.vcf`) so
+ * an imported file can be traced back to its VERSION line.
+ */
+export function vcardFilename(slug: string, version?: VCardVersion): string {
   const safe = slug.replace(/[^a-zA-Z0-9-_]/g, "").slice(0, 60) || "contact";
-  return `${safe}.vcf`;
+  return `${safe}${version ? `-${version}.0` : ""}.vcf`;
 }
 
 /**

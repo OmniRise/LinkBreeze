@@ -197,7 +197,7 @@ describe("buildCustomVCard (v4)", () => {
     expect(vcard).toContain("item1.TEL;TYPE=WORK:+4940 1");
     expect(vcard).toContain("item1.X-ABLabel:Praxis");
     expect(vcard).toContain("EMAIL;TYPE=INTERNET:buch@acme.com");
-    expect(vcard).toContain("PHOTO;VALUE=URI:");
+    expect(vcard).toContain("PHOTO;VALUE=uri:");
     expect(vcard).toContain("X-SOCIALPROFILE;TYPE=instagram:https://instagram.com/rene");
     expect(vcard).not.toContain("Mehr"); // section title stays out
     expect(vcard).not.toContain("NICKNAME:");
