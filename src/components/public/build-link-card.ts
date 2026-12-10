@@ -1,13 +1,20 @@
-import type { LinkRow } from "@/server/queries";
+import type { LinkRow, PageRow } from "@/server/queries";
 import { revealAnimation, type ThemeInput } from "@/lib/theme-tokens";
-import { resolveIcon } from "@/lib/icon-registry";
 import { countTitle, formatCount, shouldShowBadge } from "@/lib/social-proof";
+import { lucideIconSvg } from "@/components/public/lucide-svg";
+
+export { lucideIconSvg };
+
 import {
   isPopupType,
   popupOpenHandler,
   buildPopupDialogHtml,
   DEFAULT_POPUP_ICON,
 } from "@/components/public/build-popup-card";
+import {
+  vcardOpenHandler,
+  buildVcardDialogHtml,
+} from "@/components/public/build-vcard-modal";
 
 export type LinkCardTheme = ThemeInput;
 
@@ -20,38 +27,8 @@ export type LinkCardTheme = ThemeInput;
  * on the server (public page) and in a client bundle (theme preview).
  * The node lives at props.iconNode (≤1.44) or props.icon.node (≥1.45).
  */
-const LUCIDE_SVG_ATTRS = 'xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"';
 
-/** Serialize one iconNode attribute bag to an attribute string. */
-function svgAttrs(attrs: Record<string, string>): string {
-  return Object.entries(attrs)
-    .filter(([k]) => k !== "key") // react bookkeeping, not SVG
-    .map(([k, v]) => `${k}="${esc(String(v))}"`)
-    .join(" ");
-}
 
-export function lucideIconSvg(name: string, size = 20): string | null {
-  const Component = resolveIcon(name);
-  if (!Component) return null;
-  // forwardRef.render(props, ref) → element whose props carry the raw icon
-  // node. lucide-react ≤1.44: props.iconNode. ≥1.45: props.icon.node.
-  type RenderedIcon = {
-    props: {
-      iconNode?: Array<[string, Record<string, string>]>;
-      icon?: { node?: Array<[string, Record<string, string>]> };
-    };
-  };
-  const el = (Component as unknown as { render: (p: Record<string, unknown>, ref: null) => RenderedIcon }).render(
-    { size },
-    null,
-  );
-  const node = el.props.iconNode ?? el.props.icon?.node;
-  if (!node) return null;
-  const inner = node
-    .map(([tag, attrs]) => `<${tag} ${svgAttrs(attrs)}></${tag}>`)
-    .join("");
-  return `<svg ${LUCIDE_SVG_ATTRS} width="${size}" height="${size}" aria-hidden="true">${inner}</svg>`;
-}
 
 const ICON_SLOT_STYLE =
   "width:20px;height:20px;border-radius:4px;flex-shrink:0;display:flex;align-items:center;justify-content:center";
@@ -84,8 +61,11 @@ function buildIcon(link: LinkRow): string {
 
   // #93 popup cards: themed default lucide icon (align-left / map-pin)
   // instead of the letter avatar — a better floor, still overridable.
-  if (isPopupType(link.type)) {
-    const svg = lucideIconSvg(DEFAULT_POPUP_ICON[link.type] ?? "align-left");
+  if (isPopupType(link.type) || link.type === "vcard") {
+    const name = isPopupType(link.type)
+      ? (DEFAULT_POPUP_ICON[link.type] ?? "align-left")
+      : "contact"; // vcard modal cards: contact-book icon as the floor
+    const svg = lucideIconSvg(name);
     if (svg) {
       return `<span aria-hidden="true" style="${ICON_SLOT_STYLE};color:var(--lb-text)">${svg}</span>`;
     }
@@ -181,13 +161,13 @@ function buildContentRow(link: LinkRow, countHtml: string | null): string {
 
   return `<span style="display:flex;flex-direction:column;flex:1;min-width:0">
       ${featuredBadge}
-      <span style="display:flex;align-items:center;justify-content:var(--lb-justify, center);font-weight:${fontWeight};font-size:${fontSize};letter-spacing:var(--lb-letter-spacing)">${title}</span>
+      <span style="display:flex;align-items:center;justify-content:var(--lb-justify, center);text-align:var(--lb-alignment, center);font-weight:${fontWeight};font-size:${fontSize};letter-spacing:var(--lb-letter-spacing)">${title}</span>
       ${description}
     </span>
     <span style="display:inline-flex;align-items:center;gap:8px;margin-left:12px;flex-shrink:0">
     ${countHtml ?? ""}
     ${icon}
-    <span aria-hidden="true" style="width:20px;height:20px;display:inline-flex;align-items:center;justify-content:center;font-size:16px;line-height:1;opacity:.65;color:var(--lb-accent)">${isPopupType(link.type) ? "&#8250;" : "&#8599;"}</span>
+    <span aria-hidden="true" style="width:20px;height:20px;display:inline-flex;align-items:center;justify-content:center;font-size:16px;line-height:1;opacity:.65;color:var(--lb-accent)">${isPopupType(link.type) || link.type === "vcard" ? "&#8250;" : "&#8599;"}</span>
     </span>`;
 }
 
@@ -208,12 +188,18 @@ export function buildLinkCardHtml(options: {
   baseDelayMs?: number;
   /** Page slug — resolves native vCard links to /api/vcard/<slug>. */
   pageSlug?: string | null;
+  /** Page row — builds the vcard contact-card modal (identity/avatar). */
+  page?: PageRow | null;
+  /** Absolute origin — absolute-URL resolution inside the vcard modal. */
+  origin?: string;
   /** Page footerText — the source for 'page' popup footers. */
   pageFooterText?: string | null;
   /** Social proof (opt-in): show this link's click count in the content row. */
   socialProof?: { showLinks: boolean; min: number };
+  /** Omit the modal markup (admin previews render the card tile only). */
+  includeDialog?: boolean;
 }): string {
-  const { link, theme, index, staggerMs = 60, baseDelayMs = 0, pageSlug, pageFooterText, socialProof } = options;
+  const { link, theme, index, staggerMs = 60, baseDelayMs = 0, pageSlug, page, origin = "", pageFooterText, socialProof, includeDialog = true } = options;
 
   const linkStyle = theme.linkStyle || "glass";
   const hoverEffect = theme.hoverEffect || theme.animationType || "lift";
@@ -257,7 +243,7 @@ export function buildLinkCardHtml(options: {
   // which have no outbound clicks to count). Real numbers only — the value
   // is the same links.clicks_count the dashboard shows; no overrides.
   let countHtml: string | null = null;
-  if (socialProof?.showLinks && !isPopupType(link.type)) {
+  if (socialProof?.showLinks && !isPopupType(link.type) && link.type !== "vcard") {
     const clicks = link.clicksCount ?? 0;
     if (shouldShowBadge(clicks, socialProof.min)) {
       const iconSvg = lucideIconSvg("mouse-pointer-click", 12);
@@ -318,12 +304,25 @@ export function buildLinkCardHtml(options: {
   // (a shorthand) would reset the font-family set in ${style} — restore
   // everything EXCEPT family with longhands so --lb-card-font survives.
   const isPopup = isPopupType(link.type);
-  const dialogHtml = isPopup ? buildPopupDialogHtml(link, theme, pageFooterText) : "";
+  // vcard cards open the contact-card modal (same button pattern) — but
+  // only when the page row is available (theme previews pass no page; the
+  // plain download <a> stays their fallback).
+  const isVcardModal = link.type === "vcard" && !!page && !!pageSlug;
+  const dialogHtml =
+    includeDialog === false
+      ? ""
+      : isPopup
+        ? buildPopupDialogHtml(link, theme, pageFooterText)
+        : isVcardModal
+          ? buildVcardDialogHtml({ link, page: page!, origin, theme })
+          : "";
   const cardOpen = (style: string): string =>
     isPopup
       ? `<button type="button"${hoverAttrs} aria-haspopup="dialog" aria-controls="lb-popup-${link.id}" onclick="${popupOpenHandler(link)}" style="${style};cursor:pointer;font-style:inherit;font-variant:inherit;font-weight:inherit;font-stretch:inherit;font-size:inherit;line-height:inherit;text-align:left">`
-      : `<a\n  href="${href}"${targetAttr}${onclickAttr}${hoverAttrs}\n  style="${style}">`;
-  const cardClose = isPopup ? "</button>" : "</a>";
+      : isVcardModal
+        ? `<button type="button"${hoverAttrs} aria-haspopup="dialog" aria-controls="lb-vcard-${link.id}" onclick="${vcardOpenHandler(link)}" style="${style};cursor:pointer;font-style:inherit;font-variant:inherit;font-weight:inherit;font-stretch:inherit;font-size:inherit;line-height:inherit;text-align:left">`
+        : `<a\n  href="${href}"${targetAttr}${onclickAttr}${hoverAttrs}\n  style="${style}">`;
+  const cardClose = isPopup || isVcardModal ? "</button>" : "</a>";
 
   if (isPixel) {
     // Pixel cards: wrap the card in a div that serves as the orange border layer.

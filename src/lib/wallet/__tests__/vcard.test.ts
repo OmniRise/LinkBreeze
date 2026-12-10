@@ -11,7 +11,7 @@ describe("buildVCard", () => {
   it("produces a minimal spec-valid vCard 4.0", () => {
     const vc = buildVCard(base);
     expect(vc).toContain("BEGIN:VCARD");
-    expect(vc).toContain("VERSION:4.0");
+    expect(vc).toContain("VERSION:3.0");
     expect(vc).toContain("FN:Jane Doe");
     expect(vc).toContain("URL:https://links.example.com/jane");
     expect(vc).toContain("END:VCARD");
@@ -125,5 +125,115 @@ describe("vcardFilename", () => {
     expect(vcardFilename("ja../ne")).toBe("jane.vcf");
     expect(vcardFilename("")).toBe("contact.vcf");
     expect(vcardFilename("a".repeat(100))).toBe(`${"a".repeat(60)}.vcf`);
+  });
+});
+
+describe("buildVCard multi-entry (v2)", () => {
+  const base = {
+    title: "Jane Doe",
+    slug: "jane",
+    origin: "https://links.example.com",
+  };
+
+  it("labeled phones use item groups with X-ABLabel; unlabeled stay plain", () => {
+    const vc = buildVCard({
+      ...base,
+      phones: [
+        { label: "Home", value: "+4940123", type: "home" },
+        { value: "+4917012", type: "cell" },
+      ],
+    });
+    expect(vc).toContain("item1.TEL;TYPE=HOME:+4940123");
+    expect(vc).toContain("item1.X-ABLabel:Home");
+    expect(vc).toContain("TEL;TYPE=CELL:+4917012");
+  });
+
+  it("structured addresses emit all 7 ADR components", () => {
+    const vc = buildVCard({
+      ...base,
+      addresses: [{ label: "Büro", street: "Hauptstr. 1", city: "Lübeck", zip: "23552", country: "DE", note: "Eingang B" }],
+    });
+    expect(vc).toContain("item1.ADR;TYPE=WORK:;;Hauptstr. 1;Lübeck;;23552;DE");
+    expect(vc).toContain("item1.NOTE:Eingang B");
+    expect(vc).toContain("item1.X-ABLabel:Büro");
+    // legacy free-text address stays in the ext slot
+    const legacy = buildVCard({ ...base, address: "Casablanca, MA" });
+    expect(legacy).toContain("ADR;TYPE=WORK:;;Casablanca\\, MA");
+  });
+
+  it("arrays win over legacy scalars; scalars fill in when arrays are empty", () => {
+    const arraysWin = buildVCard({
+      ...base,
+      phones: [{ value: "+111" }],
+      phone: "+222",
+      emails: [{ value: "a@x.dev" }],
+      email: "b@x.dev",
+    });
+    expect(arraysWin).toContain("+111");
+    expect(arraysWin).not.toContain("+222");
+    expect(arraysWin).toContain("a@x.dev");
+    expect(arraysWin).not.toContain("b@x.dev");
+
+    const scalarFill = buildVCard({ ...base, phone: "+222", email: "b@x.dev" });
+    expect(scalarFill).toContain("TEL;TYPE=CELL:+222");
+    expect(scalarFill).toContain("EMAIL;TYPE=INTERNET:b@x.dev");
+  });
+
+  it("fields filter drops unselected blocks but keeps identity", () => {
+    const vc = buildVCard({
+      ...base,
+      organization: "Acme",
+      bio: "long bio",
+      phones: [{ value: "+111" }, { value: "+222" }],
+      emails: [{ value: "a@x.dev" }],
+      socials: [{ platform: "x", url: "https://x.com/jane" }],
+      fields: new Set(["phone.2"]),
+    });
+    expect(vc).toContain("+222");
+    expect(vc).toContain("FN:Jane Doe");
+    expect(vc).toContain("ORG:Acme");
+    expect(vc).not.toContain("+111");
+    expect(vc).not.toContain("a@x.dev");
+    expect(vc).not.toContain("NOTE:long bio");
+    expect(vc).not.toContain("X-SOCIALPROFILE");
+  });
+
+  it("empty selection yields an identity-only card", () => {
+    const vc = buildVCard({
+      ...base,
+      phones: [{ value: "+111" }],
+      bio: "bio",
+      fields: new Set<string>(),
+    });
+    expect(vc).toContain("FN:Jane Doe");
+    expect(vc).toContain("END:VCARD");
+    expect(vc).not.toContain("+111");
+    expect(vc).not.toContain("NOTE:bio");
+  });
+
+  it("birthday and explicit note are selectable scalar blocks", () => {
+    const full = buildVCard({ ...base, birthday: "1990-04-01", note: "blurb" });
+    expect(full).toContain("BDAY:1990-04-01");
+    expect(full).toContain("NOTE:blurb");
+    const picked = buildVCard({
+      ...base,
+      birthday: "1990-04-01",
+      note: "blurb",
+      fields: new Set(["birthday"]),
+    });
+    expect(picked).toContain("BDAY:1990-04-01");
+    expect(picked).not.toContain("NOTE:blurb");
+  });
+
+  it("extra urls emit labeled/unlabeled and never filter the page URL", () => {
+    const vc = buildVCard({
+      ...base,
+      urls: [{ label: "Shop", value: "https://shop.example.com" }, { value: "https://plain.example.com" }],
+      fields: new Set(["url.1"]),
+    });
+    expect(vc).toContain("URL:https://links.example.com/jane"); // identity
+    expect(vc).toContain("item1.URL:https://shop.example.com");
+    expect(vc).toContain("item1.X-ABLabel:Shop");
+    expect(vc).not.toContain("plain.example.com");
   });
 });

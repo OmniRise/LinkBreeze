@@ -1,4 +1,5 @@
 import type { LinkRow } from "@/server/queries";
+import type { PageRow } from "@/server/queries";
 import { buildLinkCardHtml, type LinkCardTheme } from "@/components/public/build-link-card";
 
 interface LinkCardProps {
@@ -9,6 +10,9 @@ interface LinkCardProps {
   baseDelayMs?: number;
   /** Page slug — resolves native vCard links to /api/vcard/<slug>. */
   pageSlug?: string | null;
+  /** Page row + origin — builds the vcard contact-card modal. */
+  page?: PageRow | null;
+  origin?: string;
   /** Page footerText — the source for 'page' popup footers. */
   pageFooterText?: string | null;
 }
@@ -27,10 +31,12 @@ export function LinkCard({
   theme,
   baseDelayMs = 0,
   pageSlug,
+  page,
+  origin,
   pageFooterText,
   socialProof,
 }: LinkCardProps & { socialProof?: { showLinks: boolean; min: number } }) {
-  const html = buildLinkCardHtml({ link, theme, index, baseDelayMs, pageSlug, pageFooterText, socialProof });
+  const html = buildLinkCardHtml({ link, theme, index, baseDelayMs, pageSlug, page, origin, pageFooterText, socialProof });
 
   return <div dangerouslySetInnerHTML={{ __html: html }} />;
 }

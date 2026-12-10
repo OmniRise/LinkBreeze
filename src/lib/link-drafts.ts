@@ -46,9 +46,13 @@ export interface LinkDraft {
   vcardMode: string;
   vcardOrg: string;
   vcardJob: string;
-  vcardEmail: string;
-  vcardPhone: string;
-  vcardAddress: string;
+  vcardLayout: unknown[];
+  vcardPhoto: string;
+  // vCard 2.0: block rows ride as one JSON string (VcardDataState shape),
+  // scalars as plain strings. Draft shape v stays 1 — additive fields only.
+  vcardBirthday?: string;
+  vcardNote?: string;
+  vcardLayoutJson?: string;
 }
 
 /** Draft key: one per dialog target — create (per page) or edit (per link). */
@@ -117,6 +121,58 @@ export function clearAllLinkDrafts(): void {
   }
 }
 
+/** A stored (uid-less) v4 layout entry for drafts. */
+export type VcardDraftLayoutEntry = Record<string, unknown>;
+
+/**
+ * Parse the draft's vcardLayoutJson (written by the dialog) back into a
+ * layout array. THE sanctioned reader — the admin link surfaces pin
+ * against hand-rolled JSON.parse (E.107), so the dialog hands the raw
+ * string here. Malformed/half-written drafts degrade to null.
+ */
+export function parseVcardDraftLayout(json: string | undefined): VcardDraftLayoutEntry[] | null {
+  if (!json) return null;
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(json);
+  } catch {
+    return null;
+  }
+  if (!Array.isArray(parsed)) return null;
+  const out: VcardDraftLayoutEntry[] = [];
+  for (const e of parsed) {
+    if (!e || typeof e !== "object") continue;
+    const r = e as Record<string, unknown>;
+    if (typeof r.kind !== "string") continue;
+    if (r.kind === "section") {
+      const items = Array.isArray(r.items) ? r.items.filter((it) => it && typeof it === "object") : [];
+      out.push({ kind: "section", title: typeof r.title === "string" ? r.title : "", items });
+      continue;
+    }
+    out.push(r);
+  }
+  return out;
+}
+
+/** True when any layout entry carries a typed value (drives save-vs-clear). */
+function vcardLayoutHasContent(json?: string): boolean {
+  const rows = parseVcardDraftLayout(json);
+  if (!rows) return false;
+  const hasValue = (r: Record<string, unknown>): boolean =>
+    (typeof r.value === "string" && !!r.value.trim()) ||
+    (typeof r.street === "string" && !!r.street.trim()) ||
+    (typeof r.city === "string" && !!r.city.trim()) ||
+    (typeof r.zip === "string" && !!r.zip.trim()) ||
+    (typeof r.country === "string" && !!r.country.trim()) ||
+    (typeof r.url === "string" && !!r.url.trim()) ||
+    (typeof r.body === "string" && !!r.body.trim());
+  return rows.some((r) =>
+    r.kind === "section"
+      ? ((r.items as VcardDraftLayoutEntry[]) ?? []).some(hasValue)
+      : hasValue(r),
+  );
+}
+
 /** True when a draft carries any real content (drives save-vs-clear). */
 export function linkDraftHasContent(d: {
   titleValue?: string;
@@ -131,9 +187,11 @@ export function linkDraftHasContent(d: {
   vcardMode?: string;
   vcardOrg?: string;
   vcardJob?: string;
-  vcardEmail?: string;
-  vcardPhone?: string;
-  vcardAddress?: string;
+  vcardLayout?: unknown[];
+  vcardPhoto?: string;
+  vcardBirthday?: string;
+  vcardNote?: string;
+  vcardLayoutJson?: string;
 }): boolean {
   return !!(
     d.titleValue?.trim() ||
@@ -152,8 +210,12 @@ export function linkDraftHasContent(d: {
     d.vcardMode === "custom" ||
     d.vcardOrg?.trim() ||
     d.vcardJob?.trim() ||
-    d.vcardEmail?.trim() ||
-    d.vcardPhone?.trim() ||
-    d.vcardAddress?.trim()
+    (Array.isArray(d.vcardLayout) && d.vcardLayout.length > 0) ||
+    d.vcardPhoto?.trim() ||
+    (Array.isArray(d.vcardLayout) && d.vcardLayout.length > 0) ||
+    d.vcardPhoto?.trim() ||
+    d.vcardBirthday?.trim() ||
+    d.vcardNote?.trim() ||
+    vcardLayoutHasContent(d.vcardLayoutJson)
   );
 }
