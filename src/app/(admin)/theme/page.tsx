@@ -4,9 +4,12 @@ import {
   getThemeById,
   seedThemesIfEmpty,
   getAllPages,
-  getDefaultPage,
   getAllCustomFonts,
 } from "@/server/queries";
+import { getSession } from "@/lib/auth";
+import { getCapabilitiesForUser } from "@/server/queries";
+import { resolveThemePage } from "./resolve-theme-page";
+import { redirect } from "next/navigation";
 import type { CustomFontMeta } from "@/lib/custom-fonts";
 import { ThemeManager } from "./theme-manager";
 
@@ -22,18 +25,12 @@ export default async function ThemePage({
 
   const { page: pageParam } = await searchParams;
 
-  // Resolve active page.
-  const [allPages, defaultPage] = await Promise.all([
-    getAllPages(),
-    getDefaultPage(),
-  ]);
-  let activePage;
-  if (pageParam) {
-    activePage = allPages.find((p) => p.id === Number(pageParam));
-  }
-  if (!activePage) {
-    activePage = defaultPage ?? allPages[0];
-  }
+  const session = await getSession();
+  if (!session) redirect("/login");
+  const { caps } = await getCapabilitiesForUser(session.userId);
+  const activePage = resolveThemePage(await getAllPages(), caps, session.userId, pageParam);
+  // Never fall back to instance-wide activation for a member without a page.
+  if (!activePage && !caps.manageInstance) redirect("/dashboard");
 
   const [themes, active, fontRows] = await Promise.all([
     getAllThemes(),
@@ -63,6 +60,7 @@ export default async function ThemePage({
   return (
     <div className="flex flex-col gap-8">
       <ThemeManager
+        canManageInstance={caps.manageInstance}
         themes={themes}
         activeId={active?.id ?? null}
         active={effective}
