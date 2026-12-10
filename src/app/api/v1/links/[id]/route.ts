@@ -21,6 +21,7 @@ import {
 } from "@/server/api-auth";
 import { getLink, updateLink, deleteLink } from "@/server/queries";
 import { linkSchema } from "@/lib/validation/link";
+import { parsePopupFooterInput } from "@/lib/popup-footer";
 import { resolveApiRedirectSlug, resolveApiIconFields } from "@/server/api-links";
 import { logError } from "@/lib/errors";
 
@@ -80,6 +81,8 @@ function candidateFromRow(row: NonNullable<Awaited<ReturnType<typeof getLink>>>)
     type: row.type,
     popupText: row.popupText,
     ctaLabel: row.ctaLabel,
+    popupFooterSource: row.popupFooterSource,
+    popupFooterText: row.popupFooterText,
     isHighlighted: row.isHighlighted,
     isActive: row.isActive,
     scheduleStart: row.scheduleStart,
@@ -198,6 +201,16 @@ export async function PUT(request: NextRequest, { params }: Params) {
         d.type === "text" || d.type === "location" ? d.popupText || null : null;
     }
     if (has("ctaLabel")) patch.ctaLabel = d.ctaLabel || null;
+    if (has("popupFooterSource") || has("popupFooterText")) {
+      // Protected popup footer: normalize the pair through the same helper
+      // the admin form uses (classic types / off = NULL pair).
+      const pair = parsePopupFooterInput(
+        { popupFooterEnabled: true, popupFooterSource: d.popupFooterSource, popupFooterText: d.popupFooterText },
+        d.type,
+      );
+      patch.popupFooterSource = pair.popupFooterSource;
+      patch.popupFooterText = pair.popupFooterText;
+    }
     if (has("isHighlighted")) patch.isHighlighted = d.isHighlighted;
     if (has("isActive")) patch.isActive = d.isActive;
     if (has("scheduleStart")) patch.scheduleStart = d.scheduleStart || null;

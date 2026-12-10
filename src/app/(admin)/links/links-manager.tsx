@@ -160,6 +160,7 @@ export function LinksManager({
   pageId,
   pageTheme,
   pageSlug,
+  pageFooterText,
 }: {
   initialLinks: LinkRow[];
   sections: LinkSectionRow[];
@@ -167,6 +168,8 @@ export function LinksManager({
   /** Page's resolved theme row — feeds the live card preview in LinkDialog. */
   pageTheme?: ThemeRow | null;
   pageSlug?: string | null;
+  /** Page footerText — the source for 'page' popup footers (live preview). */
+  pageFooterText?: string | null;
 }) {
   const t = useTranslations("linksPage");
   const { reload: reloadPreview } = usePreview();
@@ -436,6 +439,7 @@ export function LinksManager({
         sections={sectionList}
         pageTheme={pageTheme}
         pageSlug={pageSlug}
+        pageFooterText={pageFooterText}
       />
       <DeleteLinkDialog
         link={deleting}

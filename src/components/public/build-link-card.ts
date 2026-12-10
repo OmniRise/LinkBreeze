@@ -208,10 +208,12 @@ export function buildLinkCardHtml(options: {
   baseDelayMs?: number;
   /** Page slug — resolves native vCard links to /api/vcard/<slug>. */
   pageSlug?: string | null;
+  /** Page footerText — the source for 'page' popup footers. */
+  pageFooterText?: string | null;
   /** Social proof (opt-in): show this link's click count in the content row. */
   socialProof?: { showLinks: boolean; min: number };
 }): string {
-  const { link, theme, index, staggerMs = 60, baseDelayMs = 0, pageSlug, socialProof } = options;
+  const { link, theme, index, staggerMs = 60, baseDelayMs = 0, pageSlug, pageFooterText, socialProof } = options;
 
   const linkStyle = theme.linkStyle || "glass";
   const hoverEffect = theme.hoverEffect || theme.animationType || "lift";
@@ -316,7 +318,7 @@ export function buildLinkCardHtml(options: {
   // (a shorthand) would reset the font-family set in ${style} — restore
   // everything EXCEPT family with longhands so --lb-card-font survives.
   const isPopup = isPopupType(link.type);
-  const dialogHtml = isPopup ? buildPopupDialogHtml(link, theme) : "";
+  const dialogHtml = isPopup ? buildPopupDialogHtml(link, theme, pageFooterText) : "";
   const cardOpen = (style: string): string =>
     isPopup
       ? `<button type="button"${hoverAttrs} aria-haspopup="dialog" aria-controls="lb-popup-${link.id}" onclick="${popupOpenHandler(link)}" style="${style};cursor:pointer;font-style:inherit;font-variant:inherit;font-weight:inherit;font-stretch:inherit;font-size:inherit;line-height:inherit;text-align:left">`

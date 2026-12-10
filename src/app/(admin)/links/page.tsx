@@ -43,6 +43,7 @@ export default async function LinksPage({
       pageId={activePage.id}
       pageTheme={pageTheme}
       pageSlug={activePage.slug}
+      pageFooterText={activePage.footerText}
     />
   );
 }

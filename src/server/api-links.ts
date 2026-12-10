@@ -25,6 +25,7 @@ import { fetchAndCacheFavicon, extractDomain } from "@/lib/favicon";
 import { fetchOgData } from "@/lib/og-fetcher";
 import { isSlugTaken, createLink, getDefaultPage } from "@/server/queries";
 import { linkSchema } from "@/lib/validation/link";
+import { parsePopupFooterInput } from "@/lib/popup-footer";
 
 /** English default CTA for location cards (matches the action's en entry). */
 export const DEFAULT_MAPS_CTA_LABEL = "Open in Google Maps";
@@ -220,6 +221,7 @@ export async function createLinkFromRaw(raw: unknown): Promise<CreateLinkOutcome
     popupText:
       d.type === "text" || d.type === "location" ? d.popupText || null : null,
     ctaLabel: popup.ctaLabel,
+    ...parsePopupFooterInput(d, d.type),
     redirectSlug: slug.value,
   });
 
@@ -257,6 +259,8 @@ export const LINK_FIELDS = [
   "cardStyle",
   "popupText",
   "ctaLabel",
+  "popupFooterSource",
+  "popupFooterText",
   "redirectSlug",
   "createdAt",
 ] as const;

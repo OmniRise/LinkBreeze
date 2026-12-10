@@ -38,6 +38,9 @@ export interface LinkDraft {
   showUTM: boolean;
   popupText: string;
   ctaLabel: string;
+  popupFooterEnabled: boolean;
+  popupFooterSource: string;
+  popupFooterText: string;
   sectionValue: string;
   slug: string;
   vcardMode: string;
@@ -122,6 +125,8 @@ export function linkDraftHasContent(d: {
   imageValue?: string;
   popupText?: string;
   ctaLabel?: string;
+  popupFooterEnabled?: boolean;
+  popupFooterText?: string;
   slug?: string;
   vcardMode?: string;
   vcardOrg?: string;
@@ -137,6 +142,10 @@ export function linkDraftHasContent(d: {
     d.imageValue?.trim() ||
     d.popupText?.trim() ||
     d.ctaLabel?.trim() ||
+    // Popup footer: the enabled flag alone is content (re-enabling with a
+    // blank custom text still changes what the popup renders once saved).
+    d.popupFooterEnabled ||
+    d.popupFooterText?.trim() ||
     d.slug?.trim() ||
     // Custom vCard: the mode choice itself is content (a "custom" pick with
     // blank fields still produces a different downloaded card).

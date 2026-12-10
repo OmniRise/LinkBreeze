@@ -1,7 +1,7 @@
 /**
  * Italiano — locale admin UI.
  *
- * lastSyncedHash: 80486749ab85 ← rigenerato da `npm run i18n:check -- --update`
+ * lastSyncedHash: 0768e2e63319 ← rigenerato da `npm run i18n:check -- --update`
  * (mismatch = source inglese modificato, risincronizzare questo file)
  */
 import type { Messages } from "./en";
@@ -305,7 +305,15 @@ const it: Messages = {
     ctaUrlLabel: "URL CTA",
     phCtaLabel: "Prenota ora (vuoto = nessun pulsante)",
     phCtaLabelLocation: "Apri in Google Maps",
-    ltEmailLabel: "Indirizzo email",
+
+    popupFooterLabel: "Riga di piè",
+    popupFooterSourceLabel: "Sorgente del piè di pagina",
+    popupFooterSourcePage: "Usa il piè di pagina della pagina",
+    popupFooterSourceCustom: "Testo personalizzato",
+    popupFooterPageHint: "Mostra il testo di piè di pagina (Impostazioni → Pagina → Piè).",
+    popupFooterPageEmpty: "Nessun testo di piè impostato — definiscilo in Impostazioni → Pagina → Piè.",
+    popupFooterTextLabel: "Testo del piè (protetto — separato dal corpo del popup)",
+    phPopupFooter: "*Registrandoti accetti l'[informativa sulla privacy](https://example.com/privacy).*",    ltEmailLabel: "Indirizzo email",
     ltPhoneLabel: "Numero di telefono",
     ltWhatsappLabel: "Numero WhatsApp",
     phEmail: "you@example.com",
