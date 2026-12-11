@@ -3,9 +3,11 @@ import { getPageBySlug, getLink } from "@/server/queries";
 import { isSlugServedOnHost } from "@/server/domains";
 import { pickRequestHost } from "@/lib/host-routing";
 import { rateLimit } from "@/lib/rate-limit";
-import { buildVCard, vcardFilename, pageToVCardInput } from "@/lib/wallet/vcard";
+import { buildVCard, vcardFilename, pageToVCardInput, photoProperty, foldVCardLine } from "@/lib/wallet/vcard";
 import { parseVCardLinkConfig, buildCustomVCard } from "@/lib/vcard-link";
 import { clientIp } from "@/lib/rate-limit-ip";
+import { parseVCardFieldsParam } from "@/lib/vcard-fields";
+import { photoToEmbeddedDataUri } from "@/lib/vcard-photo";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -69,6 +71,14 @@ export async function GET(
 
   const origin = getOrigin(request);
 
+  // Block selection (?fields=phone.1,address.2 — see lib/vcard-fields).
+  // Malformed values degrade to the full card, never a partial leak.
+  const fields = parseVCardFieldsParam(request.nextUrl.searchParams.get("fields"));
+
+  // vCard 3.0 is the default; ?v=4 opts into 4.0 for testing (its parser
+  // on some phones intermittently mis-decodes UTF-8, see buildVCard).
+  const version = request.nextUrl.searchParams.get("v") === "4" ? 4 : 3;
+
   // Custom per-link card: ?link=<id> selects a vcard link on THIS page whose
   // vcard_config carries a full-replace custom contact card. Any mismatch
   // (unknown id, other page, non-vcard type, malformed config) degrades to
@@ -81,17 +91,31 @@ export async function GET(
       ? parseVCardLinkConfig(link.vcardConfig)
       : null;
     vcard = config
-      ? buildCustomVCard(link!, config, page, origin)
-      : buildVCard(pageToVCardInput(page, origin));
+      ? buildCustomVCard(link!, config, page, origin, fields, version)
+      : buildVCard({ ...pageToVCardInput(page, origin), fields }, version);
   } else {
-    vcard = buildVCard(pageToVCardInput(page, origin));
+    vcard = buildVCard({ ...pageToVCardInput(page, origin), fields }, version);
+  }
+
+  // Embed a locally-stored avatar as base64 so the SAVED contact actually
+  // carries the face (URI-only photos are skipped by many contacts apps).
+  // Match the whole LOGICAL line (folded continuations included), recover
+  // the URL by unfolding, and rebuild the line for the requested version
+  // (the embedded payload is long and must be folded again).
+  const photoLine = vcard.match(/^PHOTO[^\r\n]*(?:\r\n[ \t][^\r\n]*)*/m)?.[0] ?? null;
+  const photoUrl = photoLine
+    ? photoLine.replace(/\r\n[ \t]/g, "").replace(/^PHOTO[^:]*:/, "")
+    : null;
+  const embedded = photoUrl ? await photoToEmbeddedDataUri(photoUrl) : null;
+  if (photoLine && embedded) {
+    vcard = vcard.replace(photoLine, foldVCardLine(photoProperty(embedded, version)));
   }
 
   return new NextResponse(vcard, {
     status: 200,
     headers: {
       "Content-Type": "text/vcard; charset=utf-8",
-      "Content-Disposition": `attachment; filename="${vcardFilename(page.slug)}"`,
+      "Content-Disposition": `attachment; filename="${vcardFilename(page.slug, version)}"`,
       "Cache-Control": "no-store",
     },
   });

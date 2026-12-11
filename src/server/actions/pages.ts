@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
+import { parseVCardExtraPayload, encodeVCardExtra } from "@/lib/vcard-extra";
 import { getSession } from "@/lib/auth";
 import { requireInstanceAdmin } from "@/server/access";
 import { demoGuard } from "@/lib/demo-guard";
@@ -170,6 +171,9 @@ const updatePageSchema = z.object({
   vcardEmail: z.string().max(200).optional().nullable(),
   vcardPhone: z.string().max(60).optional().nullable(),
   vcardAddress: z.string().max(300).optional().nullable(),
+  // vCard 2.0 "+ add field" rows (JSON) — parsed + canonically encoded in
+  // the action (parseVCardExtraPayload → encodeVCardExtra); NULL = none.
+  vcardExtra: z.string().max(20000).optional().nullable(),
   // Per-upload image adjustments (Spec: Image-Positioning). Numbers arrive
   // as FormData strings; empty string = clear (reset to default rendering).
   avatarFit: z.enum(["cover", "contain"]).optional(),
@@ -284,6 +288,9 @@ export async function updatePageAction(formData: FormData): Promise<ActionResult
     vcardAddress: formData.has("vcardAddress")
       ? String(formData.get("vcardAddress") ?? "") || null
       : undefined,
+    vcardExtra: formData.has("vcardExtra")
+      ? String(formData.get("vcardExtra") ?? "") || null
+      : undefined,
     // Checkbox tri-state, same contract as emailCapture: present = explicit
     // on/off from a form that contains it; absent = leave unchanged.
     shareEnabled: formData.has("shareEnabled")
@@ -358,6 +365,12 @@ export async function updatePageAction(formData: FormData): Promise<ActionResult
   }
 
   const { pageId, ...updateData } = parsed.data;
+  // vCard extras: normalize + canonically encode the client JSON (a raw
+  // passthrough would store untrimmed rows); invalid JSON = clear (NULL).
+  if (formData.has("vcardExtra")) {
+    const rows = parseVCardExtraPayload(String(formData.get("vcardExtra") ?? ""));
+    updateData.vcardExtra = rows ? encodeVCardExtra(rows) : null;
+  }
 
   // #124: page ownership gate — an owner may only edit their own page.
   const access = await assertPageAccess(pageId);

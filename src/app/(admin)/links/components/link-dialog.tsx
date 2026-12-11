@@ -35,7 +35,7 @@ import {
   prefixLinkUrl,
 } from "../link-helpers";
 import { LucideIcon, isLucideIconName } from "@/components/public/LucideIcon";
-import { ChevronDownIcon, EyeIcon, ImagePlus, Sparkles } from "lucide-react";
+import { ChevronDownIcon, EyeIcon, ImagePlus, Sparkles, UserRound, Upload, X } from "lucide-react";
 import { IconPicker } from "./icon-picker";
 import type { IconMode } from "@/lib/link-icons";
 import {
@@ -44,6 +44,13 @@ import {
   MAX_SLUG_LENGTH,
 } from "@/lib/link-slug";
 import { parseVCardLinkConfig } from "@/lib/vcard-link";
+import {
+  VcardLayoutEditor,
+  VcardLayoutPreview,
+  withUids,
+  stripUids,
+  type VcNode,
+} from "./vcard-layout-editor";
 import {
   checkSlugAvailability,
   setAbTest,
@@ -331,9 +338,10 @@ export function LinkDialog({ open, onOpenChange, editing, pageId, sections = [],
   );
   const [vcardOrg, setVcardOrg] = React.useState(storedVCard?.organization ?? "");
   const [vcardJob, setVcardJob] = React.useState(storedVCard?.jobTitle ?? "");
-  const [vcardEmail, setVcardEmail] = React.useState(storedVCard?.email ?? "");
-  const [vcardPhone, setVcardPhone] = React.useState(storedVCard?.phone ?? "");
-  const [vcardAddress, setVcardAddress] = React.useState(storedVCard?.address ?? "");
+  const [vcardLayout, setVcardLayout] = React.useState<VcNode[]>(() =>
+    withUids((storedVCard?.layout ?? []) as Array<Record<string, unknown>>),
+  );
+  const [vcardPhoto, setVcardPhoto] = React.useState(storedVCard?.photoUrl ?? "");
   // True when this dialog session restored a saved draft (drives the chip).
   const [draftRestored, setDraftRestored] = React.useState(false);
 
@@ -375,9 +383,8 @@ export function LinkDialog({ open, onOpenChange, editing, pageId, sections = [],
     setVcardMode(storedVCard ? "custom" : "page");
     setVcardOrg(storedVCard?.organization ?? "");
     setVcardJob(storedVCard?.jobTitle ?? "");
-    setVcardEmail(storedVCard?.email ?? "");
-    setVcardPhone(storedVCard?.phone ?? "");
-    setVcardAddress(storedVCard?.address ?? "");
+    setVcardLayout(withUids((storedVCard?.layout ?? []) as Array<Record<string, unknown>>));
+    setVcardPhoto(storedVCard?.photoUrl ?? "");
     setDraftRestored(false);
 
     const had = editing?.type === "url" && hasUTM(editing?.url ?? "");
@@ -400,9 +407,8 @@ export function LinkDialog({ open, onOpenChange, editing, pageId, sections = [],
         if (draft.vcardMode === "custom" || draft.vcardMode === "page") setVcardMode(draft.vcardMode);
         if (typeof draft.vcardOrg === "string") setVcardOrg(draft.vcardOrg);
         if (typeof draft.vcardJob === "string") setVcardJob(draft.vcardJob);
-        if (typeof draft.vcardEmail === "string") setVcardEmail(draft.vcardEmail);
-        if (typeof draft.vcardPhone === "string") setVcardPhone(draft.vcardPhone);
-        if (typeof draft.vcardAddress === "string") setVcardAddress(draft.vcardAddress);
+        if (Array.isArray(draft.vcardLayout)) setVcardLayout(withUids(draft.vcardLayout as Array<Record<string, unknown>>));
+        if (typeof draft.vcardPhoto === "string") setVcardPhoto(draft.vcardPhoto);
         if (typeof draft.advancedOpen === "boolean") setAdvancedOpen(draft.advancedOpen);
         if (typeof draft.titleValue === "string") setTitleValue(draft.titleValue);
         if (typeof draft.urlValue === "string") setUrlValue(draft.urlValue);
@@ -458,9 +464,8 @@ export function LinkDialog({ open, onOpenChange, editing, pageId, sections = [],
       vcardMode,
       vcardOrg,
       vcardJob,
-      vcardEmail,
-      vcardPhone,
-      vcardAddress,
+      vcardLayout,
+      vcardPhoto,
     };
     const timer = setTimeout(() => {
       if (linkDraftHasContent(snapshot)) {
@@ -474,8 +479,7 @@ export function LinkDialog({ open, onOpenChange, editing, pageId, sections = [],
       lucidePick, customIconUrl, cardStyle, advancedOpen, titleValue, urlValue,
       descValue, imageValue, showUTM, popupText, ctaLabelValue,
       popupFooterEnabled, popupFooterSource, popupFooterText, sectionValue,
-      slugValue, vcardMode, vcardOrg, vcardJob, vcardEmail, vcardPhone,
-      vcardAddress]);
+      slugValue, vcardMode, vcardOrg, vcardJob, vcardLayout, vcardPhoto]);
 
   // If user switches away from "url" type, collapse UTM (values preserved).
   const utmVisible = isUrlType && showUTM;
@@ -961,6 +965,64 @@ export function LinkDialog({ open, onOpenChange, editing, pageId, sections = [],
                   </FormField>
                   {vcardMode === "custom" && (
                     <>
+                      {/* Card avatar — the face of the contact. Deliberately
+                          at the TOP of the custom section, not buried in
+                          Advanced; per-card photo overrides the page avatar
+                          and is embedded (base64) in the downloaded .vcf. */}
+                      <div>
+                        <p className="mb-1.5 text-xs font-medium text-muted-foreground">
+                          {t("vcardPhotoLabel")}
+                        </p>
+                        <div className="flex items-center gap-3">
+                          {vcardPhoto ? (
+                            // eslint-disable-next-line @next/next/no-img-element
+                            <img
+                              src={vcardPhoto}
+                              alt={t("vcardPhotoLabel")}
+                              className="size-16 shrink-0 rounded-full border border-border object-cover"
+                            />
+                          ) : (
+                            <div className="flex size-16 shrink-0 items-center justify-center rounded-full border border-dashed border-border text-muted-foreground">
+                              <UserRound className="size-6" />
+                            </div>
+                          )}
+                          <div className="flex flex-wrap items-center gap-2">
+                            <label className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-md border border-border bg-background px-3 text-sm font-medium shadow-sm transition-colors hover:bg-accent hover:text-accent-foreground">
+                              <Upload className="size-3.5" />
+                              {t("vcardPhotoUpload")}
+                              <input
+                                type="file"
+                                accept="image/*"
+                                className="sr-only"
+                                onChange={async (e) => {
+                                  const file = e.target.files?.[0];
+                                  e.target.value = "";
+                                  if (!file) return;
+                                  const fd = new FormData();
+                                  fd.set("file", file);
+                                  const res = await uploadLinkImage(fd);
+                                  if (res.success && res.url) setVcardPhoto(res.url);
+                                }}
+                              />
+                            </label>
+                            {vcardPhoto ? (
+                              <Button
+                                type="button"
+                                variant="ghost"
+                                size="sm"
+                                className="h-8 text-muted-foreground hover:text-destructive"
+                                onClick={() => setVcardPhoto("")}
+                              >
+                                <X className="size-3.5" />
+                                {t("vcardPhotoRemove")}
+                              </Button>
+                            ) : null}
+                          </div>
+                        </div>
+                        <p className="mt-1 text-xs text-muted-foreground">
+                          {t("vcardPhotoHint")}
+                        </p>
+                      </div>
                       <FormField label={t("vcardFieldOrg")} htmlFor="vcardOrganization">
                         <Input
                           id="vcardOrganization"
@@ -981,38 +1043,23 @@ export function LinkDialog({ open, onOpenChange, editing, pageId, sections = [],
                           placeholder={t("vcardFieldBlank")}
                         />
                       </FormField>
-                      <FormField label={t("vcardFieldEmail")} htmlFor="vcardEmail">
-                        <Input
-                          id="vcardEmail"
-                          name="vcardEmail"
-                          type="email"
-                          value={vcardEmail}
-                          onChange={(e) => setVcardEmail(e.target.value)}
-                          maxLength={200}
-                          placeholder={t("vcardFieldBlank")}
-                        />
-                      </FormField>
-                      <FormField label={t("vcardFieldPhone")} htmlFor="vcardPhone">
-                        <Input
-                          id="vcardPhone"
-                          name="vcardPhone"
-                          type="tel"
-                          value={vcardPhone}
-                          onChange={(e) => setVcardPhone(e.target.value)}
-                          maxLength={60}
-                          placeholder={t("vcardFieldBlank")}
-                        />
-                      </FormField>
-                      <FormField label={t("vcardFieldAddress")} htmlFor="vcardAddress">
-                        <Input
-                          id="vcardAddress"
-                          name="vcardAddress"
-                          value={vcardAddress}
-                          onChange={(e) => setVcardAddress(e.target.value)}
-                          maxLength={300}
-                          placeholder={t("vcardFieldBlank")}
-                        />
-                      </FormField>
+                      <input
+                        type="hidden"
+                        name="vcardData"
+                        value={JSON.stringify({
+                          v: 4,
+                          organization: vcardOrg.trim() || null,
+                          jobTitle: vcardJob.trim() || null,
+                          photoUrl: vcardPhoto.trim() || null,
+                          layout: stripUids(vcardLayout),
+                        })}
+                      />
+                      <div>
+                        <p className="mb-2 text-xs font-medium text-muted-foreground">
+                          {t("vcardLayoutTitle")}
+                        </p>
+                        <VcardLayoutEditor layout={vcardLayout} onChange={setVcardLayout} />
+                      </div>
                     </>
                   )}
                 </>
@@ -1436,7 +1483,7 @@ export function LinkDialog({ open, onOpenChange, editing, pageId, sections = [],
               buildLinkCardHtml the public page runs, with the page's real
               resolved theme tokens. Inert (no navigation). */}
           {previewOpen ? (
-            <div className="hidden min-h-0 min-w-[280px] flex-1 flex-col items-center justify-center gap-3 overflow-y-auto border-l border-border bg-violet/10 px-5 py-5 min-[980px]:flex">
+            <div className="hidden min-h-0 min-w-[280px] flex-1 flex-col items-center gap-3 overflow-y-auto border-l border-border bg-violet/10 px-5 py-5 min-[980px]:flex [&>*]:shrink-0">
               <span className="text-[11px] font-semibold text-muted-foreground">
                 {t("preview")}
               </span>
@@ -1446,8 +1493,27 @@ export function LinkDialog({ open, onOpenChange, editing, pageId, sections = [],
                   theme={pageTheme}
                   pageSlug={pageSlug}
                   pageFooterText={pageFooterText}
+                  className={isVcard && vcardMode === "custom" ? "w-full max-w-[340px]" : undefined}
                 />
               )}
+              {isVcard && vcardMode === "custom" ? (
+                <>
+                  {/* Like the text popup: the button tile above, the opened
+                      card below — what visitors see after the click. */}
+                  <span className="text-[11px] font-semibold text-muted-foreground">
+                    {t("vcardPreviewLabel")}
+                  </span>
+                  <VcardLayoutPreview
+                    layout={vcardLayout}
+                    title={titleValue}
+                    organization={vcardOrg}
+                    jobTitle={vcardJob}
+                    birthday={storedVCard?.birthday ?? ""}
+                    note={storedVCard?.note ?? ""}
+                    avatarUrl={vcardPhoto || null}
+                  />
+                </>
+              ) : null}
               {isTextPopup ? (
                 <>
                   <span className="text-[11px] font-semibold text-muted-foreground">
