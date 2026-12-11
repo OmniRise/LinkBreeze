@@ -38,6 +38,9 @@ export interface LinkDraft {
   showUTM: boolean;
   popupText: string;
   ctaLabel: string;
+  ctaExtra?: unknown[];
+  ctaFirstSlug?: string;
+  ctaFirstRow?: number;
   popupFooterEnabled: boolean;
   popupFooterSource: string;
   popupFooterText: string;
@@ -181,6 +184,8 @@ export function linkDraftHasContent(d: {
   imageValue?: string;
   popupText?: string;
   ctaLabel?: string;
+  ctaExtra?: unknown[];
+  ctaFirstSlug?: string;
   popupFooterEnabled?: boolean;
   popupFooterText?: string;
   slug?: string;
@@ -200,6 +205,8 @@ export function linkDraftHasContent(d: {
     d.imageValue?.trim() ||
     d.popupText?.trim() ||
     d.ctaLabel?.trim() ||
+    (Array.isArray(d.ctaExtra) &&
+      d.ctaExtra.some((e) => !!e && typeof e === "object" && typeof (e as { label?: unknown }).label === "string" && ((e as { label: string }).label).trim())) ||
     // Popup footer: the enabled flag alone is content (re-enabling with a
     // blank custom text still changes what the popup renders once saved).
     d.popupFooterEnabled ||

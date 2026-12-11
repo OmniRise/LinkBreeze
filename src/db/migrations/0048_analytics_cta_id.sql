@@ -1,0 +1,1 @@
+ALTER TABLE `analytics_clicks` ADD `cta_id` integer;

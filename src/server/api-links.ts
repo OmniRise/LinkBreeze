@@ -15,6 +15,8 @@
  *    expanded (the UI expands them at save; API callers send final URLs).
  */
 import { buildMapsUrl } from "@/lib/link-url";
+import { encodeCtaConfigForStorage, validateCtaButtons } from "@/lib/cta-config";
+import { ctaSlugError } from "@/server/cta-slugs";
 import {
   normalizeSlug,
   slugError,
@@ -193,6 +195,15 @@ export async function createLinkFromRaw(raw: unknown): Promise<CreateLinkOutcome
     ctaLabel: d.ctaLabel,
   });
 
+  // Multi-CTA: the same cross-field checks the admin form runs (per-row cap,
+  // http(s) target per button). The schema only normalizes the list.
+  if (d.type === "text" || d.type === "location") {
+    const ctaError = validateCtaButtons(d.ctaConfig ?? [], popup.url);
+    if (ctaError) return fail(ctaError, "ctaConfig");
+    const ctaSlugErr = await ctaSlugError(d.ctaConfig ?? []);
+    if (ctaSlugErr) return fail(ctaSlugErr, "ctaConfig");
+  }
+
   // Default page resolution mirrors createLink's own fallback — resolving
   // it here keeps the insert payload explicit (404 if the instance has no
   // page at all, which only happens on a broken setup).
@@ -218,9 +229,15 @@ export async function createLinkFromRaw(raw: unknown): Promise<CreateLinkOutcome
     sectionId: d.sectionId ?? null,
     scheduleStart: d.scheduleStart || null,
     scheduleEnd: d.scheduleEnd || null,
+    ctaScheduleStart: d.type === "text" || d.type === "location" ? (d.ctaScheduleStart || null) : null,
+    ctaScheduleEnd: d.type === "text" || d.type === "location" ? (d.ctaScheduleEnd || null) : null,
     popupText:
       d.type === "text" || d.type === "location" ? d.popupText || null : null,
     ctaLabel: popup.ctaLabel,
+    ctaConfig:
+      d.type === "text" || d.type === "location"
+        ? encodeCtaConfigForStorage(d.ctaConfig ?? null)
+        : null,
     ...parsePopupFooterInput(d, d.type),
     redirectSlug: slug.value,
   });
@@ -255,10 +272,13 @@ export const LINK_FIELDS = [
   "isActive",
   "scheduleStart",
   "scheduleEnd",
+  "ctaScheduleStart",
+  "ctaScheduleEnd",
   "clicksCount",
   "cardStyle",
   "popupText",
   "ctaLabel",
+  "ctaConfig",
   "popupFooterSource",
   "popupFooterText",
   "redirectSlug",

@@ -671,6 +671,15 @@ dialog.lb-vcard-selecting .lb-vcard-pick-head { padding: 0 34px 4px 0; margin-bo
 }
 .lb-popup-cta:hover { opacity: .9; }
 
+/* Multi-CTA rows: the container owns the popup margins, the buttons share
+   them. One row = auto-packed grid (short labels sit 2-3 abreast, long ones
+   take the full width); several rows = explicit groups, each wrapping
+   instead of squeezing below the 120px tap target. */
+.lb-popup-ctas { display: flex; flex-direction: column; gap: 6px; margin: 4px 16px 16px; }
+.lb-popup-ctas-auto { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); }
+.lb-popup-cta-row { display: flex; flex-wrap: wrap; gap: 6px; }
+.lb-popup-ctas .lb-popup-cta { flex: 1 1 0; min-width: 120px; margin: 0; }
+
 /* Location map: full-bleed top block, ~16:10 — never shrinks away */
 .lb-popup-map-wrap { position: relative; flex: 0 0 auto; width: 100%; aspect-ratio: 16 / 10; background: var(--lb-card-bg); }
 .lb-popup-map {
@@ -728,6 +737,7 @@ main.lb-pixel-mode .lb-popup-close { border-radius: 0; }
   .lb-popup-content { padding: 16px 16px 12px; }
   .lb-popup-map-wrap { max-height: 40vh; } /* map never eats the sheet */
   .lb-popup-cta { margin: 2px 12px calc(12px + env(safe-area-inset-bottom, 0px)); }
+  .lb-popup-ctas { margin: 2px 12px calc(12px + env(safe-area-inset-bottom, 0px)); }
 }
 @keyframes lb-popup-sheet-in {
   from { opacity: 0; transform: translateY(24px); }
@@ -746,6 +756,7 @@ main.lb-pixel-mode .lb-popup-close { border-radius: 0; }
   .lb-popup-map-wrap { aspect-ratio: 16 / 9; }
   .lb-popup-content { padding: 24px 24px 18px; }
   .lb-popup-cta { margin: 6px 20px 20px; }
+  .lb-popup-ctas { margin: 6px 20px 20px; }
 }
 /* Long titles clamp instead of pushing the map off-balance */
 .lb-popup-title {

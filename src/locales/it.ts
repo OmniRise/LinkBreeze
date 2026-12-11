@@ -1,7 +1,7 @@
 /**
  * Italiano — locale admin UI.
  *
- * lastSyncedHash: bec83a9baa82 ← rigenerato da `npm run i18n:check -- --update`
+ * lastSyncedHash: ec6a40a45ee0 ← rigenerato da `npm run i18n:check -- --update`
  * (mismatch = source inglese modificato, risincronizzare questo file)
  */
 import type { Messages } from "./en";
@@ -369,6 +369,34 @@ const it: Messages = {
     phCtaLabelLocation: "Apri in Google Maps",
 
     popupFooterLabel: "Riga di piè",
+
+    ctaSchedule: "Button time window",
+
+    ctaButtons: "Buttons",
+
+    ctaAdd: "Add button",
+
+    ctaRow: "Row",
+
+    ctaMoveUp: "Move up",
+
+    ctaMoveDown: "Move down",
+
+    ctaRemove: "Remove",
+
+    ctaDrag: "Drag to reorder",
+
+    ctaPosition: "Pos.",
+
+    ctaMoveLeft: "Move left",
+
+    ctaMoveRight: "Move right",
+
+    ctaLayoutHint: "Buttons in the same row share a line. Short labels sit side by side; long ones wrap instead of being squeezed.",
+
+    ctaScheduleHint: "Optional: the button is only shown inside this window. The popup text stays visible before and after; the link schedule still bounds everything.",
+
+    ctaSlug: "Custom slug (optional)",
     popupFooterSourceLabel: "Sorgente del piè di pagina",
     popupFooterSourcePage: "Usa il piè di pagina della pagina",
     popupFooterSourceCustom: "Testo personalizzato",
@@ -1202,6 +1230,9 @@ saveGeneral: "Salva impostazioni generali",
     backToLinks: "Torna ai link",
     clicksOverTime: "Clic nel tempo",
     dailyClicks: "Clic giornalieri per questo link",
+    buttonClicks: "Button clicks",
+    buttonClicksDesc: "Clicks per popup button in the selected range.",
+    directClicks: "Without a button",
     topReferrers: "Referrer principali",
     referrersDesc: "Provenienza di questi clic",
     noReferrerData: "Ancora nessun dato sui referrer.",

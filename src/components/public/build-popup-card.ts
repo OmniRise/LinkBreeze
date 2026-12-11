@@ -1,7 +1,9 @@
 import type { LinkRow } from "@/server/queries";
-import { mapEmbedSrc } from "@/lib/link-url";
+import { isAllowedLinkUrl, mapEmbedSrc } from "@/lib/link-url";
 import { renderMarkdownLiteString } from "@/lib/markdown-lite-string";
 import { resolvePopupFooter } from "@/lib/popup-footer";
+import { isWithinScheduleWindow } from "@/lib/schedule";
+import { ctaButtonHref, ctaButtonTarget, parseCtaConfig, type CtaButton } from "@/lib/cta-config";
 import type { ThemeInput } from "@/lib/theme-tokens";
 
 /**
@@ -67,6 +69,71 @@ export const POPUP_BACKDROP_CLOSE = esc("var t=event.target;if(t===this)this.clo
 export const POPUP_CLOSE = esc("this.closest('dialog').close('x')");
 
 /**
+ * Multi-CTA buttons: the stored list (cta_config) wins; NULL falls back to
+ * the legacy single CTA (cta_label + url + cta_schedule_*). Expired buttons
+ * and buttons without an allowed http(s) target are dropped at render time;
+ * consecutive entries sharing a row value are grouped into one visual row.
+ * Indexes refer to the STORED list, so /go?b=<index> stays stable even when
+ * earlier buttons are filtered out.
+ */
+function buildPopupCtasHtml(link: LinkRow): string {
+  const ref = link.redirectSlug || link.id;
+  const config = parseCtaConfig(link.ctaConfig);
+  const items: Array<{ label: string; target: string; index: number; row: number; button: CtaButton | null }> = [];
+
+  if (config.length) {
+    config.forEach((button, index) => {
+      if (!isWithinScheduleWindow(button.scheduleStart, button.scheduleEnd)) return;
+      const target = ctaButtonTarget(link.url, button, index);
+      if (!target || !isAllowedLinkUrl("url", target)) return;
+      items.push({ label: button.label, target, index, row: button.row, button });
+    });
+  } else {
+    const label = (link.ctaLabel ?? "").trim();
+    const target = link.url.trim();
+    // CTA time window (separate from the link's own schedule): the button
+    // only renders inside it. The card and the popup text stay visible
+    // before and after, so an expired action never hides the information.
+    if (label && target && isWithinScheduleWindow(link.ctaScheduleStart, link.ctaScheduleEnd)) {
+      items.push({ label, target, index: -1, row: 0, button: null });
+    }
+  }
+  if (!items.length) return "";
+
+  // Group by row VALUE in first-appearance order. The editor allows a row
+  // number to be re-used after another row; grouping only consecutive
+  // entries would silently split such a row into two visual rows.
+  const rows: typeof items[] = [];
+  const rowByValue = new Map<number, typeof items>();
+  for (const item of items) {
+    let row = rowByValue.get(item.row);
+    if (!row) {
+      row = [];
+      rowByValue.set(item.row, row);
+      rows.push(row);
+    }
+    row.push(item);
+  }
+
+  const style =
+    "background:var(--lb-accent);color:var(--lb-btn-text);border:var(--lb-border-width) solid var(--lb-card-border);border-radius:var(--lb-card-radius)";
+  const rowsHtml = rows
+    .map(
+      (row) =>
+        `<div class="lb-popup-cta-row">${row
+          .map((item) => {
+            // Stable button refs: vanity slug when set, else ?b=<id>.
+            const href = item.button ? ctaButtonHref(ref, item.button) : `/go/${ref}`;
+            return `<a class="lb-popup-cta lb-gel-btn lb-pixel-clip lb-pixel-shadow" href="${href}" target="_blank" rel="noopener noreferrer nofollow" style="${style}">${esc(item.label)}</a>`;
+          })
+          .join("")}</div>`,
+    )
+    .join("");
+  const auto = rows.length === 1 ? " lb-popup-ctas-auto" : "";
+  return `<div class="lb-popup-ctas${auto}">${rowsHtml}</div>`;
+}
+
+/**
  * Build the <dialog> for a popup card. Rendered once per card inside the
  * page tree (native dialogs are hidden until showModal()). Styling lives in
  * globals.css under .lb-popup-dialog / .lb-popup-panel. data-lb-skin carries
@@ -94,17 +161,12 @@ export function buildPopupDialogHtml(
     ? `<div class="lb-popup-footer">${renderMarkdownLiteString(footer)}</div>`
     : "";
 
-  // CTA — visually the email-capture subscribe button, verbatim recipe:
+  // CTA(s) — visually the email-capture subscribe button, verbatim recipe:
   // the same class stack (lb-gel-btn + lb-pixel-clip lb-pixel-shadow carry
   // the gel/pixel skins) and the same inline token styles the React form
-  // uses, so the two buttons can't drift apart across the 4 skins. Rides
-  // /go/:id so the click counts like any outbound link.
-  const ctaLabel = (link.ctaLabel ?? "").trim();
-  const hasUrl = !!link.url.trim();
-  const ctaHtml =
-    ctaLabel && hasUrl
-      ? `<a class="lb-popup-cta lb-gel-btn lb-pixel-clip lb-pixel-shadow" href="/go/${link.redirectSlug || link.id}" target="_blank" rel="noopener noreferrer nofollow" style="background:var(--lb-accent);color:var(--lb-btn-text);border:var(--lb-border-width) solid var(--lb-card-border);border-radius:var(--lb-card-radius)">${esc(ctaLabel)}</a>`
-      : "";
+  // uses, so the buttons can't drift apart across the 4 skins. Rides
+  // /go/:ref?b=<index> so the click counts like any outbound link.
+  const ctaHtml = buildPopupCtasHtml(link);
 
   // Location map: full-bleed at the top, src attached lazily on open so no
   // third-party contact happens until the visitor asks for it.

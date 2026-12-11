@@ -377,6 +377,34 @@ const en = {
     phCtaLabelLocation: "Open in Google Maps",
 
     popupFooterLabel: "Footer line",
+
+    ctaSchedule: "Button time window",
+
+    ctaButtons: "Buttons",
+
+    ctaAdd: "Add button",
+
+    ctaRow: "Row",
+
+    ctaMoveUp: "Move up",
+
+    ctaMoveDown: "Move down",
+
+    ctaRemove: "Remove",
+
+    ctaDrag: "Drag to reorder",
+
+    ctaPosition: "Pos.",
+
+    ctaMoveLeft: "Move left",
+
+    ctaMoveRight: "Move right",
+
+    ctaLayoutHint: "Buttons in the same row share a line. Short labels sit side by side; long ones wrap instead of being squeezed.",
+
+    ctaScheduleHint: "Optional: the button is only shown inside this window. The popup text stays visible before and after; the link schedule still bounds everything.",
+
+    ctaSlug: "Custom slug (optional)",
     popupFooterSourceLabel: "Footer source",
     popupFooterSourcePage: "Use page footer",
     popupFooterSourceCustom: "Custom text",
@@ -1210,6 +1238,9 @@ privacyPlaceholder: "# Privacy Policy\n\nThis page uses privacy-respecting analy
     backToLinks: "Back to links",
     clicksOverTime: "Clicks over time",
     dailyClicks: "Daily clicks for this link",
+    buttonClicks: "Button clicks",
+    buttonClicksDesc: "Clicks per popup button in the selected range.",
+    directClicks: "Without a button",
     topReferrers: "Top referrers",
     referrersDesc: "Where these clicks came from",
     noReferrerData: "No referrer data yet.",
