@@ -448,6 +448,22 @@ export const analyticsClicks = sqliteTable("analytics_clicks", {
   createdAt: text("created_at").notNull().default(sql`(datetime('now'))`),
 });
 
+// ─── CTA vanity-slug map (migration 0049) ────────────────────────────────────
+// Indexed /go/<slug> resolution + the UNIQUE race backstop for the shared
+// /go namespace. slug is the PRIMARY KEY, so two concurrent saves claiming
+// the same slug collide at the DB level instead of racing past the pre-check.
+// Rows are maintained by syncCtaSlugMap() on every cta_config write (admin
+// action, REST v1, api-links) and rebuilt by backup restore; link deletes
+// cascade. Lookups go through this table only, which is why every write
+// path MUST sync (see cta-slugs.ts).
+export const ctaSlugMap = sqliteTable("cta_slug_map", {
+  slug: text("slug").primaryKey(),
+  linkId: integer("link_id")
+    .notNull()
+    .references(() => links.id, { onDelete: "cascade" }),
+  buttonId: integer("button_id").notNull(),
+});
+
 // ─── Subscribers (email capture) ──────────────────────
 export const subscribers = sqliteTable("subscribers", {
   id: integer("id").primaryKey({ autoIncrement: true }),

@@ -11,6 +11,7 @@ import {
   customFonts,
   analyticsPageviews,
   analyticsClicks,
+  ctaSlugMap,
   subscribers,
   roles,
   oidcIdentities,
@@ -21,6 +22,7 @@ import { resolveCapabilities, type RoleCapabilities } from "@/lib/ownership";
 import { parseCtaConfig } from "@/lib/cta-config";
 import { normalizeSlug } from "@/lib/link-slug";
 import { PRESETS } from "@/lib/theme-presets";
+import { syncCtaSlugMap, syncCtaSlugMapTx } from "@/server/cta-slug-map";
 import {
   eq,
   and,
@@ -32,6 +34,7 @@ import {
   isNull,
   isNotNull,
   inArray,
+  ne,
   sql,
 } from "drizzle-orm";
 
@@ -419,6 +422,8 @@ export async function createLink(
       orderIndex: nextOrder,
     })
     .returning();
+  // Register the new link's button slugs in the /go map (migration 0049).
+  await syncCtaSlugMap(created[0].id, data.ctaConfig ?? null);
   return created[0];
 }
 
@@ -456,14 +461,26 @@ export async function updateLink(
     >
   >,
 ): Promise<void> {
-  await db.update(links).set(data).where(eq(links.id, id));
+  // Single transaction: the link update and the /go slug-map sync commit or
+  // roll back together (migration 0049). If the UNIQUE backstop on
+  // cta_slug_map.slug fires (a concurrent save claimed the same slug between
+  // the caller's pre-check and this write), the link update rolls back too
+  // and the error surfaces to the caller like any other failure.
+  await db.transaction(async (tx) => {
+    await tx.update(links).set(data).where(eq(links.id, id));
+    // /go slug-map sync, atomic with the update (migration 0049). Only
+    // ctaConfig write paths carry the key; A/B and activation toggles skip.
+    if (data.ctaConfig !== undefined) {
+      await syncCtaSlugMapTx(tx, id, data.ctaConfig ?? null);
+    }
+  });
 }
 
 export async function deleteLink(id: number): Promise<void> {
   // Delete analytics clicks first so orphaned rows don't linger on
   // databases created before the FK constraint was added to the schema.
   await db.delete(analyticsClicks).where(eq(analyticsClicks.linkId, id));
-  await db.delete(links).where(eq(links.id, id));
+  await db.delete(links).where(eq(links.id, id)); // cta_slug_map cascades
 }
 
 export async function reorderLinks(orderedIds: number[]): Promise<void> {
@@ -1440,7 +1457,7 @@ export interface LinkStats {
   variants: { a: number; b: number };
   /** Multi-CTA: range-scoped clicks per button id (label resolved from the
    *  current config), plus clicks that carry no button id. */
-  ctaClicks: { id: number; label: string; count: number }[];
+  ctaClicks: { id: number; label: string; slug: string | null; count: number }[];
   directClicks: number;
 }
 
@@ -1732,10 +1749,12 @@ export async function getLinkStats(linkId: number, range: AnalyticsRange = "30d"
         .groupBy(analyticsClicks.ctaId)
     : [];
   const buttonLabels = new Map(parseCtaConfig(link.ctaConfig).map((b) => [b.id, b.label]));
+  const buttonSlugs = new Map(parseCtaConfig(link.ctaConfig).map((b) => [b.id, b.slug]));
   const ctaClicks = ctaRows
     .map((r) => ({
       id: Number(r.ctaId),
       label: buttonLabels.get(Number(r.ctaId)) ?? `#${r.ctaId}`,
+      slug: buttonSlugs.get(Number(r.ctaId)) ?? null,
       count: Number(r.count),
     }))
     .sort((x, y) => y.count - x.count);
@@ -1807,38 +1826,55 @@ export async function isCtaSlugTaken(
 ): Promise<boolean> {
   const wanted = normalizeSlug(slug);
   if (!wanted) return false;
-  const rows = await db
-    .select({ id: links.id, redirectSlug: links.redirectSlug, ctaConfig: links.ctaConfig })
-    .from(links);
-  for (const row of rows) {
-    if (row.redirectSlug === wanted) return true;
-    if (!row.ctaConfig) continue;
-    const hit = parseCtaConfig(row.ctaConfig).findIndex((b) => b.slug === wanted);
-    if (hit === -1) continue;
-    if (own && row.id === own.linkId && hit === own.index) continue;
-    return true;
-  }
-  return false;
+  // Link slugs: indexed single-row check on links.redirect_slug. Not excluded
+  // for the own link — a button slug must not equal its own link's
+  // redirect_slug either (unchanged behavior).
+  const linkHit = await db
+    .select({ id: links.id })
+    .from(links)
+    .where(eq(links.redirectSlug, wanted))
+    .limit(1);
+  if (linkHit.length) return true;
+  // Button slugs: indexed map lookup, excluding the caller's own rows — a
+  // button re-keeping its existing slug must stay allowed. Duplicate slugs
+  // WITHIN one button list are already rejected by validateCtaButtons.
+  const ownCond =
+    own?.linkId !== undefined ? ne(ctaSlugMap.linkId, own.linkId) : undefined;
+  const mapHit = await db
+    .select({ linkId: ctaSlugMap.linkId })
+    .from(ctaSlugMap)
+    .where(ownCond ? and(eq(ctaSlugMap.slug, wanted), ownCond) : eq(ctaSlugMap.slug, wanted))
+    .limit(1);
+  return mapHit.length > 0;
 }
 
 /**
- * Resolve a button vanity slug to its link + position. Linear over the links
- * that actually carry a CTA config (a handful), so no JSON index is needed.
+ * Resolve a button vanity slug to its link + position. Indexed lookup on
+ * cta_slug_map (migration 0049), then the owning link's config is parsed to
+ * locate the button's current index.
  */
 export async function findCtaButtonBySlug(
   slug: string,
 ): Promise<{ link: LinkRow; index: number } | null> {
   const wanted = normalizeSlug(slug);
   if (!wanted) return null;
-  const rows = await db
-    .select()
-    .from(links)
-    .where(isNotNull(links.ctaConfig));
-  for (const row of rows) {
-    const index = parseCtaConfig(row.ctaConfig).findIndex((b) => b.slug === wanted);
-    if (index !== -1) return { link: row, index };
+  const hit = await db
+    .select({ linkId: ctaSlugMap.linkId, buttonId: ctaSlugMap.buttonId })
+    .from(ctaSlugMap)
+    .where(eq(ctaSlugMap.slug, wanted))
+    .limit(1);
+  if (!hit.length) return null;
+  const { linkId, buttonId } = hit[0];
+  const rows = await db.select().from(links).where(eq(links.id, linkId)).limit(1);
+  if (!rows.length) return null;
+  const buttons = parseCtaConfig(rows[0].ctaConfig!);
+  const index = buttons.findIndex((b) => b.id === buttonId);
+  if (index === -1) {
+    // Map row points at a button id that no longer exists in the config
+    // (hand-edited blob). Fail closed like any other unknown slug.
+    return null;
   }
-  return null;
+  return { link: rows[0], index };
 }
 
 // ─── Subscribers (email capture) ──────────────────────────────────────────────

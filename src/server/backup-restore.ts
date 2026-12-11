@@ -19,6 +19,7 @@ import {
 import { normalizeSlug, slugError } from "@/lib/link-slug";
 import { isAllowedLinkUrl } from "@/lib/link-url";
 import { parseAbConfig, serializeAbConfig } from "@/lib/ab-test";
+import { rebuildCtaSlugMap } from "@/server/cta-slug-map";
 import { parseCustomFontId } from "@/lib/custom-fonts";
 import { normalizeScheduleValue } from "@/lib/schedule";
 import {
@@ -358,6 +359,9 @@ export async function applyBackupPayload(
       if (parsed.themes.length) tx.insert(themes).values(parsed.themes).run();
       if (fonts.length) tx.insert(customFonts).values(fonts).run();
     });
+    // Restore arrives in bulk — rebuild the /go slug map from the restored
+    // rows (migration 0049), outside the payload transaction.
+    await rebuildCtaSlugMap();
   } catch (err) {
     console.error("[applyBackupPayload]", err);
     return { success: false, error: "Restore failed — backup may be incompatible", errorCode: ErrorCode.INTERNAL };

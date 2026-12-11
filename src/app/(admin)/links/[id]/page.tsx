@@ -107,7 +107,16 @@ export default async function LinkDetailPage({
                 return (
                   <li key={r.id} className="flex flex-col gap-1">
                     <div className="flex items-center justify-between gap-2 text-sm">
-                      <span className="truncate">{r.label}</span>
+                      <span className="truncate">
+                        {r.label}
+                        {/* Vanity slug entry point, when the button has one:
+                            same /go namespace the visitor can type directly. */}
+                        {r.slug ? (
+                          <span className="ml-1.5 rounded bg-muted px-1.5 py-0.5 font-mono text-xs text-muted-foreground">
+                            /go/{r.slug}
+                          </span>
+                        ) : null}
+                      </span>
                       <span className="shrink-0 font-medium tabular-nums">{r.count}</span>
                     </div>
                     <div className="h-1.5 w-full overflow-hidden rounded-full bg-muted">

@@ -337,6 +337,13 @@
       "when": 1972700000000,
       "tag": "0048_analytics_cta_id",
       "breakpoints": true
+    },
+    {
+      "idx": 48,
+      "version": "6",
+      "when": 1972800000000,
+      "tag": "0049_cta_slug_map",
+      "breakpoints": true
     }
   ]
 }
