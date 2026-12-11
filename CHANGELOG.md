@@ -32,6 +32,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **The formatting toolbar glued its markers to neighbouring words (#148, contributed by @stuff-by-rene)** — wrapping a word in the middle of a sentence produced `word**bold**word`: the asterisks ran straight into the next word, both in the editor mirror and on the rendered page. The wrap and link actions now pad with a single space whenever a marker would directly touch a word; an existing space or a line edge stays untouched, and unwrapping is unchanged (the spaces around the old markers simply survive as text). Verified by unit tests over word-boundary, existing-whitespace, line-edge and unwrap cases.
 - **The link button could not remove a link (#148, contributed by @stuff-by-rene)** — selecting an already linked word and clicking the button again nested another `[...](...)` around the markdown, which the renderer then shows as literal brackets. The button now toggles: every existing link the selection touches (label only, whole token, or partial overlap) is stripped back to its label — several touched links at once, too — and the remaining text is selected so a different link can be applied immediately. Verified by unit tests on exact-token, label-only, partial-overlap, multi-token and no-overlap cases.
 
+### Security
+
+- **Bumped the `css-what` selector parser to 8.1.0 via `overrides`** — Dependabot reported three advisories against the transitive `css-what@^6` (reached through `cheerio` → `cheerio-select` → `css-select`): scope-escaped structural delimiters re-emitted in selectors, call-stack overflow on deeply nested selectors, and call-stack exhaustion while serializing nested selector ASTs. None were reachable in LinkBreeze (only fixed internal selector literals are parsed — visitors control fetched page HTML, never our selectors), so this closes the alerts as defense-in-depth. The override is verified in the lockfile (`css-what@8.1.0` under the cheerio chain), and the full suite (2077 tests, `og-fetcher` included), tsc, eslint and a production build pass on the bumped parser.
+
 ## [1.6.4] - 2026-12-07
 
 ### Added
