@@ -9,6 +9,15 @@ import { z } from "zod";
 import { truthy } from "@/lib/utils";
 import { isAllowedLinkUrl, buildMapsUrl } from "@/lib/link-url";
 import { safeMediaUrl } from "@/lib/theme-schema";
+import { normalizeScheduleValue } from "@/lib/schedule";
+import { ctaConfigInputSchema, normalizeCtaButtons } from "@/lib/cta-config";
+
+/** Canonicalize a submitted window bound; undefined stays undefined (no write). */
+const scheduleBound = z
+  .string()
+  .optional()
+  .nullable()
+  .transform((v) => (v === undefined ? undefined : normalizeScheduleValue(v)));
 
 export const linkSchema = z
   .object({
@@ -32,8 +41,22 @@ export const linkSchema = z
     // partial pairs and the stored state must stay valid.
     popupFooterSource: z.enum(["page", "custom"]).optional().nullable(),
     popupFooterText: z.string().max(300).optional().nullable(),
+    // CTA time window: optional pair, independent of the link's own
+    // schedule. The button renders only inside it; text/card are unaffected.
+    ctaScheduleStart: scheduleBound,
+    ctaScheduleEnd: scheduleBound,
+    // Multi-CTA buttons: JSON string (admin form) or array (REST). Canonical
+    // list out; cross-field URL/row checks run in validateCtaButtons.
+    ctaConfig: ctaConfigInputSchema.optional().transform((v) =>
+      v === undefined ? undefined : normalizeCtaButtons(v),
+    ),
     // Custom vCard: raw per-link contact fields. The action layer encodes
     // them canonically (encodeVCardLinkConfig) — only vcard links store any.
+    // vCard 2.0: the dialog submits the full block rows as one JSON string
+    // (vcardData). The action layer parses it defensively
+    // (parseVCardDataPayload) and encodes canonically — the legacy scalar
+    // fields below stay the fallback for older clients / REST partials.
+    vcardData: z.string().max(20000).optional().nullable(),
     vcardOrganization: z.string().max(120).optional().nullable(),
     vcardJobTitle: z.string().max(120).optional().nullable(),
     vcardEmail: z.string().max(200).optional().nullable(),
@@ -47,8 +70,8 @@ export const linkSchema = z
       .union([z.string(), z.boolean()])
       .transform(truthy)
       .default(true),
-    scheduleStart: z.string().optional().nullable(),
-    scheduleEnd: z.string().optional().nullable(),
+    scheduleStart: scheduleBound,
+    scheduleEnd: scheduleBound,
     autoIcon: z
       .union([z.string(), z.boolean()])
       .transform(truthy)

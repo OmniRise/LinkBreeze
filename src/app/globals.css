@@ -146,6 +146,14 @@ body {
   }
 }
 
+
+/* Markdown editor mirror (components/admin/markdown-mirror.tsx): the source
+   textarea hides its glyphs with -webkit-text-fill-color; without this rule
+   the inherited transparent fill would also swallow the placeholder. */
+.lb-md-source::placeholder {
+  -webkit-text-fill-color: currentColor;
+}
+
 /* ── Aurora atmosphere ─────────────────────────────────────────── */
 :root,
 .dark {
@@ -411,6 +419,137 @@ a.lb-share-link:hover { color: var(--lb-text); }
 .lb-popup-body .lb-md-h2 { font-size: calc(var(--lb-font-size) + 1px); }
 .lb-popup-body .lb-md-list { margin: 4px 0 10px; padding-left: 20px; color: var(--lb-text); }
 
+/* ── vCard contact-card modal (vcard2.0) ───────────────────────────────
+   Reuses .lb-popup-dialog/.lb-popup-panel/.lb-popup-content for frame,
+   backdrop and skins; only the inner contact-card layout is new. The
+   panel gets an (almost) opaque fill — glass/neon skins are translucent
+   and the page behind the dialog must not bleed through the contact
+   data. Rows are strictly left-aligned (popup content centers text). */
+.lb-popup-dialog.lb-vcard-dialog { width: min(92vw, 560px); margin: auto; }
+.lb-vcard-content { display: flex; flex-direction: column; gap: 12px; width: 100%; max-width: 100%; max-height: 86vh; text-align: left; }
+.lb-vcard-head { display: flex; flex-direction: column; align-items: center; gap: 8px; text-align: center; }
+.lb-vcard-avatar { width: 72px; height: 72px; border-radius: 50%; object-fit: cover; flex-shrink: 0; border: var(--lb-border-width) solid var(--lb-card-border); }
+.lb-vcard-headtext { min-width: 0; }
+.lb-vcard-name { margin: 0; font-weight: 700; font-size: calc(var(--lb-font-size) + 3px); color: var(--lb-text); }
+.lb-vcard-sub { margin: 2px 0 0; font-size: calc(var(--lb-font-size) - 2px); opacity: .7; color: var(--lb-text); }
+.lb-vcard-blocks { display: flex; flex-direction: column; gap: 1px; max-height: 46vh; overflow-y: auto; border-top: 1px solid color-mix(in srgb, var(--lb-text) 12%, transparent); padding-top: 6px; scrollbar-width: none; -ms-overflow-style: none; }
+.lb-vcard-blocks::-webkit-scrollbar { display: none; }
+.lb-vcard-row { display: flex; align-items: center; gap: 10px; }
+.lb-vcard-icon { width: 28px; height: 28px; border-radius: 8px; background: color-mix(in srgb, var(--lb-accent) 14%, transparent); color: var(--lb-accent); display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
+.lb-vcard-icon svg { width: 15px; height: 15px; }
+.lb-vcard-row a, .lb-vcard-row .lb-vcard-rowbody { display: block; width: 100%; }
+.lb-vcard-row a { text-decoration: none; border-radius: 8px; padding: 5px 8px 5px 0; transition: background .15s ease; }
+.lb-vcard-row a:hover { background: color-mix(in srgb, var(--lb-accent) 10%, transparent); }
+.lb-vcard-rowbody { min-width: 0; }
+.lb-vcard-label { display: block; font-size: calc(var(--lb-font-size) - 4px); color: var(--lb-text-muted, color-mix(in srgb, var(--lb-text) 55%, transparent)); }
+.lb-vcard-value { display: block; font-size: calc(var(--lb-font-size) + 1px); font-weight: 500; color: var(--lb-text); overflow-wrap: anywhere; }
+.lb-vcard-save { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; border-top: 1px solid color-mix(in srgb, var(--lb-text) 12%, transparent); padding-top: 10px; }
+.lb-vcard-save a, .lb-vcard-save button { text-decoration: none; padding: 8px 14px; border-radius: var(--lb-card-radius); font-size: calc(var(--lb-font-size) - 1px); font-weight: 600; background: var(--lb-accent); color: var(--lb-btn-text); border: var(--lb-border-width) solid var(--lb-card-border); cursor: pointer; font-family: inherit; }
+.lb-vcard-save .lb-vcard-save-toggle, .lb-vcard-save .lb-vcard-save-sel { background: color-mix(in srgb, var(--lb-accent) 14%, var(--lb-card-bg)); color: var(--lb-text); }
+.lb-vcard-save .lb-vcard-save-hint { flex-basis: 100%; margin: 0; font-size: calc(var(--lb-font-size) - 3px); color: var(--lb-text-muted); }
+.lb-vcard-pick .lb-vcard-save-hint { margin: 4px 0 10px; font-size: calc(var(--lb-font-size) - 3px); line-height: 1.5; color: var(--lb-text-muted); }
+/* Selecting view: Save stays pinned to the bottom of the list while the
+   checkboxes scroll under it. The ::before fade above the button makes the
+   cut-off visible so partially hidden rows are never mistaken for absent. */
+dialog.lb-vcard-selecting .lb-vcard-pick a.lb-vcard-save-all {
+  position: relative;
+  z-index: 1;
+}
+dialog.lb-vcard-selecting .lb-vcard-pick a.lb-vcard-save-all::before {
+  content: "";
+  position: absolute;
+  left: -16px; right: -16px; top: -30px; height: 30px;
+  background: linear-gradient(to bottom, transparent, color-mix(in srgb, var(--lb-card-bg), rgb(10 8 32) 94%));
+  pointer-events: none;
+}
+.lb-vcard-pick a.lb-vcard-save-all { display: block; width: 100%; margin-top: 12px; padding: 12px 14px; border-radius: var(--lb-card-radius); font-size: calc(var(--lb-font-size) - 1px); font-weight: 600; text-align: center; text-decoration: none; background: var(--lb-accent); color: var(--lb-btn-text); border: var(--lb-border-width) solid var(--lb-card-border); cursor: pointer; font-family: inherit; }
+.lb-vcard-pick-head { flex-wrap: wrap; }
+.lb-vcard-pick { width: 100%; display: flex; flex-direction: column; gap: 1px; margin-top: 4px; border: 1px solid color-mix(in srgb, var(--lb-text) 12%, transparent); border-radius: 10px; padding: 4px; }
+.lb-vcard-pick[hidden] { display: none; }
+.lb-vcard-pick-item { display: flex; align-items: center; gap: 12px; padding: 9px 8px; border-radius: 8px; cursor: pointer; }
+.lb-vcard-pick-item:hover { background: color-mix(in srgb, var(--lb-accent) 8%, transparent); }
+.lb-vcard-pick-item input[type="checkbox"] { accent-color: var(--lb-accent); width: 17px; height: 17px; flex-shrink: 0; margin: 0; }
+.lb-vcard-pick-label { font-size: calc(var(--lb-font-size) - 3px); color: var(--lb-text-muted, color-mix(in srgb, var(--lb-text) 55%, transparent)); flex: 0 0 34%; min-width: 34%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lb-vcard-pick-value { font-size: calc(var(--lb-font-size) - 2px); line-height: 1.4; color: var(--lb-text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lb-vcard-pick .lb-vcard-save-sel { margin-top: 6px; text-align: center; }
+dialog.lb-vcard-selecting .lb-vcard-head, dialog.lb-vcard-selecting .lb-vcard-blocks, dialog.lb-vcard-selecting .lb-vcard-save, dialog.lb-vcard-selecting .lb-vcard-qr { display: none; }
+/* Selection view: opaque panel — the glass dialog lets the page bleed
+   through and the sparse list reads like leftover card content. */
+/* Selection view: the dialog keeps its glass look — the pick list becomes
+   its own opaque card floating on the glass (page bleed-through is intended).
+   The dialog padding (10px) is the gap between card and frame; the close
+   button overlaps the card corner, not the frame. */
+dialog.lb-vcard-dialog {
+  /* One constant frame: card view and selection view share the same
+     dialog size — only the inner content swaps, nothing resizes. */
+  height: min(92dvh, 640px);
+}
+dialog.lb-vcard-selecting {
+  padding: 44px 12px 12px;
+  overflow: hidden;
+}
+dialog.lb-vcard-selecting .lb-popup-content { padding: 0; }
+/* Violet ✕ highlight belongs to the whole vCard modal — it must survive
+   leaving the selection view (class lb-vcard-selecting gets removed). */
+dialog.lb-vcard-dialog .lb-popup-close {
+  /* one fixed spot for card AND selection view */
+  top: 6px; right: 8px;
+  border-color: var(--lb-accent);
+  color: var(--lb-text);
+  box-shadow: 0 0 14px color-mix(in srgb, var(--lb-accent) 45%, transparent);
+}
+.lb-vcard-pick-head .lb-vcard-pick-close { margin-left: auto; background: none; border: none; color: var(--lb-text-muted); font-size: calc(var(--lb-font-size) + 4px); line-height: 1; padding: 2px 8px; cursor: pointer; font-family: inherit; }
+.lb-vcard-pick-head .lb-vcard-pick-close:hover { color: var(--lb-text); }
+/* Selection view: tuck the ✕ into the head row line (was floating outside
+   the panel corner) and drop the redundant "Adjust selection" caption. */
+dialog.lb-vcard-selecting { display: flex; flex-direction: column; }
+dialog.lb-vcard-selecting .lb-vcard-pick {
+  flex: 1 1 auto; min-height: 0;
+  display: flex; flex-direction: column;
+  padding: 16px;
+  border: none;
+  /* fill the modal face exactly like the card view: same width, same corners */
+  border-radius: var(--lb-card-radius);
+  /* opaque tint over a solid base — no glass bleed inside the card */
+  background-image: linear-gradient(color-mix(in srgb, var(--lb-card-bg), rgb(10 8 32) 94%), color-mix(in srgb, var(--lb-card-bg), rgb(10 8 32) 94%));
+  background-color: rgb(10 8 32);
+}
+/* Only the checkboxes scroll — head, hint and Save button stay put. */
+.lb-vcard-pick-list {
+  flex: 1 1 auto; min-height: 0; overflow-y: auto;
+  scrollbar-width: thin; scrollbar-gutter: stable;
+}
+/* Scrollbar-Ausgleich (~9px), damit das ✕ wie in der Karten-Ansicht sitzt */
+dialog.lb-vcard-selecting .lb-vcard-pick-head { padding: 0 34px 4px 0; margin-bottom: 2px; }
+.lb-vcard-pick-head .lb-vcard-pick-close { background: none; border: none; color: var(--lb-text-muted); font-size: calc(var(--lb-font-size) + 4px); line-height: 1; padding: 2px 8px; cursor: pointer; }
+.lb-vcard-pick-head .lb-vcard-pick-close:hover { color: var(--lb-text); }
+.lb-vcard-back { display: inline-flex; align-items: center; gap: 6px; background: none; border: none; padding: 4px 0; cursor: pointer; font-family: inherit; font-size: calc(var(--lb-font-size) - 1px); font-weight: 600; color: var(--lb-accent); }
+.lb-vcard-back:hover { text-decoration: underline; }
+.lb-vcard-pick-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 4px; min-width: 0; }
+.lb-vcard-pick-head span { min-width: 0; flex: 1; text-align: right; }
+.lb-vcard-pick-head span { font-size: calc(var(--lb-font-size) - 3px); font-weight: 600; color: var(--lb-text-muted); }
+.lb-vcard-pick .lb-vcard-pick-close { background: none; border: none; color: var(--lb-text-muted); font-size: calc(var(--lb-font-size) + 2px); line-height: 1; padding: 2px 6px; cursor: pointer; }
+.lb-vcard-pick .lb-vcard-pick-close:hover { color: var(--lb-text); }
+.lb-vcard-qr { font-size: calc(var(--lb-font-size) - 1px); color: var(--lb-text); }
+.lb-vcard-qr summary { cursor: pointer; opacity: .7; }
+.lb-vcard-qr-row { display: flex; gap: 16px; margin-top: 10px; flex-wrap: wrap; }
+.lb-vcard-qr-row figure { margin: 0; display: flex; flex-direction: column; align-items: center; gap: 4px; }
+.lb-vcard-qr-row img { width: 120px; height: 120px; border-radius: 8px; background: #fff; padding: 4px; }
+.lb-vcard-qr-row figcaption { font-size: calc(var(--lb-font-size) - 3px); opacity: .6; color: var(--lb-text); }
+.lb-vcard-qr-hint { font-size: calc(var(--lb-font-size) - 3px); opacity: .7; max-width: 150px; display: inline-block; color: var(--lb-text); }
+
+/* Structure blocks (vCard 2.1): divider = hairline with optional caption,
+   text = personal note (markdown-lite). Modal-only — never in the VCF. */
+.lb-vcard-divider { position: relative; margin: 8px 0; height: 1px; background: color-mix(in srgb, var(--lb-text) 14%, transparent); }
+.lb-vcard-divider[data-label] { height: auto; background: none; text-align: center; }
+.lb-vcard-divider[data-label]::before { content: attr(data-label); display: inline-block; font-size: calc(var(--lb-font-size) - 4px); letter-spacing: .06em; text-transform: uppercase; color: var(--lb-text-muted, color-mix(in srgb, var(--lb-text) 50%, transparent)); background: inherit; padding: 0 10px; }
+.lb-vcard-text { padding: 4px 2px; }
+.lb-vcard-text-title { margin: 0 0 3px; font-size: calc(var(--lb-font-size) - 3px); font-weight: 700; color: var(--lb-text); }
+.lb-vcard-text-body { font-size: calc(var(--lb-font-size) - 1px); line-height: 1.5; color: color-mix(in srgb, var(--lb-text) 82%, transparent); }
+.lb-vcard-text-body .lb-md-p { margin: 0 0 6px; color: inherit; }
+.lb-vcard-text-body .lb-md-link { color: var(--lb-accent); text-decoration: underline; text-underline-offset: 2px; }
+.lb-vcard-text-body .lb-md-code { font-size: 1em; }
+
 /* Embed click-to-open tiles (#13 follow-up): TikTok / Cal.com / Forms /
    Tally render a themed preview tile; tapping opens a native dialog whose
    iframe attaches lazily. Tokens only — inherits every theme. */
@@ -532,6 +671,15 @@ a.lb-share-link:hover { color: var(--lb-text); }
 }
 .lb-popup-cta:hover { opacity: .9; }
 
+/* Multi-CTA rows: the container owns the popup margins, the buttons share
+   them. One row = auto-packed grid (short labels sit 2-3 abreast, long ones
+   take the full width); several rows = explicit groups, each wrapping
+   instead of squeezing below the 120px tap target. */
+.lb-popup-ctas { display: flex; flex-direction: column; gap: 6px; margin: 4px 16px 16px; }
+.lb-popup-ctas-auto { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); }
+.lb-popup-cta-row { display: flex; flex-wrap: wrap; gap: 6px; }
+.lb-popup-ctas .lb-popup-cta { flex: 1 1 0; min-width: 120px; margin: 0; }
+
 /* Location map: full-bleed top block, ~16:10 — never shrinks away */
 .lb-popup-map-wrap { position: relative; flex: 0 0 auto; width: 100%; aspect-ratio: 16 / 10; background: var(--lb-card-bg); }
 .lb-popup-map {
@@ -589,6 +737,7 @@ main.lb-pixel-mode .lb-popup-close { border-radius: 0; }
   .lb-popup-content { padding: 16px 16px 12px; }
   .lb-popup-map-wrap { max-height: 40vh; } /* map never eats the sheet */
   .lb-popup-cta { margin: 2px 12px calc(12px + env(safe-area-inset-bottom, 0px)); }
+  .lb-popup-ctas { margin: 2px 12px calc(12px + env(safe-area-inset-bottom, 0px)); }
 }
 @keyframes lb-popup-sheet-in {
   from { opacity: 0; transform: translateY(24px); }
@@ -607,6 +756,7 @@ main.lb-pixel-mode .lb-popup-close { border-radius: 0; }
   .lb-popup-map-wrap { aspect-ratio: 16 / 9; }
   .lb-popup-content { padding: 24px 24px 18px; }
   .lb-popup-cta { margin: 6px 20px 20px; }
+  .lb-popup-ctas { margin: 6px 20px 20px; }
 }
 /* Long titles clamp instead of pushing the map off-balance */
 .lb-popup-title {

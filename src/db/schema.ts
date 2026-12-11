@@ -184,6 +184,10 @@ export const pages = sqliteTable("pages", {
   vcardEmail: text("vcard_email"),
   vcardPhone: text("vcard_phone"),
   vcardAddress: text("vcard_address"),
+  // "+ add field" rows (vCard 2.0): JSON array extras merged AFTER the
+  // scalar overrides above. NULL = scalar-only card. Shape + limits in
+  // lib/vcard-extra.ts; malformed JSON degrades to no extras.
+  vcardExtra: text("vcard_extra"),
 });
 
 // ─── OIDC identities (#124) ──────────────────────────
@@ -293,6 +297,16 @@ export const links = sqliteTable("links", {
   // popupFooterText below. See src/lib/popup-footer.ts.
   popupFooterSource: text("popup_footer_source"),
   popupFooterText: text("popup_footer_text"),
+  // CTA time window: optional, separate from the link's own schedule
+  // (schedule_start/end gate the whole card). The card and the popup text
+  // stay visible outside it; only the CTA button hides.
+  ctaScheduleStart: text("cta_schedule_start"),
+  ctaScheduleEnd: text("cta_schedule_end"),
+  // Multi-CTA popup buttons: JSON list [{ label, url, row, scheduleStart,
+  // scheduleEnd }] (see src/lib/cta-config.ts). NULL = legacy single CTA
+  // (cta_label + the url column + cta_schedule_*), so old rows and old
+  // clients keep working; index 0's target is still the url column.
+  ctaConfig: text("cta_config"),
   // #96 custom /go/ redirect slug: optional, unique, [a-z0-9-], max 64
   // (validation in src/lib/link-slug.ts). NULL = numeric-id form only.
   // Pure numbers are rejected so /go/<ref> never has two meanings.
@@ -428,6 +442,9 @@ export const analyticsClicks = sqliteTable("analytics_clicks", {
   // had no test active for this click (or predates the column). Permanent
   // history: promote-to-winner archives the test but never rewrites rows.
   variant: text("variant"),
+  // Multi-CTA: which popup button (/go?b=<id>) the click came from. NULL =
+  // classic link click, popup open, or a legacy single CTA without ?b.
+  ctaId: integer("cta_id"),
   createdAt: text("created_at").notNull().default(sql`(datetime('now'))`),
 });
 

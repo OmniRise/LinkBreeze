@@ -6,6 +6,8 @@ import { rateLimit } from "@/lib/rate-limit";
 import { buildVCard, vcardFilename, pageToVCardInput } from "@/lib/wallet/vcard";
 import { parseVCardLinkConfig, buildCustomVCard } from "@/lib/vcard-link";
 import { clientIp } from "@/lib/rate-limit-ip";
+import { parseVCardFieldsParam } from "@/lib/vcard-fields";
+import { photoToEmbeddedDataUri } from "@/lib/vcard-photo";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -69,6 +71,14 @@ export async function GET(
 
   const origin = getOrigin(request);
 
+  // Block selection (?fields=phone.1,address.2 — see lib/vcard-fields).
+  // Malformed values degrade to the full card, never a partial leak.
+  const fields = parseVCardFieldsParam(request.nextUrl.searchParams.get("fields"));
+
+  // vCard 3.0 is the default; ?v=4 opts into 4.0 for testing (its parser
+  // on some phones intermittently mis-decodes UTF-8, see buildVCard).
+  const version = request.nextUrl.searchParams.get("v") === "4" ? 4 : 3;
+
   // Custom per-link card: ?link=<id> selects a vcard link on THIS page whose
   // vcard_config carries a full-replace custom contact card. Any mismatch
   // (unknown id, other page, non-vcard type, malformed config) degrades to
@@ -81,10 +91,23 @@ export async function GET(
       ? parseVCardLinkConfig(link.vcardConfig)
       : null;
     vcard = config
-      ? buildCustomVCard(link!, config, page, origin)
-      : buildVCard(pageToVCardInput(page, origin));
+      ? buildCustomVCard(link!, config, page, origin, fields, version)
+      : buildVCard({ ...pageToVCardInput(page, origin), fields }, version);
   } else {
-    vcard = buildVCard(pageToVCardInput(page, origin));
+    vcard = buildVCard({ ...pageToVCardInput(page, origin), fields }, version);
+  }
+
+  // Embed a locally-stored avatar as base64 so the SAVED contact actually
+  // carries the face (URI-only photos are skipped by many contacts apps).
+  // The PHOTO line already reflects card-level overrides (custom photoUrl),
+  // so derive the embed source from the built card, not the page row.
+  const photoMatch = vcard.match(/^PHOTO;VALUE=URI:(.*)$/m);
+  const embedded = photoMatch ? await photoToEmbeddedDataUri(photoMatch[1]) : null;
+  if (embedded) {
+    vcard = vcard.replace(
+      /^PHOTO;VALUE=URI:.*$/m,
+      `PHOTO;VALUE=URI:${embedded}`,
+    );
   }
 
   return new NextResponse(vcard, {

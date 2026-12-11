@@ -61,6 +61,38 @@ const MAX_PILLS = 4;
 const BIO_MAX_CHARS = 160;
 const NAME_MAX_CHARS = 48;
 
+
+/**
+ * Resolve an image src for satori/@vercel/og:
+ * - site-relative /api/uploads paths read the LOCAL file and inline it as
+ *   a data URI. Satori would otherwise HTTP-fetch the absolute URL itself,
+ *   and its built-in SSRF guard blocks private ranges — which breaks
+ *   self-hosted deployments reached via VPN/tunnel addresses (100.64/10,
+ *   CGNAT) with a 500. Local reads also skip the self-fetch entirely.
+ * - http(s) URLs pass through (satori fetches them; public CDNs are fine).
+ * - anything else is made absolute against the origin.
+ */
+async function resolveOgImageSrc(
+  src: string | null | undefined,
+  origin: string,
+): Promise<string | null> {
+  if (!src) return null;
+  if (src.startsWith("/api/uploads/")) {
+    try {
+      const { safeUploadPath, contentTypeFor } = await import("@/lib/uploads");
+      const { readFile } = await import("node:fs/promises");
+      const resolved = safeUploadPath(decodeURIComponent(src.slice("/api/uploads/".length)));
+      if (!resolved) return src;
+      const buf = await readFile(resolved);
+      return `data:${contentTypeFor(src)};base64,${buf.toString("base64")}`;
+    } catch {
+      return src; // read failed — let satori try its own fetch
+    }
+  }
+  if (src.startsWith("http")) return src;
+  return `${origin}${src.startsWith("/") ? "" : "/"}${src}`;
+}
+
 export async function GET(
   _req: Request,
   { params }: { params: Promise<{ slug: string }> },
@@ -116,19 +148,11 @@ export async function GET(
   const pills = selectOgLinks(activeLinks, MAX_PILLS);
 
   const rawAvatar = page?.avatarUrl || null;
-  const avatarSrc = rawAvatar
-    ? rawAvatar.startsWith("http")
-      ? rawAvatar
-      : `${origin}${rawAvatar.startsWith("/") ? "" : "/"}${rawAvatar}`
-    : null;
+  const avatarSrc = await resolveOgImageSrc(rawAvatar, origin);
 
   // Theme background IMAGE (image/gif types): draw as the card backdrop,
   // with the theme's overlay color layered above for text legibility.
-  const backdropSrc = og.imageUrl
-    ? og.imageUrl.startsWith("http")
-      ? og.imageUrl
-      : `${origin}${og.imageUrl.startsWith("/") ? "" : "/"}${og.imageUrl}`
-    : null;
+  const backdropSrc = await resolveOgImageSrc(og.imageUrl, origin);
 
   const brandMark = await brandMarkDataUri();
   const initial = (name.trim()[0] || "L").toUpperCase();

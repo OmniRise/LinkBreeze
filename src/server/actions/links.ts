@@ -3,6 +3,8 @@
 import { revalidatePath } from "next/cache";
 import { cookies } from "next/headers";
 import { getSession } from "@/lib/auth";
+import { encodeCtaConfigForStorage, validateCtaButtons, type CtaButton } from "@/lib/cta-config";
+import { ctaSlugError } from "@/server/cta-slugs";
 import { requireInstanceAdmin } from "@/server/access";
 import { demoGuard } from "@/lib/demo-guard";
 import { isAllowedLinkUrl, buildMapsUrl, isMapsShortLink } from "@/lib/link-url";
@@ -13,7 +15,10 @@ import { LOCALE_COOKIE } from "@/i18n/config";
 import { fetchAndCacheFavicon, extractDomain } from "@/lib/favicon";
 import { saveIconUpload, isLucideName, type IconMode } from "@/lib/link-icons";
 import { fetchOgData } from "@/lib/og-fetcher";
-import { encodeVCardLinkConfig } from "@/lib/vcard-link";
+import {
+  encodeVCardLinkConfig,
+  parseVCardDataPayload,
+} from "@/lib/vcard-link";
 import {
   createLink as createLinkQuery,
   updateLink as updateLinkQuery,
@@ -257,6 +262,27 @@ async function resolveRedirectSlug(
   return { ok: true, slug: normalized };
 }
 
+/**
+ * Validate + encode the multi-CTA list. Fewer than two buttons collapse back
+ * to the legacy single CTA columns (cta_config = NULL), so one-button links
+ * keep the exact pre-feature storage shape. undefined = field absent (update
+ * leaves the column untouched).
+ */
+async function resolveCtaConfig(
+  buttons: CtaButton[] | undefined,
+  linkUrl: string,
+  linkId?: number,
+): Promise<{ ok: true; value: string | null | undefined } | { ok: false; error: string }> {
+  if (buttons === undefined) return { ok: true, value: undefined };
+  if (!buttons.length) return { ok: true, value: null };
+  const error = validateCtaButtons(buttons, linkUrl);
+  if (error) return { ok: false, error };
+  const slugError = await ctaSlugError(buttons, linkId !== undefined ? { linkId } : undefined);
+  if (slugError) return { ok: false, error: slugError };
+  return { ok: true, value: encodeCtaConfigForStorage(buttons) };
+}
+
+
 export async function createLink(formData: FormData): Promise<ActionResult> {
   const blocked = demoGuard();
   if (blocked) return blocked;
@@ -279,6 +305,10 @@ export async function createLink(formData: FormData): Promise<ActionResult> {
     icon: formData.get("icon") || undefined,
     popupText: formData.get("popupText") || undefined,
     ctaLabel: formData.get("ctaLabel") || undefined,
+    ctaScheduleStart: formData.get("ctaScheduleStart") || undefined,
+    ctaScheduleEnd: formData.get("ctaScheduleEnd") || undefined,
+    // Multi-CTA list (JSON) — tri-state on update: absent keeps the column.
+    ctaConfig: formData.has("ctaConfig") ? String(formData.get("ctaConfig")) : undefined,
     // Custom vCard raw fields — encoded canonically below (create path).
     vcardOrganization: formData.get("vcardOrganization") || undefined,
     vcardJobTitle: formData.get("vcardJobTitle") || undefined,
@@ -321,18 +351,23 @@ export async function createLink(formData: FormData): Promise<ActionResult> {
 
     // #93 popup cards: per-type URL + CTA label normalization.
     const popup = await resolvePopupFields(d);
+    const ctaConfig = await resolveCtaConfig(d.ctaConfig, popup.url);
+    if (!ctaConfig.ok) return validationError(ctaConfig.error);
 
     // Custom vCard: the dialog always submits vcardMode on vcard links.
     // Default mode (or a non-vcard type) stores NULL = page contact card.
-    const vcardConfig = d.type === "vcard" && formData.get("vcardMode") === "custom"
-      ? encodeVCardLinkConfig({
-          organization: d.vcardOrganization ?? null,
-          jobTitle: d.vcardJobTitle ?? null,
-          email: d.vcardEmail ?? null,
-          phone: d.vcardPhone ?? null,
-          address: d.vcardAddress ?? null,
-        })
-      : null;
+    // vcardData (block rows JSON) wins over the legacy scalar fields.
+    const vcardPayload =
+      d.type === "vcard" && formData.get("vcardMode") === "custom"
+        ? (parseVCardDataPayload(d.vcardData ?? null) ?? {
+            organization: d.vcardOrganization ?? null,
+            jobTitle: d.vcardJobTitle ?? null,
+            phones: d.vcardPhone ? [{ value: d.vcardPhone, type: "cell" as const }] : [],
+            emails: d.vcardEmail ? [{ value: d.vcardEmail }] : [],
+            addresses: d.vcardAddress ? [{ street: d.vcardAddress }] : [],
+          })
+        : null;
+    const vcardConfig = vcardPayload ? encodeVCardLinkConfig(vcardPayload) : null;
 
     await createLinkQuery({
       title: d.title,
@@ -352,9 +387,13 @@ export async function createLink(formData: FormData): Promise<ActionResult> {
       sectionId: d.sectionId ?? null,
       scheduleStart: d.scheduleStart || null,
       scheduleEnd: d.scheduleEnd || null,
+      // CTA time window: popup-only, null for classic link types.
+      ctaScheduleStart: d.type === "text" || d.type === "location" ? (d.ctaScheduleStart || null) : null,
+      ctaScheduleEnd: d.type === "text" || d.type === "location" ? (d.ctaScheduleEnd || null) : null,
       // #93 popup fields (null for classic link types).
       popupText: d.type === "text" || d.type === "location" ? (d.popupText || null) : null,
       ctaLabel: popup.ctaLabel,
+      ctaConfig: ctaConfig.value ?? null,
       // Protected popup footer (off by default; null pair for classic types).
       ...parsePopupFooterInput(
         {
@@ -403,7 +442,12 @@ export async function updateLink(formData: FormData): Promise<ActionResult> {
     icon: formData.get("icon") || undefined,
     popupText: formData.get("popupText") || undefined,
     ctaLabel: formData.get("ctaLabel") || undefined,
+    ctaScheduleStart: formData.get("ctaScheduleStart") || undefined,
+    ctaScheduleEnd: formData.get("ctaScheduleEnd") || undefined,
+    // Multi-CTA list (JSON) — tri-state on update: absent keeps the column.
+    ctaConfig: formData.has("ctaConfig") ? String(formData.get("ctaConfig")) : undefined,
     // Custom vCard raw fields (update path — encoded canonically below).
+    vcardData: formData.has("vcardData") ? String(formData.get("vcardData")) : undefined,
     vcardOrganization: formData.get("vcardOrganization") || undefined,
     vcardJobTitle: formData.get("vcardJobTitle") || undefined,
     vcardEmail: formData.get("vcardEmail") || undefined,
@@ -455,22 +499,26 @@ export async function updateLink(formData: FormData): Promise<ActionResult> {
 
     // #93 popup cards: per-type URL + CTA label normalization.
     const popup = await resolvePopupFields(d);
+    const ctaConfig = await resolveCtaConfig(d.ctaConfig, popup.url, Number(d.id));
+    if (!ctaConfig.ok) return validationError(ctaConfig.error);
 
     // Custom vCard, TRI-STATE like the slug: the dialog submits vcardMode on
     // every vcard save, so present = write (custom → canonical JSON; default
     // → NULL = page contact card); absent (older clients, REST API partial
     // forms) = unchanged.
     const vcardModePresent = formData.has("vcardMode");
+    const vcardPayload =
+      vcardModePresent && d.type === "vcard" && formData.get("vcardMode") === "custom"
+        ? (parseVCardDataPayload(d.vcardData ?? null) ?? {
+            organization: d.vcardOrganization ?? null,
+            jobTitle: d.vcardJobTitle ?? null,
+            phones: d.vcardPhone ? [{ value: d.vcardPhone, type: "cell" as const }] : [],
+            emails: d.vcardEmail ? [{ value: d.vcardEmail }] : [],
+            addresses: d.vcardAddress ? [{ street: d.vcardAddress }] : [],
+          })
+        : null;
     const vcardConfig = vcardModePresent
-      ? (d.type === "vcard" && formData.get("vcardMode") === "custom"
-          ? encodeVCardLinkConfig({
-              organization: d.vcardOrganization ?? null,
-              jobTitle: d.vcardJobTitle ?? null,
-              email: d.vcardEmail ?? null,
-              phone: d.vcardPhone ?? null,
-              address: d.vcardAddress ?? null,
-            })
-          : null)
+      ? (vcardPayload ? encodeVCardLinkConfig(vcardPayload) : null)
       : undefined;
 
     await updateLinkQuery(Number(d.id), {
@@ -490,9 +538,13 @@ export async function updateLink(formData: FormData): Promise<ActionResult> {
       sectionId: d.sectionId ?? null,
       scheduleStart: d.scheduleStart || null,
       scheduleEnd: d.scheduleEnd || null,
+      // CTA time window: popup-only, null for classic link types.
+      ctaScheduleStart: d.type === "text" || d.type === "location" ? (d.ctaScheduleStart || null) : null,
+      ctaScheduleEnd: d.type === "text" || d.type === "location" ? (d.ctaScheduleEnd || null) : null,
       // #93 popup fields (null for classic link types).
       popupText: d.type === "text" || d.type === "location" ? (d.popupText || null) : null,
       ctaLabel: popup.ctaLabel,
+      ...(ctaConfig.value !== undefined ? { ctaConfig: ctaConfig.value } : {}),
       // Protected popup footer (off by default; null pair for classic types).
       // Always written — the dialog submits the checkbox on every popup save,
       // so unchecking persists the OFF pair like any other boolean.

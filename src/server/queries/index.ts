@@ -18,6 +18,8 @@ import {
   invites,
 } from "@/db/schema";
 import { resolveCapabilities, type RoleCapabilities } from "@/lib/ownership";
+import { parseCtaConfig } from "@/lib/cta-config";
+import { normalizeSlug } from "@/lib/link-slug";
 import { PRESETS } from "@/lib/theme-presets";
 import {
   eq,
@@ -364,6 +366,9 @@ export async function createLink(
         | "isActive"
         | "scheduleStart"
         | "scheduleEnd"
+        | "ctaScheduleStart"
+        | "ctaScheduleEnd"
+        | "ctaConfig"
         | "cardStyle"
         | "sectionId"
         | "popupText"
@@ -400,6 +405,9 @@ export async function createLink(
       isActive: data.isActive ?? true,
       scheduleStart: data.scheduleStart ?? null,
       scheduleEnd: data.scheduleEnd ?? null,
+      ctaScheduleStart: data.ctaScheduleStart ?? null,
+      ctaScheduleEnd: data.ctaScheduleEnd ?? null,
+      ctaConfig: data.ctaConfig ?? null,
       cardStyle: data.cardStyle ?? "compact",
       sectionId: data.sectionId ?? null,
       popupText: data.popupText ?? null,
@@ -433,6 +441,9 @@ export async function updateLink(
       | "isActive"
       | "scheduleStart"
       | "scheduleEnd"
+      | "ctaScheduleStart"
+      | "ctaScheduleEnd"
+      | "ctaConfig"
       | "cardStyle"
       | "sectionId"
       | "popupText"
@@ -1376,6 +1387,7 @@ export async function recordClick(
   referrer: string | null,
   eventType: "click" | "open" = "click",
   variant: "A" | "B" | null = null,
+  ctaId: number | null = null,
 ): Promise<void> {
   // Wrap in a transaction so the analytics insert and the denormalized
   // clicksCount increment can't drift apart if one fails.
@@ -1386,6 +1398,7 @@ export async function recordClick(
       referrer: referrer ?? null,
       eventType,
       variant,
+      ctaId,
     }).run();
     // Popup opens are analytics-only: the denormalized counter stays a pure
     // outbound-click count (#93) so the links table never inflates CTR.
@@ -1425,6 +1438,10 @@ export interface LinkStats {
   /** #81: range-scoped per-variant click counts. NULL variant rows (links
    *  without a test, popup opens, pre-#81 history) are not represented. */
   variants: { a: number; b: number };
+  /** Multi-CTA: range-scoped clicks per button id (label resolved from the
+   *  current config), plus clicks that carry no button id. */
+  ctaClicks: { id: number; label: string; count: number }[];
+  directClicks: number;
 }
 
 /** Number of day-buckets to render for a range. */
@@ -1702,7 +1719,29 @@ export async function getLinkStats(linkId: number, range: AnalyticsRange = "30d"
     else if (r.variant === "B") variants.b = Number(r.count);
   }
 
-  return { link, totalClicks, clicksPerDay, topReferrers, variants };
+  // Multi-CTA: clicks per button id. The label comes from the CURRENT config
+  // (ids are stable across reorders); a deleted button shows as removed.
+  // Only paid when the link actually carries buttons - plain links keep their
+  // exact query count (pinned by the E.14 query-count test).
+  const hasButtons = !!link.ctaConfig || !!link.ctaLabel;
+  const ctaRows = hasButtons
+    ? await db
+        .select({ ctaId: analyticsClicks.ctaId, count: sql<number>`count(*)` })
+        .from(analyticsClicks)
+        .where(and(eq(analyticsClicks.linkId, linkId), gt(analyticsClicks.createdAt, since), eq(analyticsClicks.eventType, "click"), isNotNull(analyticsClicks.ctaId)))
+        .groupBy(analyticsClicks.ctaId)
+    : [];
+  const buttonLabels = new Map(parseCtaConfig(link.ctaConfig).map((b) => [b.id, b.label]));
+  const ctaClicks = ctaRows
+    .map((r) => ({
+      id: Number(r.ctaId),
+      label: buttonLabels.get(Number(r.ctaId)) ?? `#${r.ctaId}`,
+      count: Number(r.count),
+    }))
+    .sort((x, y) => y.count - x.count);
+  const directClicks = totalClicks - ctaClicks.reduce((sum, r) => sum + r.count, 0);
+
+  return { link, totalClicks, clicksPerDay, topReferrers, variants, ctaClicks, directClicks };
 }
 
 export async function getLink(id: number): Promise<LinkRow | null> {
@@ -1744,11 +1783,62 @@ export async function isSlugTaken(
   slug: string,
   excludeLinkId?: number,
 ): Promise<boolean> {
+  // ONE /go namespace: link slugs AND button slugs must not collide. Only
+  // the edited link's OWN redirect slug is excluded - its button slugs still
+  // conflict (a button can never shadow the ref it lives under).
   const rows = await db
-    .select({ id: links.id })
+    .select({ id: links.id, redirectSlug: links.redirectSlug, ctaConfig: links.ctaConfig })
+    .from(links);
+  for (const row of rows) {
+    if (row.id !== excludeLinkId && row.redirectSlug === slug) return true;
+    if (row.ctaConfig && parseCtaConfig(row.ctaConfig).some((b) => b.slug === slug)) return true;
+  }
+  return false;
+}
+
+/**
+ * Button-slug namespace check. Excludes one (link, button index) pair when
+ * re-saving a config, and the link's OWN slug (a button can never shadow the
+ * link ref it lives under).
+ */
+export async function isCtaSlugTaken(
+  slug: string,
+  own?: { linkId: number; index: number },
+): Promise<boolean> {
+  const wanted = normalizeSlug(slug);
+  if (!wanted) return false;
+  const rows = await db
+    .select({ id: links.id, redirectSlug: links.redirectSlug, ctaConfig: links.ctaConfig })
+    .from(links);
+  for (const row of rows) {
+    if (row.redirectSlug === wanted) return true;
+    if (!row.ctaConfig) continue;
+    const hit = parseCtaConfig(row.ctaConfig).findIndex((b) => b.slug === wanted);
+    if (hit === -1) continue;
+    if (own && row.id === own.linkId && hit === own.index) continue;
+    return true;
+  }
+  return false;
+}
+
+/**
+ * Resolve a button vanity slug to its link + position. Linear over the links
+ * that actually carry a CTA config (a handful), so no JSON index is needed.
+ */
+export async function findCtaButtonBySlug(
+  slug: string,
+): Promise<{ link: LinkRow; index: number } | null> {
+  const wanted = normalizeSlug(slug);
+  if (!wanted) return null;
+  const rows = await db
+    .select()
     .from(links)
-    .where(eq(links.redirectSlug, slug));
-  return rows.some((r) => r.id !== excludeLinkId);
+    .where(isNotNull(links.ctaConfig));
+  for (const row of rows) {
+    const index = parseCtaConfig(row.ctaConfig).findIndex((b) => b.slug === wanted);
+    if (index !== -1) return { link: row, index };
+  }
+  return null;
 }
 
 // ─── Subscribers (email capture) ──────────────────────────────────────────────

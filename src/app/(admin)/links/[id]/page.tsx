@@ -51,7 +51,7 @@ export default async function LinkDetailPage({
   ]);
   if (!stats) notFound();
 
-  const { link, totalClicks, clicksPerDay, topReferrers, variants } = stats;
+  const { link, totalClicks, clicksPerDay, topReferrers, variants, ctaClicks, directClicks } = stats;
   // #81: per-variant breakdown card — only when the link carries a valid
   // config (URL links; malformed JSON degrades to no card).
   const abConfig = link.type === "url" ? parseAbConfig(link.abConfig ?? null) : null;
@@ -90,6 +90,45 @@ export default async function LinkDetailPage({
           <ClicksChart data={clicksPerDay} locale={locale} />
         </CardContent>
       </Card>
+
+      {/* Multi-CTA: which popup button was clicked. Only rendered when at
+          least one click carried a button id. */}
+      {ctaClicks.length > 0 ? (
+        <Card>
+          <CardHeader>
+            <CardTitle>{t("buttonClicks")}</CardTitle>
+            <CardDescription>{t("buttonClicksDesc")}</CardDescription>
+          </CardHeader>
+          <CardContent>
+            <ul className="flex flex-col gap-3">
+              {ctaClicks.map((r) => {
+                const max = ctaClicks[0].count || 1;
+                const pct = Math.round((r.count / max) * 100);
+                return (
+                  <li key={r.id} className="flex flex-col gap-1">
+                    <div className="flex items-center justify-between gap-2 text-sm">
+                      <span className="truncate">{r.label}</span>
+                      <span className="shrink-0 font-medium tabular-nums">{r.count}</span>
+                    </div>
+                    <div className="h-1.5 w-full overflow-hidden rounded-full bg-muted">
+                      <div
+                        className="h-full rounded-full bg-[var(--aurora-grad)]"
+                        style={{ width: `${pct}%` }}
+                      />
+                    </div>
+                  </li>
+                );
+              })}
+              {directClicks > 0 ? (
+                <li className="flex items-center justify-between gap-2 text-sm text-muted-foreground">
+                  <span className="truncate">{t("directClicks")}</span>
+                  <span className="shrink-0 font-medium tabular-nums">{directClicks}</span>
+                </li>
+              ) : null}
+            </ul>
+          </CardContent>
+        </Card>
+      ) : null}
 
       {/* #81: per-variant breakdown + lifecycle controls (URL links with a
           test; archived configs render as read-only history). */}
