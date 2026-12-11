@@ -311,15 +311,9 @@ export function parseVCardDataPayload(
     if (typeof v !== "string") return null;
     return v.slice(0, max).trim() || null;
   };
-  const rows = (v: unknown): unknown[] => (Array.isArray(v) ? v.slice(0, 10) : []);
-  const rowObj = (v: unknown): Record<string, unknown> | null =>
-    v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : null;
 
-  const phoneTypes = ["cell", "home", "work", "fax", "other"] as const;
   // v4: one ordered layout (untrusted) — per-entry sanitize happens in
   // encode's sanitizeLayout; here we only accept the raw array.
-  const layoutRaw = Array.isArray(o.layout) ? o.layout : [];
-  void layoutRaw;
   // accept legacy v3 arrays too (older drafts/tabs still send them)
   const hasV3Arrays =
     ["phones", "emails", "addresses", "urls", "socials"].some((k) => Array.isArray(o[k])) ||

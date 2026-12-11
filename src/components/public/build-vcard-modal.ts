@@ -2,7 +2,6 @@ import type { LinkRow, PageRow } from "@/server/queries";
 import { pageToVCardInput, type VCardInput } from "@/lib/wallet/vcard";
 import { parseVCardLinkConfig } from "@/lib/vcard-link";
 import type { VcardLayoutEntry } from "@/lib/vcard-fields";
-import { blockDisplayLabel } from "@/lib/vcard-fields";
 import { estimateStaticVCard } from "@/lib/vcard-static";
 import type { ThemeInput } from "@/lib/theme-tokens";
 import { POPUP_BACKDROP_CLOSE, POPUP_CLOSE } from "@/components/public/build-popup-card";

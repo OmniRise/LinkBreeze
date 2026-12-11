@@ -81,11 +81,6 @@ export function parseVCardExtra(raw: string | null | undefined): VCardExtra | nu
   }
 }
 
-const clean = (v: string | null | undefined): string | null => {
-  const t = v?.trim();
-  return t ? t : null;
-};
-
 /** Build the canonical stored JSON from raw (untrusted) rows. */
 export function encodeVCardExtra(fields: {
   layout?: VcardLayoutEntry[] | null;

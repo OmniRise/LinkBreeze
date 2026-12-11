@@ -20,7 +20,7 @@ import {
 } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import {
-  X, Plus, Phone, Mail, MapPin, Link2, Cake, GripVertical, ImagePlus,
+  X, Plus, Phone, Mail, MapPin, Link2, Cake, GripVertical,
   Rows3, Minus, Type, Upload, XCircle, Landmark, Share2, FolderPlus, StickyNote, Info,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -120,17 +120,21 @@ export function withUids(layout: Array<Record<string, unknown>>): VcNode[] {
 }
 
 /** Strip uids for the server payload (schema-conformant v4 layout). */
+function stripUid({ uid, ...rest }: VcNode): Record<string, unknown> {
+  void uid;
+  return rest;
+}
+
 export function stripUids(layout: VcNode[]): Array<Record<string, unknown>> {
   return layout.map((n) => {
     if (n.kind === "section") {
       return {
         kind: "section",
         title: n.title ?? null,
-        items: n.items.map(({ uid: _u, ...rest }) => rest),
+        items: n.items.map(stripUid),
       };
     }
-    const { uid: _u, ...rest } = n;
-    return rest;
+    return stripUid(n);
   });
 }
 
@@ -292,12 +296,10 @@ function NodeRow({
   node,
   onPatch,
   onRemove,
-  inSection,
 }: {
   node: VcNode;
   onPatch: (patch: Partial<VcNode>) => void;
   onRemove: () => void;
-  inSection: boolean;
 }) {
   const t = useTranslations("linksPage");
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
@@ -536,7 +538,6 @@ function SectionNode({
             <NodeRow
               key={item.uid}
               node={item}
-              inSection
               onPatch={(p) => onItemPatch(item.uid, p as Record<string, unknown>)}
               onRemove={() => onItemRemove(item.uid)}
             />
@@ -585,16 +586,6 @@ function newNode(kind: string): VcNode {
   }
 }
 
-/** A section may not split a same-kind run: reject a root drop between two
-    equal-kind field neighbours (divider/text/section boundaries are fine). */
-function sectionDropSplitsRun(layout: VcNode[], index: number): boolean {
-  const prev = layout[index - 1];
-  const next = layout[index];
-  if (!prev || !next) return false;
-  const fieldKinds = new Set(["phone", "email", "address", "url", "social"]);
-  return fieldKinds.has(prev.kind) && prev.kind === next.kind;
-}
-
 export interface VcardLayoutEditorProps {
   layout: VcNode[];
   onChange: (layout: VcNode[]) => void;
@@ -608,14 +599,6 @@ export function VcardLayoutEditor({ layout, onChange }: VcardLayoutEditorProps) 
   );
   const [activeKind, setActiveKind] = React.useState<string | null>(null);
   const [activeUid, setActiveUid] = React.useState<string | null>(null);
-
-  const findContainer = (uid: string): VcNode[] | null => {
-    if (layout.some((n) => n.uid === uid)) return layout;
-    for (const n of layout) {
-      if (n.kind === "section" && n.items.some((it) => it.uid === uid)) return n.items;
-    }
-    return null;
-  };
 
   const patchNode = (uid: string, patch: Record<string, unknown>) => {
     onChange(
@@ -662,7 +645,6 @@ export function VcardLayoutEditor({ layout, onChange }: VcardLayoutEditorProps) 
     const isActiveSection = activeNode?.kind === "section";
 
     // Container of the OVER node
-    const overNode = layout.find((n) => n.uid === overUid);
     const overSection = layout.find(
       (n) => n.kind === "section" && n.items.some((it) => it.uid === overUid),
     ) as Extract<VcNode, { kind: "section" }> | undefined;
@@ -683,8 +665,6 @@ export function VcardLayoutEditor({ layout, onChange }: VcardLayoutEditorProps) 
       // insertion index AFTER over (same as dnd-kit's sortable semantics)
       const insertAt = overIndex + (activeIndex > -1 && activeIndex < overIndex ? 0 : 1);
       const without = layout.filter((n) => n.uid !== activeUid);
-      const nextWithout = layout.findIndex((n) => n.uid === overUid);
-      void nextWithout;
       // validate against the run at the DROP position (excluding active itself)
       const prev = without[insertAt - 1] ?? without[insertAt];
       const nextN = without[insertAt] ?? without[insertAt - 1];
@@ -799,7 +779,6 @@ export function VcardLayoutEditor({ layout, onChange }: VcardLayoutEditorProps) 
                 node={node}
                 onPatch={(p) => patchNode(node.uid, p as Record<string, unknown>)}
                 onRemove={() => removeNode(node.uid)}
-                inSection={false}
               />
             ),
           )}
