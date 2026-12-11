@@ -1,6 +1,12 @@
 "use client";
 
 import * as React from "react";
+import {
+  VcardLayoutEditor,
+  withUids,
+  stripUids,
+  type VcNode,
+} from "@/app/(admin)/links/components/vcard-layout-editor";
 import { localizeActionError } from "@/lib/action-error-i18n";
 import { useTranslations } from "next-intl";
 import { useRouter } from "next/navigation";
@@ -113,6 +119,8 @@ interface GeneralTabProps {
     phone: string;
     address: string;
   };
+  /** vCard 2.2 ordered layout (parsed server-side; null = none). */
+  vcardExtra?: { layout: Array<Record<string, unknown>> } | null;
 }
 
 export function GeneralTab({
@@ -127,6 +135,7 @@ export function GeneralTab({
   socialProofPlacement = "header",
   socialProofMin = 100,
   vcard,
+  vcardExtra,
 }: GeneralTabProps) {
   const t = useTranslations("settings.general");
   const startTransition = (fn: () => Promise<void>) => void fn();
@@ -266,7 +275,7 @@ export function GeneralTab({
       </form>
     </Card>
     {pageId ? <SocialProofCard pageId={pageId} mode={socialProofMode} placement={socialProofPlacement} min={socialProofMin} /> : null}
-    {pageId ? <ContactCardCard pageId={pageId} values={vcard} /> : null}
+    {pageId ? <ContactCardCard pageId={pageId} values={vcard} layout={vcardExtra?.layout ?? null} /> : null}
     <SearchVisibilityCard initialHidden={searchEngineHidden} slug={slug} />
     <LanguageCard />
     </div>
@@ -1007,6 +1016,7 @@ export function CustomCssCard({ pageId, slug, customCss }: {
 function ContactCardCard({
   pageId,
   values,
+  layout,
 }: {
   pageId: number;
   values: {
@@ -1016,8 +1026,14 @@ function ContactCardCard({
     phone: string;
     address: string;
   };
+  layout: Array<Record<string, unknown>> | null;
 }) {
   const t = useTranslations("settings.vcard");
+  // Ordered layout (vCard 2.2) — controlled client state, submitted as one
+  // JSON field (vcardExtra) that the action parses + encodes canonically.
+  const [layoutState, setLayoutState] = React.useState<VcNode[]>(
+    layout ? withUids(layout) : [],
+  );
   const startTransition = (fn: () => Promise<void>) => void fn();
   const savedAction = useSavedAction();
   const router = useRouter();
@@ -1073,6 +1089,15 @@ function ContactCardCard({
               />
             </FormField>
           ))}
+          <input
+            type="hidden"
+            name="vcardExtra"
+            value={JSON.stringify({ v: 2, layout: stripUids(layoutState) })}
+          />
+          <div>
+            <p className="mb-2 text-xs font-medium text-muted-foreground">{t("extrasTitle")}</p>
+            <VcardLayoutEditor layout={layoutState} onChange={setLayoutState} />
+          </div>
         </CardContent>
         <CardFooter className="mt-4">
           <button

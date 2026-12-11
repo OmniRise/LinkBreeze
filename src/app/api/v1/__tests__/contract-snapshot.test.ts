@@ -52,8 +52,8 @@ const LINK_ROW_KEYS = [
   "id", "pageId", "sectionId", "orderIndex", "type", "title", "description",
   "url", "icon", "iconUrl", "customIconUrl", "iconMode", "autoIcon", "imageUrl",
   "isHighlighted", "isActive", "scheduleStart", "scheduleEnd", "ctaScheduleStart",
-  "ctaScheduleEnd", "clicksCount",
-  "cardStyle", "popupText", "ctaLabel", "ctaConfig", "popupFooterSource", "popupFooterText",
+  "ctaScheduleEnd", "clicksCount", "cardStyle", "popupText",
+  "ctaLabel", "ctaConfig", "popupFooterSource", "popupFooterText",
   "redirectSlug", "abConfig", "vcardConfig",
   "createdAt",
 ].sort();

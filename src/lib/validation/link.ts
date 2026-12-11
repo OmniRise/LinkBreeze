@@ -52,6 +52,11 @@ export const linkSchema = z
     ),
     // Custom vCard: raw per-link contact fields. The action layer encodes
     // them canonically (encodeVCardLinkConfig) — only vcard links store any.
+    // vCard 2.0: the dialog submits the full block rows as one JSON string
+    // (vcardData). The action layer parses it defensively
+    // (parseVCardDataPayload) and encodes canonically — the legacy scalar
+    // fields below stay the fallback for older clients / REST partials.
+    vcardData: z.string().max(20000).optional().nullable(),
     vcardOrganization: z.string().max(120).optional().nullable(),
     vcardJobTitle: z.string().max(120).optional().nullable(),
     vcardEmail: z.string().max(200).optional().nullable(),

@@ -15,7 +15,10 @@ import { LOCALE_COOKIE } from "@/i18n/config";
 import { fetchAndCacheFavicon, extractDomain } from "@/lib/favicon";
 import { saveIconUpload, isLucideName, type IconMode } from "@/lib/link-icons";
 import { fetchOgData } from "@/lib/og-fetcher";
-import { encodeVCardLinkConfig } from "@/lib/vcard-link";
+import {
+  encodeVCardLinkConfig,
+  parseVCardDataPayload,
+} from "@/lib/vcard-link";
 import {
   createLink as createLinkQuery,
   updateLink as updateLinkQuery,
@@ -352,15 +355,18 @@ export async function createLink(formData: FormData): Promise<ActionResult> {
 
     // Custom vCard: the dialog always submits vcardMode on vcard links.
     // Default mode (or a non-vcard type) stores NULL = page contact card.
-    const vcardConfig = d.type === "vcard" && formData.get("vcardMode") === "custom"
-      ? encodeVCardLinkConfig({
-          organization: d.vcardOrganization ?? null,
-          jobTitle: d.vcardJobTitle ?? null,
-          email: d.vcardEmail ?? null,
-          phone: d.vcardPhone ?? null,
-          address: d.vcardAddress ?? null,
-        })
-      : null;
+    // vcardData (block rows JSON) wins over the legacy scalar fields.
+    const vcardPayload =
+      d.type === "vcard" && formData.get("vcardMode") === "custom"
+        ? (parseVCardDataPayload(d.vcardData ?? null) ?? {
+            organization: d.vcardOrganization ?? null,
+            jobTitle: d.vcardJobTitle ?? null,
+            phones: d.vcardPhone ? [{ value: d.vcardPhone, type: "cell" as const }] : [],
+            emails: d.vcardEmail ? [{ value: d.vcardEmail }] : [],
+            addresses: d.vcardAddress ? [{ street: d.vcardAddress }] : [],
+          })
+        : null;
+    const vcardConfig = vcardPayload ? encodeVCardLinkConfig(vcardPayload) : null;
 
     await createLinkQuery({
       title: d.title,
@@ -440,6 +446,7 @@ export async function updateLink(formData: FormData): Promise<ActionResult> {
     // Multi-CTA list (JSON) — tri-state on update: absent keeps the column.
     ctaConfig: formData.has("ctaConfig") ? String(formData.get("ctaConfig")) : undefined,
     // Custom vCard raw fields (update path — encoded canonically below).
+    vcardData: formData.has("vcardData") ? String(formData.get("vcardData")) : undefined,
     vcardOrganization: formData.get("vcardOrganization") || undefined,
     vcardJobTitle: formData.get("vcardJobTitle") || undefined,
     vcardEmail: formData.get("vcardEmail") || undefined,
@@ -499,16 +506,18 @@ export async function updateLink(formData: FormData): Promise<ActionResult> {
     // → NULL = page contact card); absent (older clients, REST API partial
     // forms) = unchanged.
     const vcardModePresent = formData.has("vcardMode");
+    const vcardPayload =
+      vcardModePresent && d.type === "vcard" && formData.get("vcardMode") === "custom"
+        ? (parseVCardDataPayload(d.vcardData ?? null) ?? {
+            organization: d.vcardOrganization ?? null,
+            jobTitle: d.vcardJobTitle ?? null,
+            phones: d.vcardPhone ? [{ value: d.vcardPhone, type: "cell" as const }] : [],
+            emails: d.vcardEmail ? [{ value: d.vcardEmail }] : [],
+            addresses: d.vcardAddress ? [{ street: d.vcardAddress }] : [],
+          })
+        : null;
     const vcardConfig = vcardModePresent
-      ? (d.type === "vcard" && formData.get("vcardMode") === "custom"
-          ? encodeVCardLinkConfig({
-              organization: d.vcardOrganization ?? null,
-              jobTitle: d.vcardJobTitle ?? null,
-              email: d.vcardEmail ?? null,
-              phone: d.vcardPhone ?? null,
-              address: d.vcardAddress ?? null,
-            })
-          : null)
+      ? (vcardPayload ? encodeVCardLinkConfig(vcardPayload) : null)
       : undefined;
 
     await updateLinkQuery(Number(d.id), {

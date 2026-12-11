@@ -1,3 +1,4 @@
+import { parseVCardExtra } from "@/lib/vcard-extra";
 import { QrCode } from "lucide-react";
 import { createHash } from "node:crypto";
 import { AB_AUTO_PROMOTE_SETTING } from "@/lib/ab-test";
@@ -187,6 +188,7 @@ export default async function SettingsPage({
                 phone: activePage?.vcardPhone || "",
                 address: activePage?.vcardAddress || "",
               }}
+              vcardExtra={parseVCardExtra(activePage?.vcardExtra ?? null)}
             />
           ),
           integration: (

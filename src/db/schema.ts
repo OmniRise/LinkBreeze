@@ -184,6 +184,10 @@ export const pages = sqliteTable("pages", {
   vcardEmail: text("vcard_email"),
   vcardPhone: text("vcard_phone"),
   vcardAddress: text("vcard_address"),
+  // "+ add field" rows (vCard 2.0): JSON array extras merged AFTER the
+  // scalar overrides above. NULL = scalar-only card. Shape + limits in
+  // lib/vcard-extra.ts; malformed JSON degrades to no extras.
+  vcardExtra: text("vcard_extra"),
 });
 
 // ─── OIDC identities (#124) ──────────────────────────
