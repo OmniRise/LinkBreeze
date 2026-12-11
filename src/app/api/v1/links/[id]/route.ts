@@ -21,6 +21,8 @@ import {
 } from "@/server/api-auth";
 import { getLink, updateLink, deleteLink } from "@/server/queries";
 import { linkSchema } from "@/lib/validation/link";
+import { encodeCtaConfigForStorage, validateCtaButtons } from "@/lib/cta-config";
+import { ctaSlugError } from "@/server/cta-slugs";
 import { parsePopupFooterInput } from "@/lib/popup-footer";
 import { resolveApiRedirectSlug, resolveApiIconFields } from "@/server/api-links";
 import { logError } from "@/lib/errors";
@@ -81,12 +83,15 @@ function candidateFromRow(row: NonNullable<Awaited<ReturnType<typeof getLink>>>)
     type: row.type,
     popupText: row.popupText,
     ctaLabel: row.ctaLabel,
+    ctaConfig: row.ctaConfig,
     popupFooterSource: row.popupFooterSource,
     popupFooterText: row.popupFooterText,
     isHighlighted: row.isHighlighted,
     isActive: row.isActive,
     scheduleStart: row.scheduleStart,
     scheduleEnd: row.scheduleEnd,
+    ctaScheduleStart: row.ctaScheduleStart,
+    ctaScheduleEnd: row.ctaScheduleEnd,
     autoIcon: row.autoIcon,
     iconMode: row.iconMode,
     icon: row.icon,
@@ -191,6 +196,21 @@ export async function PUT(request: NextRequest, { params }: Params) {
     const patch: Record<string, unknown> = {};
     const has = (key: string) => Object.prototype.hasOwnProperty.call(bodyRecord, key);
 
+    // Multi-CTA: same cross-field checks as the admin form whenever the list
+    // or the link url is written (a url change can invalidate button 0).
+    if ((has("ctaConfig") || has("url")) && (d.type === "text" || d.type === "location")) {
+      const ctaError = validateCtaButtons(d.ctaConfig ?? [], d.url);
+      if (ctaError) {
+        return apiError(ErrorCode.VALIDATION, ctaError, 400, { headers: gate.rateHeaders });
+      }
+    }
+    if (has("ctaConfig") && (d.type === "text" || d.type === "location")) {
+      const ctaSlugErr = await ctaSlugError(d.ctaConfig ?? [], { linkId: id });
+      if (ctaSlugErr) {
+        return apiError(ErrorCode.VALIDATION, ctaSlugErr, 400, { headers: gate.rateHeaders });
+      }
+    }
+
     if (has("title")) patch.title = d.title;
     if (has("url")) patch.url = d.url;
     if (has("type")) patch.type = d.type;
@@ -201,6 +221,12 @@ export async function PUT(request: NextRequest, { params }: Params) {
         d.type === "text" || d.type === "location" ? d.popupText || null : null;
     }
     if (has("ctaLabel")) patch.ctaLabel = d.ctaLabel || null;
+    if (has("ctaConfig")) {
+      patch.ctaConfig =
+        d.type === "text" || d.type === "location"
+          ? encodeCtaConfigForStorage(d.ctaConfig ?? null)
+          : null;
+    }
     if (has("popupFooterSource") || has("popupFooterText")) {
       // Protected popup footer: normalize the pair through the same helper
       // the admin form uses (classic types / off = NULL pair).
@@ -215,6 +241,8 @@ export async function PUT(request: NextRequest, { params }: Params) {
     if (has("isActive")) patch.isActive = d.isActive;
     if (has("scheduleStart")) patch.scheduleStart = d.scheduleStart || null;
     if (has("scheduleEnd")) patch.scheduleEnd = d.scheduleEnd || null;
+    if (has("ctaScheduleStart")) patch.ctaScheduleStart = d.ctaScheduleStart || null;
+    if (has("ctaScheduleEnd")) patch.ctaScheduleEnd = d.ctaScheduleEnd || null;
     if (has("autoIcon")) patch.autoIcon = d.autoIcon;
     if (has("sectionId")) patch.sectionId = d.sectionId ?? null;
     if (has("cardStyle")) patch.cardStyle = d.cardStyle;

@@ -4,8 +4,10 @@ import { getVisitorHash, stripReferrer } from "@/lib/visitor";
 import { rateLimit } from "@/lib/rate-limit";
 import { isBot } from "@/lib/bot-detect";
 import { getSession } from "@/lib/auth";
-import { getLinkByRef, getPageById, recordClick } from "@/server/queries";
+import { findCtaButtonBySlug, getLinkByRef, getPageById, recordClick } from "@/server/queries";
 import { maybeRunScheduledBackup } from "@/server/backup-scheduler";
+import { isWithinScheduleWindow } from "@/lib/schedule";
+import { ctaButtonTarget, parseCtaConfig, type CtaButton } from "@/lib/cta-config";
 import { maybeAutoPromoteAbTests } from "@/server/ab-auto-promote";
 import {
   parseAbConfig,
@@ -39,7 +41,17 @@ export async function GET(
   { params }: { params: Promise<{ id: string }> },
 ) {
   const { id: rawRef } = await params;
-  const link = await getLinkByRef(rawRef);
+  let link = await getLinkByRef(rawRef);
+  // A button vanity slug (/go/<slug>) lives in the same ref namespace but is
+  // resolved second: a link ref always wins.
+  let slugIndex: number | null = null;
+  if (!link) {
+    const hit = await findCtaButtonBySlug(rawRef);
+    if (hit) {
+      link = hit.link;
+      slugIndex = hit.index;
+    }
+  }
 
   if (!link) {
     return NextResponse.json({ error: "Link not found" }, { status: 404 });
@@ -58,6 +70,60 @@ export async function GET(
     return NextResponse.json({ error: "Link not found" }, { status: 404 });
   }
 
+  // Schedule windows: the link's own window hides the whole card on the
+  // public page (getActiveLinks); the CTA window hides only the popup
+  // button. Both bound the /go/ target - an expired action must not keep
+  // redirecting through a URL the operator already took offline. Same
+  // degrade as a deactivated link: back to the page when a shareable slug
+  // exists, otherwise 404.
+  //
+  // Multi-CTA: ?b=<id> addresses one button of cta_config (stable id, not
+  // position - reordering never retargets) and a button slug addresses it
+  // directly. That button's OWN window applies instead of the legacy CTA
+  // window (which mirrors button 0 only); an unknown/expired button
+  // degrades exactly like an expired CTA. Without ?b the legacy behavior
+  // is unchanged.
+  const degrade = async () => {
+    if (link.redirectSlug) {
+      const page = await getPageById(link.pageId);
+      if (page) {
+        return NextResponse.redirect(new URL(`/${page.slug}`, request.url), {
+          status: 302,
+          headers: { "Cache-Control": "no-store" },
+        });
+      }
+    }
+    return NextResponse.json({ error: "Link not found" }, { status: 404 });
+  };
+
+  const bParam = request.nextUrl.searchParams.get("b");
+  const ctaButtons = parseCtaConfig(link.ctaConfig);
+  let button: CtaButton | null = null;
+  if (slugIndex !== null) {
+    button = ctaButtons[slugIndex] ?? null;
+  } else if (bParam !== null && /^\d+$/.test(bParam)) {
+    // Strict decimal only: "1abc" or "1.5" must never address a button.
+    button = ctaButtons.find((btn) => btn.id === Number(bParam)) ?? null;
+  }
+  const wantsButton = slugIndex !== null || bParam !== null;
+
+  if (
+    !isWithinScheduleWindow(link.scheduleStart, link.scheduleEnd) ||
+    (!wantsButton &&
+      !isWithinScheduleWindow(link.ctaScheduleStart, link.ctaScheduleEnd))
+  ) {
+    return degrade();
+  }
+
+  let buttonTarget: string | null = null;
+  if (wantsButton) {
+    if (!button || !isWithinScheduleWindow(button.scheduleStart, button.scheduleEnd)) {
+      return degrade();
+    }
+    buttonTarget = ctaButtonTarget(link.url, button, ctaButtons.indexOf(button));
+    if (!buttonTarget) return degrade();
+  }
+
   const linkId = link.id;
 
   // #81 A/B test: parse the config once; only a RUNNING test splits traffic.
@@ -70,8 +136,10 @@ export async function GET(
   // variant is computed for EVERYONE, only the analytics write is gated.
   const abActive = isAbActive(abConfig);
   let variant: AbVariant | null = null;
-  let targetUrl = link.url;
-  if (abActive && abConfig) {
+  let targetUrl = buttonTarget ?? link.url;
+  // A/B splits the link's own target only - a popup CTA button is a fixed
+  // destination and never participates in the test.
+  if (abActive && abConfig && buttonTarget === null) {
     try {
       const h0 = await headers();
       const ip0 = clientIp(h0);
@@ -128,7 +196,7 @@ export async function GET(
           (h.get("referer") || h.get("referrer") || "").toString(),
         );
         // #81: attribute the click to its variant (null = no running test).
-        await recordClick(linkId, visitorHash, referrer, "click", variant);
+        await recordClick(linkId, visitorHash, referrer, "click", variant, button?.id ?? null);
         // #83: opportunistic scheduled-backup trigger (throttled inside the
         // scheduler; must never delay the redirect — fire-and-forget).
         maybeRunScheduledBackup();

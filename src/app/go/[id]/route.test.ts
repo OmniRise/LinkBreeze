@@ -8,6 +8,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 const mocks = vi.hoisted(() => ({
   getLinkByRef: vi.fn(),
   getPageById: vi.fn(),
+  findCtaButtonBySlug: vi.fn(async (): Promise<{ link: unknown; index: number } | null> => null),
   recordClick: vi.fn(async () => {}),
   getSession: vi.fn(async () => null),
 }));
@@ -15,6 +16,7 @@ const mocks = vi.hoisted(() => ({
 vi.mock("@/server/queries", () => ({
   getLinkByRef: mocks.getLinkByRef,
   getPageById: mocks.getPageById,
+  findCtaButtonBySlug: mocks.findCtaButtonBySlug,
   recordClick: mocks.recordClick,
 }));
 vi.mock("@/lib/auth", () => ({ getSession: mocks.getSession }));
@@ -80,6 +82,165 @@ describe("GET /go/[ref] (#96)", () => {
     mocks.getLinkByRef.mockResolvedValue(null);
     const res = await GET(makeRequest("nope"), { params: Promise.resolve({ id: "nope" }) });
     expect(res.status).toBe(404);
+  });
+
+  it("?b=<index> resolves that button's own target", async () => {
+    mocks.getLinkByRef.mockResolvedValue(
+      activeLink({
+        url: "https://example.com/main",
+        ctaConfig: JSON.stringify([
+          { label: "A", url: null, row: 0, scheduleStart: null, scheduleEnd: null },
+          { label: "B", url: "https://example.org/b", row: 0, scheduleStart: null, scheduleEnd: null },
+        ]),
+      }),
+    );
+    const res = await GET(makeRequest("7?b=1"), { params: Promise.resolve({ id: "7" }) });
+    expect(res.status).toBe(302);
+    expect(res.headers.get("location")).toBe("https://example.org/b");
+  });
+
+  it("?b=<id> follows the button after a reorder (id, not position)", async () => {
+    mocks.getLinkByRef.mockResolvedValue(
+      activeLink({
+        url: "https://example.com/main",
+        ctaConfig: JSON.stringify([
+          { id: 5, label: "A", url: null, row: 0 },
+          { id: 9, label: "B", url: "https://example.org/b", row: 0 },
+        ]),
+      }),
+    );
+    const res = await GET(makeRequest("7?b=9"), { params: Promise.resolve({ id: "7" }) });
+    expect(res.status).toBe(302);
+    expect(res.headers.get("location")).toBe("https://example.org/b");
+  });
+
+  it("a button vanity slug resolves to its link + button", async () => {
+    mocks.getLinkByRef.mockResolvedValue(null);
+    mocks.findCtaButtonBySlug.mockResolvedValueOnce({
+      link: activeLink({
+        url: "https://example.com/main",
+        ctaConfig: JSON.stringify([{ id: 3, label: "A", url: "https://example.org/x", row: 0 }]),
+      }),
+      index: 0,
+    });
+    const res = await GET(makeRequest("my-button"), { params: Promise.resolve({ id: "my-button" }) });
+    expect(res.status).toBe(302);
+    expect(res.headers.get("location")).toBe("https://example.org/x");
+    expect(mocks.findCtaButtonBySlug).toHaveBeenCalledWith("my-button");
+  });
+
+  it("?b=0 falls back to the link url", async () => {
+    mocks.getLinkByRef.mockResolvedValue(
+      activeLink({
+        url: "https://example.com/main",
+        ctaConfig: JSON.stringify([
+          { label: "A", url: null, row: 0, scheduleStart: null, scheduleEnd: null },
+          { label: "B", url: "https://example.org/b", row: 0, scheduleStart: null, scheduleEnd: null },
+        ]),
+      }),
+    );
+    const res = await GET(makeRequest("7?b=0"), { params: Promise.resolve({ id: "7" }) });
+    expect(res.status).toBe(302);
+    expect(res.headers.get("location")).toBe("https://example.com/main");
+  });
+
+  it("unknown or expired ?b indexes degrade like an expired CTA", async () => {
+    const fmt = (d: Date) => d.toISOString().slice(0, 19).replace("T", " ");
+    mocks.getLinkByRef.mockResolvedValue(
+      activeLink({
+        url: "https://example.com/main",
+        ctaConfig: JSON.stringify([
+          { label: "A", url: null, row: 0, scheduleStart: null, scheduleEnd: null },
+          {
+            label: "B",
+            url: "https://example.org/b",
+            row: 0,
+            scheduleStart: null,
+            scheduleEnd: fmt(new Date(Date.now() - 86_400_000)),
+          },
+        ]),
+      }),
+    );
+    for (const b of ["99", "1", "-1"]) {
+      const res = await GET(makeRequest(`7?b=${b}`), { params: Promise.resolve({ id: "7" }) });
+      expect(res.status, `?b=${b}`).toBe(404);
+    }
+    expect(mocks.recordClick).not.toHaveBeenCalled();
+  });
+
+  it("malformed ?b values never address a button", async () => {
+    mocks.getLinkByRef.mockResolvedValue(
+      activeLink({
+        url: "https://example.com/main",
+        ctaConfig: JSON.stringify([
+          { label: "A", url: null, row: 0, scheduleStart: null, scheduleEnd: null },
+          { label: "B", url: "https://example.org/b", row: 0, scheduleStart: null, scheduleEnd: null },
+        ]),
+      }),
+    );
+    for (const b of ["1abc", "1.5", "abc", ""]) {
+      const res = await GET(makeRequest(`7?b=${b}`), { params: Promise.resolve({ id: "7" }) });
+      expect(res.status, `?b=${b}`).toBe(404);
+    }
+  });
+
+  it("a link outside its schedule window 404s (no slug)", async () => {
+    const fmt = (d: Date) => d.toISOString().slice(0, 19).replace("T", " ");
+    mocks.getLinkByRef.mockResolvedValue(
+      activeLink({
+        scheduleStart: fmt(new Date(Date.now() + 86_400_000)),
+        scheduleEnd: null,
+      }),
+    );
+    const res = await GET(makeRequest("7"), { params: Promise.resolve({ id: "7" }) });
+    expect(res.status).toBe(404);
+    expect(mocks.recordClick).not.toHaveBeenCalled();
+  });
+
+  it("a link past its schedule end 302s to its page when a slug exists", async () => {
+    const fmt = (d: Date) => d.toISOString().slice(0, 19).replace("T", " ");
+    mocks.getLinkByRef.mockResolvedValue(
+      activeLink({
+        scheduleStart: null,
+        scheduleEnd: fmt(new Date(Date.now() - 86_400_000)),
+        redirectSlug: "expired-slug",
+        pageId: 3,
+      }),
+    );
+    mocks.getPageById.mockResolvedValue({ id: 3, slug: "about-me" });
+    const res = await GET(makeRequest("expired-slug"), { params: Promise.resolve({ id: "expired-slug" }) });
+    expect(res.status).toBe(302);
+    expect(res.headers.get("location")).toBe("http://localhost:3000/about-me");
+    expect(mocks.recordClick).not.toHaveBeenCalled();
+  });
+
+  it("an expired CTA window also stops /go (the button's time limit)", async () => {
+    const fmt = (d: Date) => d.toISOString().slice(0, 19).replace("T", " ");
+    mocks.getLinkByRef.mockResolvedValue(
+      activeLink({
+        url: "https://example.com/a",
+        ctaLabel: "Anmelden",
+        ctaScheduleStart: null,
+        ctaScheduleEnd: fmt(new Date(Date.now() - 86_400_000)),
+      }),
+    );
+    const res = await GET(makeRequest("7"), { params: Promise.resolve({ id: "7" }) });
+    expect(res.status).toBe(404);
+    expect(mocks.recordClick).not.toHaveBeenCalled();
+  });
+
+  it("a link inside its schedule window still redirects", async () => {
+    const fmt = (d: Date) => d.toISOString().slice(0, 19).replace("T", " ");
+    mocks.getLinkByRef.mockResolvedValue(
+      activeLink({
+        url: "https://example.com/live",
+        scheduleStart: fmt(new Date(Date.now() - 86_400_000)),
+        scheduleEnd: fmt(new Date(Date.now() + 86_400_000)),
+      }),
+    );
+    const res = await GET(makeRequest("7"), { params: Promise.resolve({ id: "7" }) });
+    expect(res.status).toBe(302);
+    expect(res.headers.get("location")).toBe("https://example.com/live");
   });
 
   it("a deactivated link WITHOUT a slug still 404s", async () => {
@@ -344,7 +505,7 @@ describe("bot/crawler interaction (#41 x #81, E.31)", () => {
     const res = await GET(makeRequest("7"), { params: Promise.resolve({ id: "7" }) });
     expect(res.headers.get("location")).toBe("https://example.com/b");
     expect(mocks.recordClick).toHaveBeenCalledTimes(1);
-    expect(mocks.recordClick).toHaveBeenCalledWith(7, "hash", "", "click", "B");
+    expect(mocks.recordClick).toHaveBeenCalledWith(7, "hash", "", "click", "B", null);
   });
 
   it("a crawler still gets a fair split but its click is never recorded (guide FAQ claim)", async () => {
@@ -430,7 +591,7 @@ describe("bot/crawler interaction (#41 x #81, E.31)", () => {
     expect(res.headers.get("location")).toBe("https://example.com/b");
     expect(mocks.recordClick).toHaveBeenCalledTimes(1);
     // Server assignment, not any forged claim, reaches the analytics write.
-    expect(mocks.recordClick).toHaveBeenCalledWith(7, "hash", "", "click", "B");
+    expect(mocks.recordClick).toHaveBeenCalledWith(7, "hash", "", "click", "B", null);
   });
 
   it("E.41: interleaved /go requests keep each link's label in its own request (no cross-link leak)", async () => {
