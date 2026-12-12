@@ -37,6 +37,7 @@ import { redirect } from "next/navigation";
 import { filterVisiblePages } from "@/lib/ownership";
 import { checkForUpdates } from "@/lib/update-check";
 import { maybeRunScheduledBackup, getBackupStatus } from "@/server/backup-scheduler";
+import { maybeRunScheduledGuardian } from "@/server/guardian-scheduler";
 import { BackupFailureNotice } from "./backup-failure-notice";
 import { getCachedFaviconUrl } from "@/lib/favicon";
 import { UpdateChecker } from "@/components/admin/UpdateChecker";
@@ -370,6 +371,8 @@ export default async function DashboardPage({
   // instances whose owners log in but get no public traffic still back up),
   // then surface a dismissible notice while backups are failing.
   maybeRunScheduledBackup();
+  // Link guardian (v1.7): same opportunistic contract, own throttle.
+  maybeRunScheduledGuardian();
   const backupStatus = await getBackupStatus();
   const showBackupNotice =
     backupStatus.enabled &&

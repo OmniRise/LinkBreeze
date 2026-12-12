@@ -16,6 +16,7 @@ import {
 } from "@/server/queries";
 import { isUpdateCheckEnabled, getUpdateStatus } from "@/lib/update-check";
 import { maybeRunScheduledBackup, getBackupOverview } from "@/server/backup-scheduler";
+import { maybeRunScheduledGuardian, getGuardianStatus } from "@/server/guardian-scheduler";
 import { formatTimeOfDay } from "@/lib/backup-schedule";
 import { parseQrStyle } from "@/lib/qr-style";
 import { getSession } from "@/lib/auth";
@@ -40,6 +41,7 @@ import { SessionLimitsCard } from "./session-limits-card";
 import { DataManager } from "./data-manager";
 import { UpdateStatusCard } from "./update-status-card";
 import { BackupsCard } from "./backups-card";
+import { GuardianCard } from "./guardian-card";
 import { SubscribersCard } from "./subscribers-card";
 import { MigrationWizard } from "@/components/admin/MigrationWizard";
 import { SettingsTabs } from "./settings-tabs";
@@ -140,7 +142,10 @@ export default async function SettingsPage({
   // #83: opportunistic scheduled-backup trigger on admin loads (quiet
   // instances whose owners log in but get no public traffic still back up).
   maybeRunScheduledBackup();
+  // Link guardian (v1.7): same opportunistic contract, own throttle.
+  maybeRunScheduledGuardian();
   const backupOverview = await getBackupOverview();
+  const guardianStatus = await getGuardianStatus();
 
   // Cache-buster for the OG preview: a hash of every page input the rendered
   // card consumes (theme, display name/title, bio, avatar). ANY change to any
@@ -346,6 +351,11 @@ export default async function SettingsPage({
                 backupDir={backupOverview.backupDir}
                 freeMb={backupOverview.freeMb}
                 minFreeMb={backupOverview.minFreeMb}
+              />
+              {/* Link guardian (v1.7) — schedule + check-all-now */}
+              <GuardianCard
+                schedule={guardianStatus.schedule}
+                lastRunAt={guardianStatus.lastRunAt}
               />
             </div>
           ),

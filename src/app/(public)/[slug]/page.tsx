@@ -30,6 +30,7 @@ import { getSession } from "@/lib/auth";
 import { getDomainPolicy, getServingBindingForHost } from "@/server/domains";
 import { normalizeHost } from "@/lib/host-routing";
 import { maybeRunScheduledBackup } from "@/server/backup-scheduler";
+import { maybeRunScheduledGuardian } from "@/server/guardian-scheduler";
 import { ProfileHeader } from "@/components/public/ProfileHeader";
 import { getFormsForPageWithFields } from "@/server/queries/forms";
 import { getSetting } from "@/server/queries";
@@ -214,6 +215,8 @@ export default async function PublicPage({ params, searchParams }: PageProps) {
         // #83: opportunistic scheduled-backup trigger (fire-and-forget,
         // throttled to one settings-read per minute inside the scheduler).
         maybeRunScheduledBackup();
+        // Link guardian (v1.7): same opportunistic contract, own throttle.
+        maybeRunScheduledGuardian();
       }
     }
   } catch {

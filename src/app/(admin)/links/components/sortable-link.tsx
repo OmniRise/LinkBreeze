@@ -170,6 +170,35 @@ export function SortableLink({ link, onEdit, onDelete }: SortableLinkProps) {
                 <Badge variant="outline" className="shrink-0 gap-1">
                   <Clock className="size-3" />{t("scheduled")}</Badge>
               ) : null}
+              {/* Link guardian (v1.7): health chip — direct key map, no
+                  template-literal key building (i18n audit scanner). */}
+              {link.type !== "divider" && link.healthStatus ? (
+                <Badge
+                  variant="outline"
+                  className={
+                    link.healthStatus === "ok"
+                      ? "shrink-0 text-emerald-600"
+                      : link.healthStatus === "broken"
+                        ? "shrink-0 text-destructive"
+                        : link.healthStatus === "cert_expired"
+                          ? "shrink-0 text-amber-600"
+                          : "shrink-0 text-muted-foreground"
+                  }
+                >
+                  {link.healthStatus === "ok"
+                    ? t("guardianChipOk")
+                    : link.healthStatus === "broken"
+                      ? t("guardianChipBroken")
+                      : link.healthStatus === "cert_expired"
+                        ? t("guardianChipCert")
+                        : t("guardianChipUnknown")}
+                </Badge>
+              ) : null}
+              {link.type !== "divider" && link.healthChanged ? (
+                <Badge variant="outline" className="shrink-0 text-amber-600">
+                  {t("guardianChipChanged")}
+                </Badge>
+              ) : null}
             </div>
             {/* Optional description, then the URL — both get room on mobile now
                 that the inline actions collapsed into the 3-dots menu. */}

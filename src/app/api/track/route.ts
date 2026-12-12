@@ -6,6 +6,7 @@ import { isBot } from "@/lib/bot-detect";
 import { getSession } from "@/lib/auth";
 import { recordClick } from "@/server/queries";
 import { maybeRunScheduledBackup } from "@/server/backup-scheduler";
+import { maybeRunScheduledGuardian } from "@/server/guardian-scheduler";
 import { clientIp } from "@/lib/rate-limit-ip";
 
 export const runtime = "nodejs";
@@ -87,6 +88,8 @@ export async function POST(request: NextRequest) {
     // #83: opportunistic scheduled-backup trigger (throttled inside the
     // scheduler; fire-and-forget so the beacon response stays instant).
     maybeRunScheduledBackup();
+    // Link guardian (v1.7): same opportunistic contract, own throttle.
+    maybeRunScheduledGuardian();
 
     return NextResponse.json({ ok: true });
   } catch (err) {
