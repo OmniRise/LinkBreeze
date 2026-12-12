@@ -42,7 +42,7 @@ export function buildUnavailablePage(options: {
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <meta name="robots" content="noindex" />
 <title>${escTitle} is temporarily unavailable</title>
-${styleBlock}
+<style>${styleBlock}</style>
 <style>
   html, body { margin: 0; padding: 0; min-height: 100%; }
   body {
