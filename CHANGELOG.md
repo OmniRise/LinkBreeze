@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.6.5] - 2026-12-12
+
 ### Added
 
 - **Show/hide password toggle on every password field** — a new shared `PasswordInput` component replaces the plain `<Input type="password">` on all 8 password inputs across the 5 surfaces (login, setup wizard, settings change-password, invite accept, and the accounts page's create + delete-confirm fields): an eye / eye-off button sits inside the field's right edge and click-toggles the reveal, with `aria-pressed` state, localized labels (all 11 locales, via `common.showPassword` / `common.hidePassword`) and English defaults on the public invite page, which by design has no `NextIntlClientProvider`. The reveal is view-only sugar — the DOM value never changes, the field always starts hidden on mount, and `autoComplete` hints are untouched, so password managers behave exactly as before. While wiring the accounts page the create-account card was brought in line with the rest of the admin UI: the role picker is now the same Radix Select as the link dialog (matching h-8 height and chevron, with a hidden input preserving the FormData server-action contract), and the password field sizes through the component's wrapper so the toggle hugs the input's right edge at any width. Verified by tsc, eslint, the full vitest suite (2077 tests / 160 files), a production build, a live end-to-end pass (account creation through the new select, invite-page render after the provider-less fallback fix) and before/after browser screenshots of all six screens.
