@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **Intake forms on public pages (#125)** — build fully customizable forms in the dashboard (text, textarea, email, phone, URL, number, date, dropdown, radio, checkboxes, consent, and file upload with per-field accept-type and size limits), position them in the page flow between cards on the same (section, order) scheme as links or place them in the footer zone inline or as a popup, and collect submissions with a rate-limited, server-validated public renderer that keeps the page zero-JavaScript apart from the popup bar. Submissions land in a per-form dashboard table with CSV export (RFC 4180 escaping plus a formula-injection guard), auto-prune by age, and new-submission notifications — per-submission and threshold events — ride the shared notification layer (#13). Migrations 0043–0045 add the tables and placement options. Verified by 124 new unit tests across validation, files, actions and queries, the full lint/tsc/vitest suite (2,038 tests green), all-locale i18n parity, a green build, and a live pass over builder, public render and submissions.
+
+### Changed
+
+- **All public page elements now render through one shared element contract** — links, embeds, dividers, section headers, intake forms and the email-capture block lift into a single `PageElement` shape (type id, config payload, schedule fields, flow position) in `src/components/public/elements/`, and the public page renders every element through one registry instead of an inline type switch. This is the preparation the wave-2 block migration (`blocks` table) needs to re-shelf every element without rewriting its renderer; row-backed adapters today become block-backed adapters then. Zero user-facing change: the rendered page is byte-identical against the same fixture database (only per-request artifacts differ), verified by 22 new contract tests, the full suite (2,060 green), lint with zero warnings, tsc, i18n parity, a green build, and the live render diff.
+
 ## [1.6.4] - 2026-12-07
 
 ### Added
