@@ -50,44 +50,86 @@ export function buildUnavailablePage(options: {
     display: flex;
     align-items: center;
     justify-content: center;
-    font-family: var(--lb-font, sans-serif);
+    font-family: var(--lb-card-font, var(--lb-font, sans-serif));
     color: var(--lb-text, #eaeaea);
     padding: 24px;
     box-sizing: border-box;
+    -webkit-font-smoothing: antialiased;
   }
+  /* Quiet pause: open centered column — no boxed card. */
   .lb-unavailable-card {
-    max-width: 26rem;
+    max-width: 26.5rem;
     width: 100%;
     text-align: center;
-    background: var(--lb-card-bg, rgba(255,255,255,0.06));
-    border: var(--lb-border-width, 1px) solid var(--lb-card-border, rgba(167,139,250,0.16));
-    border-radius: var(--lb-card-radius, 16px);
-    padding: 2rem 1.5rem;
-    opacity: 0.9;
+    animation: lb-rise .7s cubic-bezier(.22, 1, .36, 1) both;
   }
-  .lb-unavailable-glyph { font-size: 2rem; line-height: 1; margin-bottom: 0.75rem; opacity: 0.7; }
+  .lb-unavailable-glyph {
+    width: 76px;
+    height: 76px;
+    margin: 0 auto 1.75rem;
+    border-radius: 22px;
+    background: var(--lb-card-bg, rgba(255, 255, 255, .045));
+    border: var(--lb-border-width, 1px) solid var(--lb-card-border, rgba(255, 255, 255, .09));
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    animation: lb-breathe 4.5s ease-in-out infinite;
+  }
+  .lb-unavailable-glyph svg {
+    width: 34px;
+    height: 34px;
+    stroke: var(--lb-accent, #a78bfa);
+    display: block;
+  }
   .lb-unavailable-title {
-    font-size: calc(var(--lb-font-size, 16px) + 4px);
-    font-weight: var(--lb-font-weight, 600);
-    margin: 0 0 0.5rem;
+    font-size: calc(var(--lb-font-size, 16px) + 9px);
+    font-weight: 650;
+    letter-spacing: -.02em;
+    line-height: 1.25;
+    margin: 0 0 .7rem;
   }
-  .lb-unavailable-body { font-size: var(--lb-font-size, 16px); color: var(--lb-text-muted, rgba(234,234,234,0.7)); margin: 0 0 1.25rem; }
+  .lb-unavailable-body {
+    font-size: var(--lb-font-size, 16px);
+    line-height: 1.6;
+    color: var(--lb-text-muted, rgba(234, 234, 234, .7));
+    margin: 0 0 2rem;
+  }
+  .lb-unavailable-who {
+    display: block;
+    font-size: calc(var(--lb-font-size, 16px) - 4px);
+    letter-spacing: .08em;
+    text-transform: uppercase;
+    color: var(--lb-text-muted, rgba(234, 234, 234, .55));
+    margin-bottom: 1.4rem;
+  }
   .lb-unavailable-back {
     display: inline-block;
     font-size: calc(var(--lb-font-size, 16px) - 2px);
-    color: var(--lb-btn-text, #fff);
-    background: var(--lb-accent, #533fd6);
+    color: var(--lb-text-muted, rgba(234, 234, 234, .7));
     text-decoration: none;
-    padding: calc(var(--lb-btn-padding-y, 10px) * 0.8) calc(var(--lb-btn-padding-x, 20px) * 1.2);
-    border-radius: var(--lb-card-radius, 16px);
+    border-bottom: 1px solid transparent;
+    padding-bottom: 2px;
+    transition: color .2s ease, border-color .2s ease;
+  }
+  .lb-unavailable-back:hover { color: var(--lb-text, #eaeaea); border-color: currentColor; }
+  @keyframes lb-rise { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }
+  @keyframes lb-breathe { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.05); } }
+  @media (prefers-reduced-motion: reduce) {
+    .lb-unavailable-card, .lb-unavailable-glyph { animation: none; }
+    .lb-unavailable-back { transition: none; }
   }
 </style>
 </head>
 <body>
   <main class="lb-unavailable-card" role="main">
-    <div class="lb-unavailable-glyph" aria-hidden="true">&#9203;</div>
+    <div class="lb-unavailable-glyph" aria-hidden="true">
+      <svg viewBox="0 0 24 24" fill="none" stroke-width="1.8" stroke-linecap="round">
+        <circle cx="12" cy="12" r="9"/><path d="M9.5 9v6M14.5 9v6"/>
+      </svg>
+    </div>
     <h1 class="lb-unavailable-title">Temporarily unavailable</h1>
-    <p class="lb-unavailable-body">The destination behind &ldquo;${escTitle}&rdquo; is not responding right now. Please try again later.</p>
+    <p class="lb-unavailable-body">This link is resting for a moment. The page behind &ldquo;${escTitle}&rdquo; is not responding right now, but it should be back soon.</p>
+    ${pageSlug ? `<span class="lb-unavailable-who">${esc(pageSlug)}</span>` : ""}
     <a class="lb-unavailable-back" href="${esc(backHref)}">${esc(backLabel)}</a>
   </main>
 </body>
