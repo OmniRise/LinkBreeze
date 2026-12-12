@@ -48,6 +48,7 @@ const PROTECTED_PREFIXES = [
   "/accounts",
   "/audit",
   "/forms",
+  "/webhooks",
 ];
 
 const PUBLIC_EXACT = new Set([

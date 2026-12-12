@@ -27,6 +27,7 @@ export const RESERVED_SLUGS = [
   "audit",
   "api",
   "calendar",
+  "webhooks",
   "sitemap.xml",
   "robots.txt",
 ] as const;

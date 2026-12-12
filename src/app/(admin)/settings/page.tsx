@@ -23,18 +23,11 @@ import { getSession } from "@/lib/auth";
 import { getUserById } from "@/server/queries";
 import { getApiKeyRecord } from "@/server/api-keys";
 import { getApiUsage } from "@/lib/api-usage";
-import {
-  getInstanceNotificationConfig,
-  getNotificationConfigByPage,
-  getRecentDeliveries,
-} from "@/server/queries/notifications";
-import { maybeEmitWeeklyDigest } from "@/server/notifications/instance-events";
 import { QrCard } from "./qr-card";
 import { AnalyticsCard } from "./analytics-card";
 import { ApiKeyCard } from "./api-key-card";
 import { GeneralTab, IntegrationTab, AppearanceTab, CustomCssCard } from "./settings-tab-forms";
 import { OgImageCard } from "./og-image-card";
-import { NotificationsCard } from "./notifications-card";
 import { ChangePasswordForm } from "./change-password-form";
 import { TwoFactorCard } from "./two-factor-card";
 import { OidcCard } from "./oidc-card";
@@ -127,21 +120,6 @@ export default async function SettingsPage({
         graceUntil: keyRecord.graceActive ? keyRecord.prevExpiresAt : null,
       }
     : null;
-
-  // Webhook notifications (#13): the active page's config + recent deliveries,
-  // plus the instance-wide config (subscribers/admin/updates/digest).
-  const notificationConfig = activePage
-    ? await getNotificationConfigByPage(activePage.id)
-    : null;
-  const notificationDeliveries = notificationConfig
-    ? await getRecentDeliveries(notificationConfig.id, 10)
-    : [];
-  const instanceConfig = await getInstanceNotificationConfig();
-  const instanceDeliveries = instanceConfig
-    ? await getRecentDeliveries(instanceConfig.id, 10)
-    : [];
-  // #13: weekly digest gate — throttled, opt-in, no-op without subscribers.
-  maybeEmitWeeklyDigest();
 
   // #83: opportunistic scheduled-backup trigger on admin loads (quiet
   // instances whose owners log in but get no public traffic still back up).
@@ -247,20 +225,6 @@ export default async function SettingsPage({
                   defaultConfigRaw={analyticsDefaultConfig || null}
                 />
               ) : null}
-              {/* Webhook notifications (#13) — per-page milestone webhooks */}
-              {activePage ? (
-                <NotificationsCard
-                  pageId={activePage.id}
-                  initialConfig={notificationConfig}
-                  initialDeliveries={notificationDeliveries}
-                />
-              ) : null}
-              {/* Webhook notifications (#13) — instance-wide (opt-in kinds) */}
-              <NotificationsCard
-                pageId={null}
-                initialConfig={instanceConfig}
-                initialDeliveries={instanceDeliveries}
-              />
             </div>
           ),
           appearance: (

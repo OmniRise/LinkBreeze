@@ -1,4 +1,4 @@
-import { Settings, Globe, Users, ScrollText, type LucideIcon } from "lucide-react";
+import { Settings, Globe, Users, ScrollText, Webhook, type LucideIcon } from "lucide-react";
 import type { Messages } from "@/locales/en";
 
 /** The Settings group: "App" IS the /settings page entry; Settings itself
@@ -16,6 +16,7 @@ export type SettingsGroupItem = {
 
 export const SETTINGS_GROUP: SettingsGroupItem[] = [
   { href: "/settings", label: "app", icon: Settings },
+  { href: "/webhooks", label: "webhooks", icon: Webhook },
   { href: "/domains", label: "domains", icon: Globe, gate: "instance" },
   { href: "/accounts", label: "accounts", icon: Users, gate: "accounts" },
   { href: "/audit", label: "audit", icon: ScrollText, gate: "instance" },

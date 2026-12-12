@@ -56,6 +56,7 @@ const en = {
     dashboard: "Dashboard",
     links: "Links",
     forms: "Forms",
+    webhooks: 'Webhooks',
     theme: "Theme",
     settings: "Settings",
     profile: "Profile",
@@ -63,6 +64,15 @@ const en = {
     primary: "Primary",
     accounts: "Accounts",
     audit: "Audit log",
+  },
+
+  webhooks: {
+    title: 'Webhooks',
+    subtitle: 'Webhook notifications for /{slug} and for the whole instance.',
+    pageSection: 'Page webhooks',
+    pageSectionDesc: 'Milestone and intake-form notifications for /{slug}. One webhook per page.',
+    instanceSection: 'Instance webhooks',
+    instanceSectionDesc: 'Opt-in events across the whole instance: subscribers, admin/security, releases, weekly digest.',
   },
 
   forms: {
