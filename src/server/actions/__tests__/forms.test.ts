@@ -19,6 +19,8 @@ const mocks = vi.hoisted(() => ({
   revalidatePath: vi.fn(),
   recordAudit: vi.fn(async () => {}),
   removeSubmissionFiles: vi.fn(async () => {}),
+  addSubscriber: vi.fn(async () => {}),
+  emitNotification: vi.fn(async () => {}),
   // queries/forms
   createForm: vi.fn(async () => ({ id: 7, pageId: 1, title: "T" })),
   updateForm: vi.fn(async () => {}),
@@ -29,8 +31,12 @@ const mocks = vi.hoisted(() => ({
       void fields;
     },
   ),
-  getForm: vi.fn(async () => ({ id: 1, pageId: 1, title: "F" })),
-  getFormFields: vi.fn(async () => []),
+  getForm: vi.fn(async (): Promise<Record<string, unknown> | null> => ({
+    id: 1,
+    pageId: 1,
+    title: "F",
+  })),
+  getFormFields: vi.fn(async (): Promise<Array<Record<string, unknown>>> => []),
   getAllSubmissions: vi.fn(
     async (): Promise<Array<{ id: number; data: string }>> => [],
   ),
@@ -44,7 +50,9 @@ const mocks = vi.hoisted(() => ({
   insertSubmission: vi.fn(async () => 1),
   pruneExpiredSubmissions: vi.fn(async () => []),
   // queries
-  getPageById: vi.fn(async () => ({ id: 1, slug: "home", userId: 1 })),
+  getPageById: vi.fn(
+    async (): Promise<Record<string, unknown> | null> => ({ id: 1, slug: "home", userId: 1 }),
+  ),
   getCapabilitiesForUser: vi.fn(async () => ({
     roleText: "admin",
     caps: {
@@ -89,6 +97,10 @@ vi.mock("@/server/queries", () => ({
   getPageById: mocks.getPageById,
   getCapabilitiesForUser: mocks.getCapabilitiesForUser,
   getDefaultPage: mocks.getDefaultPage,
+  addSubscriber: mocks.addSubscriber,
+}));
+vi.mock("@/server/notifications/emit", () => ({
+  emitNotification: mocks.emitNotification,
 }));
 
 import {
@@ -96,6 +108,7 @@ import {
   deleteFormAction,
   deleteSubmissionsAction,
   setFormFieldsAction,
+  submitFormAction,
   updateFormAction,
 } from "@/server/actions/forms";
 
@@ -305,5 +318,82 @@ describe("deleteSubmissionsAction", () => {
     expect(mocks.removeSubmissionFiles).toHaveBeenCalledTimes(3);
     expect(mocks.deleteAllSubmissions).toHaveBeenCalledWith(1);
     if (res.success) expect(res.removed).toBe(3);
+  });
+});
+
+// ─── submitFormAction: opt-in subscriber source tagging (email capture V2) ──
+
+const emailFieldRow = (subscribeOptin: number) => ({
+  id: 5,
+  formId: 1,
+  type: "email",
+  label: "Email",
+  placeholder: null,
+  helpText: null,
+  required: 1,
+  options: null,
+  maxLength: 320,
+  fileConfig: null,
+  subscribeOptin,
+  orderIndex: 0,
+});
+
+const submitFd = (email: string) => {
+  const f = new FormData();
+  f.set("formId", "1");
+  f.set("ts", String(Date.now() - 5000)); // older than the 2s time-trap
+  f.set("website", ""); // honeypot empty
+  f.set("5", email);
+  return f;
+};
+
+describe("submitFormAction opt-in source tagging", () => {
+  beforeEach(() => {
+    mocks.getPageById.mockResolvedValue({
+      id: 1,
+      slug: "home",
+      userId: 1,
+      title: "Home",
+    });
+  });
+
+  it("tags opt-in signups with the form's title and id, consent line rides as evidence", async () => {
+    mocks.getForm.mockResolvedValue({
+      id: 1,
+      pageId: 1,
+      title: "Feedback",
+      description: "I agree to receive emails.",
+    });
+    mocks.getFormFields.mockResolvedValue([emailFieldRow(1)]);
+    await submitFormAction(submitFd("me@example.com"));
+    expect(mocks.addSubscriber).toHaveBeenCalledWith(
+      "me@example.com",
+      "I agree to receive emails.",
+      "Feedback (#1)",
+    );
+    expect(mocks.insertSubmission).toHaveBeenCalledTimes(1);
+    expect(mocks.emitNotification).toHaveBeenCalledTimes(1);
+  });
+
+  it("swallows duplicate-subscriber rejections without losing the submission", async () => {
+    mocks.getForm.mockResolvedValue({
+      id: 1,
+      pageId: 1,
+      title: "Subscribe",
+      description: null,
+    });
+    mocks.getFormFields.mockResolvedValue([emailFieldRow(1)]);
+    mocks.addSubscriber.mockRejectedValueOnce(new Error("UNIQUE constraint failed"));
+    await submitFormAction(submitFd("me@example.com"));
+    expect(mocks.addSubscriber).toHaveBeenCalledTimes(1);
+    expect(mocks.insertSubmission).toHaveBeenCalledTimes(1);
+  });
+
+  it("non-opt-in email fields never touch the subscriber list", async () => {
+    mocks.getForm.mockResolvedValue({ id: 1, pageId: 1, title: "Survey", description: null });
+    mocks.getFormFields.mockResolvedValue([emailFieldRow(0)]);
+    await submitFormAction(submitFd("me@example.com"));
+    expect(mocks.addSubscriber).not.toHaveBeenCalled();
+    expect(mocks.insertSubmission).toHaveBeenCalledTimes(1);
   });
 });

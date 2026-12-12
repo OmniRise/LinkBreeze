@@ -506,12 +506,18 @@ export async function submitFormAction(formData: FormData): Promise<void> {
 
   // #125 email opt-in: filled opt-in email fields join the subscriber list.
   // Duplicates are swallowed — the list dedupes exactly like public subscribe.
+  // The form is recorded as the signup's source ("Title (#id)") and the form
+  // description (the consent line) rides along as consent evidence.
   for (const def of defs) {
     if (def.type !== "email" || !def.subscribeOptin) continue;
     const email = values[String(def.id)];
     if (typeof email !== "string" || !email) continue;
     try {
-      await addSubscriber(email);
+      await addSubscriber(
+        email,
+        form.description ?? undefined,
+        `${form.title} (#${form.id})`,
+      );
     } catch {
       // unique constraint → already subscribed
     }

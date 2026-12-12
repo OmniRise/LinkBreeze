@@ -38,6 +38,7 @@ export const ELEMENT_TYPES = [
   "embed",
   "calendar",
   "intake_form",
+  "subscribe_form",
   "email_capture",
 ] as const;
 export type ElementTypeId = (typeof ELEMENT_TYPES)[number];
@@ -114,6 +115,14 @@ export type ElementConfig =
     }
   | {
       type: "intake_form";
+      formId: number;
+      title: string;
+      row: FormWithFields;
+    }
+  | {
+      /** Email capture V2: a forms row with kind='subscribe' — renders with
+       *  the legacy EmailCapture look (single email input + consent line). */
+      type: "subscribe_form";
       formId: number;
       title: string;
       row: FormWithFields;

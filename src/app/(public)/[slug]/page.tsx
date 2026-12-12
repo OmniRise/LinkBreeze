@@ -265,9 +265,18 @@ export default async function PublicPage({ params, searchParams }: PageProps) {
   // flow as links. Forms whose section has no rendered group (empty section
   // or no links at all) fall back to the trailing uncategorized area.
   const allForms = await getFormsForPageWithFields(page.id);
+  // Email capture V2: the subscribe-kind form IS the footer email capture —
+  // the emailCapture toggle stays its on/off switch, so a subscribe form on
+  // a capture-disabled page renders nowhere (flow or footer). The legacy
+  // EmailCapture element returns only as the edge fallback (capture on, form
+  // row missing).
+  const visibleForms = page.emailCapture
+    ? allForms
+    : allForms.filter((f) => f.form.kind !== "subscribe");
+  const hasSubscribeForm = allForms.some((f) => f.form.kind === "subscribe");
   // Footer placement renders in the footer zone (after email capture),
   // ordered within the zone; the flow ignores these forms entirely.
-  const footerForms = allForms
+  const footerForms = visibleForms
     .filter((f) => f.form.placement === "footer")
     .sort((a, b) => a.form.orderIndex - b.form.orderIndex);
 
@@ -536,7 +545,7 @@ export default async function PublicPage({ params, searchParams }: PageProps) {
         <div style={{ marginTop: "var(--lb-spacing)" }}>
           {(() => {
             // Flow forms only — footer forms render in the footer zone below.
-            const pageForms = allForms.filter((f) => f.form.placement !== "footer");
+            const pageForms = visibleForms.filter((f) => f.form.placement !== "footer");
             const formsFor = (sectionId: number | null) =>
               pageForms
                 .filter((f) => (f.form.sectionId ?? null) === sectionId)
@@ -627,7 +636,11 @@ export default async function PublicPage({ params, searchParams }: PageProps) {
 
         {page.emailCapture || page.shareEnabled || footerForms.length > 0 ? (
           <div className="lb-footer-zone" data-lb-footer-zone>
-            {page.emailCapture
+            {/* Legacy capture element = edge fallback only: capture is on but
+                the page's subscribe-kind form row is missing (never migrated
+                or deleted). When the form exists it renders below through the
+                kind-aware subscribe_form path. */}
+            {page.emailCapture && !hasSubscribeForm
               ? buildElementNode(
                   emailCaptureToElement(await getSetting("consentText")),
                   elementContext,

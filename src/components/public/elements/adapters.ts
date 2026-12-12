@@ -42,16 +42,28 @@ export function linkToElement(row: LinkRow): PageElement {
   };
 }
 
-/** Lift a form (+ fields): zone from `placement`, no schedule today. */
+/** Lift a form (+ fields): zone from `placement`, no schedule today.
+ *  Email capture V2: kind='subscribe' lifts to its own element type so the
+ *  registry renders the EmailCapture-style markup, not FormBar/FormBlock. */
 export function formToElement({ form, fields }: FormWithFields): PageElement {
+  const position = {
+    sectionId: form.sectionId ?? null,
+    orderIndex: form.orderIndex ?? 0,
+    zone: form.placement === "footer" ? "footer" as const : "flow" as const,
+  };
+  if (form.kind === "subscribe") {
+    return {
+      key: `form:${form.id}`,
+      type: "subscribe_form",
+      position,
+      schedule: { startAt: null, endAt: null },
+      config: { type: "subscribe_form", formId: form.id, title: form.title, row: { form, fields } },
+    };
+  }
   return {
     key: `form:${form.id}`,
     type: "intake_form",
-    position: {
-      sectionId: form.sectionId ?? null,
-      orderIndex: form.orderIndex ?? 0,
-      zone: form.placement === "footer" ? "footer" : "flow",
-    },
+    position,
     schedule: { startAt: null, endAt: null },
     config: { type: "intake_form", formId: form.id, title: form.title, row: { form, fields } },
   };

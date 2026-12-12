@@ -364,6 +364,13 @@
       "when": 1966777762900,
       "tag": "0051_analytics_legacy_script_absorption",
       "breakpoints": true
+    },
+    {
+      "idx": 52,
+      "version": "6",
+      "when": 1966777763000,
+      "tag": "0052_email_capture_v2",
+      "breakpoints": true
     }
   ]
 }

@@ -183,6 +183,7 @@ export async function duplicateForm(id: number): Promise<FormRow | null> {
       orderIndex,
       placement: source.placement,
       displayMode: source.displayMode,
+      kind: source.kind,
       autoPruneDays: source.autoPruneDays,
     })
     .returning();

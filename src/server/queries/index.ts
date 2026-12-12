@@ -1835,6 +1835,8 @@ export type SubscriberRow = typeof subscribers.$inferSelect;
 export async function addSubscriber(
   email: string,
   consentText?: string,
+  /** Email capture V2: form provenance tag ("Title (#id)"); NULL elsewhere. */
+  source?: string,
 ): Promise<void> {
   const consentAt = new Date().toISOString();
   const rows = await db
@@ -1843,6 +1845,7 @@ export async function addSubscriber(
       email,
       consentAt: consentText ? consentAt : null,
       consentText: consentText ?? null,
+      source: source ?? null,
     })
     .returning({ id: subscribers.id });
   // #13: opt-in subscriber ping — no-op unless an instance-wide webhook
@@ -1854,6 +1857,15 @@ export async function addSubscriber(
 export async function getSubscriberCount(): Promise<number> {
   const rows = await db.select({ c: sql<number>`count(*)` }).from(subscribers);
   return rows[0]?.c ?? 0;
+}
+
+/** Most recent signups first (dashboard inline preview). */
+export async function getRecentSubscribers(limit: number): Promise<SubscriberRow[]> {
+  return db
+    .select()
+    .from(subscribers)
+    .orderBy(sql`${subscribers.createdAt} DESC`, sql`${subscribers.id} DESC`)
+    .limit(limit);
 }
 
 export async function getAllSubscribers(): Promise<SubscriberRow[]> {

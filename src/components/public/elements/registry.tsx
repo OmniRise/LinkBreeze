@@ -22,6 +22,7 @@ import { EmbedWidget } from "@/components/public/EmbedWidget";
 import { EmailCapture } from "@/components/public/EmailCapture";
 import { FormBar } from "@/components/public/FormBar";
 import { FormBlock } from "@/components/public/FormBlock";
+import { SubscribeCapture } from "@/components/public/SubscribeCapture";
 import { SectionHeader } from "@/components/public/SectionHeader";
 import { CalendarElement } from "@/components/public/CalendarElement";
 
@@ -112,6 +113,19 @@ const renderSectionHeaderElement: ElementRenderer = (element, context) => {
   );
 };
 
+/**
+ * Email capture V2: a forms row with kind='subscribe' keeps the legacy
+ * EmailCapture look (inline single email input + consent line) while running
+ * on the standard intake-form engine — it renders inline in whatever zone the
+ * owner placed it (footer default; moving it in the builder moves the block).
+ */
+const renderSubscribeFormElement: ElementRenderer = (element, context) => {
+  const config = element.config as Extract<ElementConfig, { type: "subscribe_form" }>;
+  const { form, fields } = config.row;
+  const success = context.autoOpenFormId === String(config.formId);
+  return <SubscribeCapture form={form} fields={fields} success={success} />;
+};
+
 const renderEmailCaptureElement: ElementRenderer = (element) => {
   const config = element.config as Extract<ElementConfig, { type: "email_capture" }>;
   return <EmailCapture consentText={config.consentText} />;
@@ -124,6 +138,7 @@ export const elementRenderers: Record<ElementTypeId, ElementRenderer> = {
   divider: renderDividerElement,
   calendar: renderCalendarElement,
   intake_form: renderIntakeFormElement,
+  subscribe_form: renderSubscribeFormElement,
   section_header: renderSectionHeaderElement,
   email_capture: renderEmailCaptureElement,
 };
@@ -144,6 +159,7 @@ const _assertRendererCoverage: Record<ElementTypeId, true> & Record<_RendererKey
   divider: true,
   calendar: true,
   intake_form: true,
+  subscribe_form: true,
   section_header: true,
   email_capture: true,
 };

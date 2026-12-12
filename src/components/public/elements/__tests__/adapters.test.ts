@@ -63,6 +63,7 @@ const baseForm = {
   orderIndex: 0,
   placement: "flow",
   displayMode: "popup",
+  kind: "standard",
   autoPruneDays: null,
   createdAt: "2026-01-01T00:00:00",
   updatedAt: "2026-01-01T00:00:00",
@@ -166,6 +167,35 @@ describe("formToElement", () => {
   it("carries no schedule today (forms are not schedulable yet)", () => {
     const el = formToElement({ form: baseForm, fields: [] });
     expect(el.schedule).toEqual({ startAt: null, endAt: null });
+  });
+
+  // Email capture V2: kind='subscribe' lifts to its own element type so the
+  // registry renders the EmailCapture-style markup, not FormBar/FormBlock.
+  it("subscribe kind → subscribe_form element, position preserved", () => {
+    const el = formToElement({
+      form: { ...baseForm, kind: "subscribe", placement: "footer", orderIndex: 4 },
+      fields: [],
+    });
+    expect(el.type).toBe("subscribe_form");
+    expect(el.key).toBe("form:7");
+    expect(el.position).toEqual({ sectionId: null, orderIndex: 4, zone: "footer" });
+    expect(
+      el.config.type === "subscribe_form" && el.config.row.form.kind === "subscribe",
+    ).toBe(true);
+  });
+
+  it("subscribe kind moved to the flow still lifts kind-aware (zone follows placement)", () => {
+    const el = formToElement({
+      form: { ...baseForm, kind: "subscribe", placement: "flow" },
+      fields: [],
+    });
+    expect(el.type).toBe("subscribe_form");
+    expect(el.position.zone).toBe("flow");
+  });
+
+  it("standard kind never lifts to subscribe_form", () => {
+    const el = formToElement({ form: { ...baseForm, kind: "standard" }, fields: [] });
+    expect(el.type).toBe("intake_form");
   });
 });
 

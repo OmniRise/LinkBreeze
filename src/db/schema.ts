@@ -468,6 +468,11 @@ export const subscribers = sqliteTable("subscribers", {
   createdAt: text("created_at").notNull().default(sql`(datetime('now'))`),
   consentAt: text("consent_at"),
   consentText: text("consent_text"),
+  /**
+   * Email capture V2: which form produced the signup ("Title (#id)").
+   * NULL = legacy capture path or pre-feature rows.
+   */
+  source: text("source"),
 });
 
 // ─── Webhook notifications (#13) ──────────────────────
@@ -528,6 +533,13 @@ export const forms = sqliteTable("forms", {
   placement: text("placement").notNull().default("flow"),
   /** Footer rendering choice ('popup' | 'inline'). Ignored for placement='flow'. */
   displayMode: text("display_mode").notNull().default("popup"),
+  /**
+   * Email capture V2: 'standard' = regular intake form; 'subscribe' = the
+   * page's footer subscribe form. Renders with the legacy EmailCapture look
+   * on the public page (kind-aware registry path), gated by the page's
+   * emailCapture toggle; otherwise a normal builder-editable form row.
+   */
+  kind: text("kind").notNull().default("standard"),
   /** NULL = keep forever (default). Set = auto-delete submissions older than N days. */
   autoPruneDays: integer("auto_prune_days"),
   createdAt: text("created_at").notNull().default(sql`(datetime('now'))`),
