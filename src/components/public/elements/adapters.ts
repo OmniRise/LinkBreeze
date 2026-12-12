@@ -14,7 +14,7 @@ import {
   LIFTED_LINK_TYPES,
 } from "./contract";
 
-/** Lift a link row: `embed`/`divider` become their own element types. */
+/** Lift a link row: `embed`/`divider`/`calendar` become their own element types. */
 export function linkToElement(row: LinkRow): PageElement {
   const position = {
     sectionId: row.sectionId ?? null,
@@ -23,11 +23,14 @@ export function linkToElement(row: LinkRow): PageElement {
   };
   const schedule = { startAt: row.scheduleStart ?? null, endAt: row.scheduleEnd ?? null };
   if ((LIFTED_LINK_TYPES as readonly string[]).includes(row.type)) {
-    const type = row.type === "embed" ? "embed" : "divider";
+    const type =
+      row.type === "embed" ? "embed" : row.type === "calendar" ? "calendar" : "divider";
     const config =
       type === "embed"
         ? ({ type: "embed", url: row.url, title: row.title, row } satisfies ElementConfig)
-        : ({ type: "divider", row } satisfies ElementConfig);
+        : type === "calendar"
+          ? ({ type: "calendar", title: row.title, row } satisfies ElementConfig)
+          : ({ type: "divider", row } satisfies ElementConfig);
     return { key: `link:${row.id}`, type, position, schedule, config };
   }
   return {

@@ -46,6 +46,13 @@ export interface LinkDraft {
   vcardEmail: string;
   vcardPhone: string;
   vcardAddress: string;
+  /** Calendar (v1.7): raw dialog values (wall times, zone, toggles). */
+  calendarStart: string;
+  calendarEnd: string;
+  calendarTimezone: string;
+  calendarLocation: string;
+  calendarDisplay: string;
+  calendarClick: string;
 }
 
 /** Draft key: one per dialog target — create (per page) or edit (per link). */
@@ -129,6 +136,10 @@ export function linkDraftHasContent(d: {
   vcardEmail?: string;
   vcardPhone?: string;
   vcardAddress?: string;
+  calendarStart?: string;
+  calendarEnd?: string;
+  calendarTimezone?: string;
+  calendarLocation?: string;
 }): boolean {
   return !!(
     d.titleValue?.trim() ||
@@ -145,6 +156,11 @@ export function linkDraftHasContent(d: {
     d.vcardJob?.trim() ||
     d.vcardEmail?.trim() ||
     d.vcardPhone?.trim() ||
-    d.vcardAddress?.trim()
+    d.vcardAddress?.trim() ||
+    // Calendar (v1.7): any event field is content.
+    d.calendarStart?.trim() ||
+    d.calendarEnd?.trim() ||
+    d.calendarTimezone?.trim() ||
+    d.calendarLocation?.trim()
   );
 }

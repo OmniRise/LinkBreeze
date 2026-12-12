@@ -46,6 +46,7 @@ const baseLink = {
   redirectSlug: null,
   abConfig: null,
   vcardConfig: null,
+  calendarConfig: null,
   createdAt: "2026-01-01T00:00:00",
 } as unknown as LinkRow;
 
@@ -105,6 +106,19 @@ describe("linkToElement", () => {
     const el = linkToElement(makeLink({ type: "divider", id: 12 }));
     expect(el.type).toBe("divider");
     expect(el.config.type).toBe("divider");
+  });
+
+  it("lifts 'calendar' to its own element type with the row carried", () => {
+    const row = makeLink({ type: "calendar", id: 13, title: "Launch call", url: "" });
+    const el = linkToElement(row);
+    expect(el.type).toBe("calendar");
+    expect(el.key).toBe("link:13");
+    if (el.config.type === "calendar") {
+      expect(el.config.title).toBe("Launch call");
+      expect(el.config.row).toBe(row);
+    } else {
+      expect.unreachable("calendar must lift to a 'calendar' config");
+    }
   });
 
   it("preserves position and schedule fields from the row", () => {
@@ -230,6 +244,7 @@ describe("contract closure", () => {
       linkToElement(makeLink({ type: "url" })),
       linkToElement(makeLink({ type: "embed" })),
       linkToElement(makeLink({ type: "divider" })),
+      linkToElement(makeLink({ type: "calendar" })),
       formToElement({ form: baseForm, fields: [] }),
       sectionToHeaderElement(baseSection),
       emailCaptureToElement("x"),

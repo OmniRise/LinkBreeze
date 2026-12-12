@@ -17,6 +17,7 @@ import {
   Phone,
   Image as ImageIcon,
   Code2,
+  Calendar,
   Minus,
   MoreVertical,
 } from "lucide-react";
@@ -74,6 +75,8 @@ export function SortableLink({ link, onEdit, onDelete }: SortableLinkProps) {
     // #129 custom URI links: no favicon source exists for xmpp:/matrix:-style
     // URIs — show the generic link glyph instead of the image fallback.
     if (link.type === "custom") return { displayIcon: Link2, displaySrc: null, letter: null };
+    // Calendar (v1.7): no URL, so no favicon source — show the calendar glyph.
+    if (link.type === "calendar") return { displayIcon: Calendar, displaySrc: null, letter: null };
     if (link.url.startsWith("mailto:")) return { displayIcon: Mail, displaySrc: null, letter: null };
     if (link.url.startsWith("tel:")) return { displayIcon: Phone, displaySrc: null, letter: null };
 

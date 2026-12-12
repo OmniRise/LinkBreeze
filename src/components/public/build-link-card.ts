@@ -2,6 +2,7 @@ import type { LinkRow } from "@/server/queries";
 import { revealAnimation, type ThemeInput } from "@/lib/theme-tokens";
 import { resolveIcon } from "@/lib/icon-registry";
 import { countTitle, formatCount, shouldShowBadge } from "@/lib/social-proof";
+import { parseCalendarLinkConfig } from "@/lib/calendar-ics";
 import {
   isPopupType,
   popupOpenHandler,
@@ -91,6 +92,15 @@ function buildIcon(link: LinkRow): string {
     }
   }
 
+  // Calendar links (v1.7): themed calendar glyph instead of the letter
+  // avatar (the link has no URL, so the favicon chain can never resolve).
+  if (link.type === "calendar") {
+    const svg = lucideIconSvg("calendar");
+    if (svg) {
+      return `<span aria-hidden="true" style="${ICON_SLOT_STYLE};color:var(--lb-text)">${svg}</span>`;
+    }
+  }
+
   // First-letter fallback using the title's initial.
   const letter = (link.title || "?").trim().charAt(0).toUpperCase();
   return `<span aria-hidden="true" style="${ICON_SLOT_STYLE};font-size:11px;font-weight:700;background:var(--lb-accent);color:var(--lb-btn-text)">${esc(letter)}</span>`;
@@ -103,6 +113,25 @@ function esc(s: string): string {
     .replace(/"/g, "&quot;")
     .replace(/</g, "&lt;")
     .replace(/>/g, "&gt;");
+}
+
+// ─── Calendar links (v1.7) ───────────────────────────────────────────────────
+
+/**
+ * Resolve a calendar link's public href from the owner's click behavior
+ * (stored in calendar_config):
+ *   - "download" → /api/calendar/<slug>?link=<id> (Content-Disposition
+ *     attachment serves the generated .ics without navigating).
+ *   - "page"     → /calendar/<id> (server-rendered event page with the
+ *     ICS download + Google Calendar + Outlook deep links).
+ * A missing/unparsable config falls back to the direct download — the same
+ * defensive parse the .ics route applies.
+ */
+export function resolveCalendarHref(link: LinkRow, pageSlug?: string | null): string {
+  const config = parseCalendarLinkConfig(link.calendarConfig);
+  if (config?.click === "page") return `/calendar/${link.id}`;
+  const slug = pageSlug ?? "";
+  return `/api/calendar/${esc(slug)}?link=${link.id}`;
 }
 
 /**
@@ -127,6 +156,16 @@ function resolveLinkUrl(link: LinkRow, pageSlug?: string | null): {
       link.vcardConfig && link.id ? `?link=${encodeURIComponent(String(link.id))}` : "";
     return {
       href: `/api/vcard/${esc(pageSlug)}${suffix}`,
+      targetAttr: "",
+      onclickAttr: "",
+    };
+  }
+
+  // Calendar links point at their server-generated artifact (the .ics
+  // download or the calendar page) — never /go, there is no external URL.
+  if (link.type === "calendar") {
+    return {
+      href: resolveCalendarHref(link, pageSlug),
       targetAttr: "",
       onclickAttr: "",
     };

@@ -299,6 +299,11 @@ export const links = sqliteTable("links", {
   // zod schema). NULL = the page's default contact card (Settings → Contact
   // card); set = a full-replace custom card served by /api/vcard/<slug>?link=<id>.
   vcardConfig: text("vcard_config"),
+  // Calendar link (v1.7): JSON config (see src/lib/calendar-ics.ts for the
+  // shape + zod schema). NULL = no event data (defensive fallbacks at
+  // render/serve). Carries start/end wall times, the FIXED timezone,
+  // location, and the owner's display + click-behavior toggles.
+  calendarConfig: text("calendar_config"),
   // ─── Link guardian (v1.7): scheduled health checks ───
   // 'ok' | 'broken' | 'unknown' | 'cert_expired'; NULL = never checked.
   // Bot-wall responses (403/429/captcha) classify as 'unknown', NEVER

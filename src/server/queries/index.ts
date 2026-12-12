@@ -375,6 +375,7 @@ export async function createLink(
         | "ctaLabel"
         | "redirectSlug"
         | "vcardConfig"
+        | "calendarConfig"
         | "guardianFallback"
       >
     >,
@@ -410,6 +411,7 @@ export async function createLink(
       ctaLabel: data.ctaLabel ?? null,
       redirectSlug: data.redirectSlug ?? null,
       vcardConfig: data.vcardConfig ?? null,
+      calendarConfig: data.calendarConfig ?? null,
       guardianFallback: data.guardianFallback ?? false,
       orderIndex: nextOrder,
     })

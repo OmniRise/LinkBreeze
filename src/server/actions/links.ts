@@ -13,6 +13,7 @@ import { fetchAndCacheFavicon, extractDomain } from "@/lib/favicon";
 import { saveIconUpload, isLucideName, type IconMode } from "@/lib/link-icons";
 import { fetchOgData } from "@/lib/og-fetcher";
 import { encodeVCardLinkConfig } from "@/lib/vcard-link";
+import { encodeCalendarLinkConfig } from "@/lib/calendar-ics";
 import { parseTagsFieldValue } from "@/lib/link-tags";
 import { setLinkTags } from "@/server/queries/tags";
 import {
@@ -229,6 +230,11 @@ async function resolvePopupFields(
   if (d.type === "divider") {
     return { url: "", ctaLabel: null };
   }
+  // Calendar links (v1.7): no URL either — the href resolves to the
+  // generated .ics / calendar page at render time.
+  if (d.type === "calendar") {
+    return { url: "", ctaLabel: null };
+  }
   // Classic link types never carry popup fields.
   return { url: d.url, ctaLabel: null };
 }
@@ -286,6 +292,13 @@ export async function createLink(formData: FormData): Promise<ActionResult> {
     vcardEmail: formData.get("vcardEmail") || undefined,
     vcardPhone: formData.get("vcardPhone") || undefined,
     vcardAddress: formData.get("vcardAddress") || undefined,
+    // Calendar (v1.7) raw event fields — encoded canonically below (create path).
+    calendarStart: formData.get("calendarStart") || undefined,
+    calendarEnd: formData.get("calendarEnd") || undefined,
+    calendarTimezone: formData.get("calendarTimezone") || undefined,
+    calendarLocation: formData.get("calendarLocation") || undefined,
+    calendarDisplay: formData.get("calendarDisplay") || undefined,
+    calendarClick: formData.get("calendarClick") || undefined,
     redirectSlug: formData.has("redirectSlug") ? String(formData.get("redirectSlug")) : undefined,
     sectionId: formData.get("sectionId") !== null ? formData.get("sectionId") : undefined,
   });
@@ -343,6 +356,21 @@ export async function createLink(formData: FormData): Promise<ActionResult> {
         })
       : null;
 
+    // Calendar (v1.7): the dialog always submits the event fields on calendar
+    // links (schema refines start + timezone). Encode canonically — a bad
+    // value returns null and the render/serve layers degrade defensively.
+    const calendarConfig =
+      d.type === "calendar"
+        ? encodeCalendarLinkConfig({
+            start: d.calendarStart ?? "",
+            end: d.calendarEnd ?? null,
+            timezone: d.calendarTimezone ?? "",
+            location: d.calendarLocation ?? null,
+            display: d.calendarDisplay,
+            click: d.calendarClick,
+          })
+        : null;
+
     const createdLink = await createLinkQuery({
       title: d.title,
       url: popup.url,
@@ -366,6 +394,7 @@ export async function createLink(formData: FormData): Promise<ActionResult> {
       ctaLabel: popup.ctaLabel,
       redirectSlug: slug.slug,
       vcardConfig,
+      calendarConfig,
     });
     // Link tags (v1.7): TRI-STATE hidden field from the dialog — present =
     // write the tag set (empty array = none), absent = untouched.
@@ -414,6 +443,13 @@ export async function updateLink(formData: FormData): Promise<ActionResult> {
     vcardEmail: formData.get("vcardEmail") || undefined,
     vcardPhone: formData.get("vcardPhone") || undefined,
     vcardAddress: formData.get("vcardAddress") || undefined,
+    // Calendar (v1.7) raw event fields (update path — encoded canonically below).
+    calendarStart: formData.get("calendarStart") || undefined,
+    calendarEnd: formData.get("calendarEnd") || undefined,
+    calendarTimezone: formData.get("calendarTimezone") || undefined,
+    calendarLocation: formData.get("calendarLocation") || undefined,
+    calendarDisplay: formData.get("calendarDisplay") || undefined,
+    calendarClick: formData.get("calendarClick") || undefined,
     // #96 TRI-STATE: field present = write the slug (empty string clears it —
     // a deleted slug is a legitimate save); absent from the form = unchanged.
     redirectSlug: formData.has("redirectSlug") ? String(formData.get("redirectSlug")) : undefined,
@@ -491,6 +527,24 @@ export async function updateLink(formData: FormData): Promise<ActionResult> {
           : null)
       : undefined;
 
+    // Calendar (v1.7), TRI-STATE like the vcard config: the dialog submits
+    // calendarPresent on every calendar save, so present = write (canonical
+    // JSON; a bad value → null = no config, renderers fall back); absent
+    // (older clients, REST partial forms) = unchanged.
+    const calendarPresent = formData.has("calendarPresent");
+    const calendarConfig = calendarPresent
+      ? (d.type === "calendar"
+          ? encodeCalendarLinkConfig({
+              start: d.calendarStart ?? "",
+              end: d.calendarEnd ?? null,
+              timezone: d.calendarTimezone ?? "",
+              location: d.calendarLocation ?? null,
+              display: d.calendarDisplay,
+              click: d.calendarClick,
+            })
+          : null)
+      : undefined;
+
     await updateLinkQuery(Number(d.id), {
       title: d.title,
       url: popup.url,
@@ -514,6 +568,7 @@ export async function updateLink(formData: FormData): Promise<ActionResult> {
       // #96: only included when the form carried the field (tri-state).
       ...(redirectSlug !== undefined ? { redirectSlug } : {}),
       ...(vcardConfig !== undefined ? { vcardConfig } : {}),
+      ...(calendarConfig !== undefined ? { calendarConfig } : {}),
       // Link guardian fallback (v1.7): only included when the form carried
       // the checkbox (tri-state, same shape as the slug).
       ...(guardianFallbackPresent ? { guardianFallback: guardianFallbackValue } : {}),

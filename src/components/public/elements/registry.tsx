@@ -23,6 +23,7 @@ import { EmailCapture } from "@/components/public/EmailCapture";
 import { FormBar } from "@/components/public/FormBar";
 import { FormBlock } from "@/components/public/FormBlock";
 import { SectionHeader } from "@/components/public/SectionHeader";
+import { CalendarElement } from "@/components/public/CalendarElement";
 
 const renderLinkElement: ElementRenderer = (element, context) => {
   const config = element.config as Extract<ElementConfig, { type: "link" }>;
@@ -67,6 +68,24 @@ const renderDividerElement: ElementRenderer = (element, context) => {
 };
 
 /**
+ * Calendar element (v1.7): the themed card or calendar-icon style per the
+ * owner's display toggle; delay/stagger ride context.delayFor and the
+ * theme rides context.theme, exactly like every other element.
+ */
+const renderCalendarElement: ElementRenderer = (element, context) => {
+  const config = element.config as Extract<ElementConfig, { type: "calendar" }>;
+  return (
+    <CalendarElement
+      link={config.row}
+      baseDelayMs={context.delayFor(element)}
+      theme={context.theme}
+      pageSlug={context.pageSlug}
+      animationType={context.animationType}
+    />
+  );
+};
+
+/**
  * Intake form. Flow placement = popup bar (auto-opens on ?fs=<id>).
  * Footer placement follows the owner's displayMode: inline renders the
  * static block (success state via ?fs=), otherwise the popup bar.
@@ -103,6 +122,7 @@ export const elementRenderers: Record<ElementTypeId, ElementRenderer> = {
   link: renderLinkElement,
   embed: renderEmbedElement,
   divider: renderDividerElement,
+  calendar: renderCalendarElement,
   intake_form: renderIntakeFormElement,
   section_header: renderSectionHeaderElement,
   email_capture: renderEmailCaptureElement,
@@ -122,6 +142,7 @@ const _assertRendererCoverage: Record<ElementTypeId, true> & Record<_RendererKey
   link: true,
   embed: true,
   divider: true,
+  calendar: true,
   intake_form: true,
   section_header: true,
   email_capture: true,

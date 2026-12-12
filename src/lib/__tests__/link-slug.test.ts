@@ -83,6 +83,7 @@ describe("slugError", () => {
       "accounts",
       "audit",
       "api",
+      "calendar",
       "sitemap.xml",
       "robots.txt",
     ]);

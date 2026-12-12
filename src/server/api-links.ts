@@ -111,6 +111,10 @@ export function normalizeApiPopupFields(d: {
   if (d.type === "divider") {
     return { url: "", ctaLabel: null };
   }
+  // Calendar links (v1.7): no URL — mirrors resolvePopupFields.
+  if (d.type === "calendar") {
+    return { url: "", ctaLabel: null };
+  }
   return { url: d.url, ctaLabel: null };
 }
 

@@ -35,6 +35,7 @@ const baseLink: LinkRow = {
       certExpiresAt: null,
   abConfig: null,
   vcardConfig: null,
+  calendarConfig: null,
   redirectSlug: null,
   createdAt: "2026-01-01 00:00:00",
 };

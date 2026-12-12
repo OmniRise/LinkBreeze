@@ -44,6 +44,7 @@ import {
   MAX_SLUG_LENGTH,
 } from "@/lib/link-slug";
 import { parseVCardLinkConfig } from "@/lib/vcard-link";
+import { parseCalendarLinkConfig } from "@/lib/calendar-ics";
 import {
   checkSlugAvailability,
   setAbTest,
@@ -294,6 +295,9 @@ export function LinkDialog({ open, onOpenChange, editing, editingTags = [], page
   // Native vCard: no URL field — the card always points at the page's own
   // /api/vcard/<slug> route and inherits the Contact card settings.
   const isVcard = type === "vcard";
+  // Calendar (v1.7): no URL field either — the href resolves to the
+  // generated .ics (or the calendar page) at render time.
+  const isCalendar = type === "calendar";
   const storedUrl = editing?.url ?? "";
   const hadUTM = isUrlType && hasUTM(storedUrl);
   const [showUTM, setShowUTM] = React.useState(hadUTM);
@@ -325,6 +329,20 @@ export function LinkDialog({ open, onOpenChange, editing, editingTags = [], page
   const [vcardEmail, setVcardEmail] = React.useState(storedVCard?.email ?? "");
   const [vcardPhone, setVcardPhone] = React.useState(storedVCard?.phone ?? "");
   const [vcardAddress, setVcardAddress] = React.useState(storedVCard?.address ?? "");
+  // Calendar (v1.7): event fields + the owner's display/click toggles.
+  // Editing pre-fills from the stored config; a fresh link starts on UTC
+  // with the card style and the calendar-page click behavior.
+  const storedCalendar = parseCalendarLinkConfig(editing?.calendarConfig ?? null);
+  const [calendarStart, setCalendarStart] = React.useState(storedCalendar?.start ?? "");
+  const [calendarEnd, setCalendarEnd] = React.useState(storedCalendar?.end ?? "");
+  const [calendarTimezone, setCalendarTimezone] = React.useState(storedCalendar?.timezone ?? "UTC");
+  const [calendarLocation, setCalendarLocation] = React.useState(storedCalendar?.location ?? "");
+  const [calendarDisplay, setCalendarDisplay] = React.useState<"card" | "icon">(
+    storedCalendar?.display ?? "card",
+  );
+  const [calendarClick, setCalendarClick] = React.useState<"download" | "page">(
+    storedCalendar?.click ?? "page",
+  );
   // True when this dialog session restored a saved draft (drives the chip).
   const [draftRestored, setDraftRestored] = React.useState(false);
 
@@ -366,6 +384,12 @@ export function LinkDialog({ open, onOpenChange, editing, editingTags = [], page
     setVcardEmail(storedVCard?.email ?? "");
     setVcardPhone(storedVCard?.phone ?? "");
     setVcardAddress(storedVCard?.address ?? "");
+    setCalendarStart(storedCalendar?.start ?? "");
+    setCalendarEnd(storedCalendar?.end ?? "");
+    setCalendarTimezone(storedCalendar?.timezone ?? "UTC");
+    setCalendarLocation(storedCalendar?.location ?? "");
+    setCalendarDisplay(storedCalendar?.display ?? "card");
+    setCalendarClick(storedCalendar?.click ?? "page");
     setDraftRestored(false);
 
     const had = editing?.type === "url" && hasUTM(editing?.url ?? "");
@@ -391,6 +415,12 @@ export function LinkDialog({ open, onOpenChange, editing, editingTags = [], page
         if (typeof draft.vcardEmail === "string") setVcardEmail(draft.vcardEmail);
         if (typeof draft.vcardPhone === "string") setVcardPhone(draft.vcardPhone);
         if (typeof draft.vcardAddress === "string") setVcardAddress(draft.vcardAddress);
+        if (typeof draft.calendarStart === "string") setCalendarStart(draft.calendarStart);
+        if (typeof draft.calendarEnd === "string") setCalendarEnd(draft.calendarEnd);
+        if (typeof draft.calendarTimezone === "string") setCalendarTimezone(draft.calendarTimezone);
+        if (typeof draft.calendarLocation === "string") setCalendarLocation(draft.calendarLocation);
+        if (draft.calendarDisplay === "card" || draft.calendarDisplay === "icon") setCalendarDisplay(draft.calendarDisplay);
+        if (draft.calendarClick === "download" || draft.calendarClick === "page") setCalendarClick(draft.calendarClick);
         if (typeof draft.advancedOpen === "boolean") setAdvancedOpen(draft.advancedOpen);
         if (typeof draft.titleValue === "string") setTitleValue(draft.titleValue);
         if (typeof draft.urlValue === "string") setUrlValue(draft.urlValue);
@@ -443,6 +473,12 @@ export function LinkDialog({ open, onOpenChange, editing, editingTags = [], page
       vcardEmail,
       vcardPhone,
       vcardAddress,
+      calendarStart,
+      calendarEnd,
+      calendarTimezone,
+      calendarLocation,
+      calendarDisplay,
+      calendarClick,
     };
     const timer = setTimeout(() => {
       if (linkDraftHasContent(snapshot)) {
@@ -456,7 +492,8 @@ export function LinkDialog({ open, onOpenChange, editing, editingTags = [], page
       lucidePick, customIconUrl, cardStyle, advancedOpen, titleValue, urlValue,
       descValue, imageValue, showUTM, popupText, ctaLabelValue, sectionValue,
       slugValue, vcardMode, vcardOrg, vcardJob, vcardEmail, vcardPhone,
-      vcardAddress]);
+      vcardAddress, calendarStart, calendarEnd, calendarTimezone,
+      calendarLocation, calendarDisplay, calendarClick]);
 
   // If user switches away from "url" type, collapse UTM (values preserved).
   const utmVisible = isUrlType && showUTM;
@@ -491,6 +528,17 @@ export function LinkDialog({ open, onOpenChange, editing, editingTags = [], page
       formData.set("vcardMode", vcardMode);
     } else {
       formData.delete("vcardMode");
+    }
+
+    // Calendar (v1.7): the tri-state flag tells the server THIS form owns the
+    // calendar config (present = write; absent = untouched). The event inputs
+    // are unmounted when the type is not calendar, so they never ride along.
+    if (isCalendar) {
+      formData.set("calendarPresent", "1");
+      formData.set("calendarDisplay", calendarDisplay);
+      formData.set("calendarClick", calendarClick);
+    } else {
+      formData.delete("calendarPresent");
     }
 
     // Append UTM params for URL-type links when the builder is open.
@@ -689,6 +737,7 @@ export function LinkDialog({ open, onOpenChange, editing, editingTags = [], page
       redirectSlug: editing?.redirectSlug ?? null,
       abConfig: editing?.abConfig ?? null,
       vcardConfig: editing?.vcardConfig ?? null,
+      calendarConfig: editing?.calendarConfig ?? null,
       createdAt: editing?.createdAt ?? "2026-01-01 00:00:00",
       isHighlighted: highlighted,
     }),
@@ -696,6 +745,17 @@ export function LinkDialog({ open, onOpenChange, editing, editingTags = [], page
       customIconUrl, hasNewIconFile, imageValue, active, cardStyle, popupText, highlighted,
       autoIconUrl, ctaLabelValue, ogPreview],
   );
+
+  // Timezone options (v1.7 calendar): the runtime's full IANA list — the
+  // owner picks ONE fixed zone; the invite always shows that zone verbatim
+  // (no visitor-local conversion, no floating time).
+  const timezoneOptions = React.useMemo<string[]>(() => {
+    try {
+      return Intl.supportedValuesOf("timeZone");
+    } catch {
+      return ["UTC"];
+    }
+  }, []);
 
   // Peer fields that share a two-column row on wide panels (stack on mobile).
   const sectionField =
@@ -981,6 +1041,128 @@ export function LinkDialog({ open, onOpenChange, editing, editingTags = [], page
                       </FormField>
                     </>
                   )}
+                </>
+              ) : isCalendar ? (
+                <>
+                  {/* Calendar (v1.7): event fields + owner toggles. No URL
+                      field — the href resolves to the generated .ics (or the
+                      calendar page, per the click toggle) at render time. */}
+                  <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                    <FormField label={t("calendarStart")} htmlFor="calendarStart" required>
+                      <Input
+                        id="calendarStart"
+                        name="calendarStart"
+                        type="datetime-local"
+                        value={calendarStart}
+                        onChange={(e) => setCalendarStart(e.target.value)}
+                        required
+                        className="[color-scheme:light] dark:[color-scheme:dark]"
+                      />
+                    </FormField>
+                    <FormField label={t("calendarEnd")} htmlFor="calendarEnd">
+                      <Input
+                        id="calendarEnd"
+                        name="calendarEnd"
+                        type="datetime-local"
+                        value={calendarEnd}
+                        onChange={(e) => setCalendarEnd(e.target.value)}
+                        className="[color-scheme:light] dark:[color-scheme:dark]"
+                      />
+                    </FormField>
+                  </div>
+                  <FormField label={t("calendarTimezone")} hint={t("calendarTimezoneHint")}>
+                    <select
+                      aria-label={t("calendarTimezone")}
+                      name="calendarTimezone"
+                      value={calendarTimezone}
+                      onChange={(e) => setCalendarTimezone(e.target.value)}
+                      className="h-9 w-full rounded-md border border-input bg-transparent px-3 text-sm shadow-sm outline-none transition-colors focus-visible:border-violet focus-visible:ring-2 focus-visible:ring-violet/20 [color-scheme:light] dark:[color-scheme:dark]"
+                    >
+                      {timezoneOptions.map((tz) => (
+                        <option key={tz} value={tz} className="bg-background text-foreground">
+                          {tz}
+                        </option>
+                      ))}
+                    </select>
+                  </FormField>
+                  <FormField label={t("calendarLocation")} htmlFor="calendarLocation">
+                    <Input
+                      id="calendarLocation"
+                      name="calendarLocation"
+                      value={calendarLocation}
+                      onChange={(e) => setCalendarLocation(e.target.value)}
+                      maxLength={300}
+                      placeholder={t("calendarLocationPlaceholder")}
+                    />
+                  </FormField>
+                  <FormField label={t("calendarDisplay")} hint={calendarDisplay === "icon" ? t("calendarDisplayIconHint") : t("calendarDisplayCardHint")}>
+                    <div
+                      role="radiogroup"
+                      aria-label={t("calendarDisplay")}
+                      className="grid grid-cols-2 gap-2"
+                    >
+                      <button
+                        type="button"
+                        role="radio"
+                        aria-checked={calendarDisplay === "card"}
+                        onClick={() => setCalendarDisplay("card")}
+                        className={`rounded-lg border px-3 py-2 text-sm transition-colors ${
+                          calendarDisplay === "card"
+                            ? "border-violet bg-violet/5 text-foreground"
+                            : "border-border text-muted-foreground hover:border-muted-foreground/50 hover:text-foreground"
+                        }`}
+                      >
+                        <span className="font-medium">{t("calendarDisplayCard")}</span>
+                      </button>
+                      <button
+                        type="button"
+                        role="radio"
+                        aria-checked={calendarDisplay === "icon"}
+                        onClick={() => setCalendarDisplay("icon")}
+                        className={`rounded-lg border px-3 py-2 text-sm transition-colors ${
+                          calendarDisplay === "icon"
+                            ? "border-violet bg-violet/5 text-foreground"
+                            : "border-border text-muted-foreground hover:border-muted-foreground/50 hover:text-foreground"
+                        }`}
+                      >
+                        <span className="font-medium">{t("calendarDisplayIcon")}</span>
+                      </button>
+                    </div>
+                  </FormField>
+                  <FormField label={t("calendarClick")} hint={calendarClick === "download" ? t("calendarClickDownloadHint") : t("calendarClickPageHint")}>
+                    <div
+                      role="radiogroup"
+                      aria-label={t("calendarClick")}
+                      className="grid grid-cols-2 gap-2"
+                    >
+                      <button
+                        type="button"
+                        role="radio"
+                        aria-checked={calendarClick === "download"}
+                        onClick={() => setCalendarClick("download")}
+                        className={`rounded-lg border px-3 py-2 text-sm transition-colors ${
+                          calendarClick === "download"
+                            ? "border-violet bg-violet/5 text-foreground"
+                            : "border-border text-muted-foreground hover:border-muted-foreground/50 hover:text-foreground"
+                        }`}
+                      >
+                        <span className="font-medium">{t("calendarClickDownload")}</span>
+                      </button>
+                      <button
+                        type="button"
+                        role="radio"
+                        aria-checked={calendarClick === "page"}
+                        onClick={() => setCalendarClick("page")}
+                        className={`rounded-lg border px-3 py-2 text-sm transition-colors ${
+                          calendarClick === "page"
+                            ? "border-violet bg-violet/5 text-foreground"
+                            : "border-border text-muted-foreground hover:border-muted-foreground/50 hover:text-foreground"
+                        }`}
+                      >
+                        <span className="font-medium">{t("calendarClickPage")}</span>
+                      </button>
+                    </div>
+                  </FormField>
                 </>
               ) : (
               <FormField

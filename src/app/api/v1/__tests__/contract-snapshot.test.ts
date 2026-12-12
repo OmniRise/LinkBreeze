@@ -53,6 +53,7 @@ const LINK_ROW_KEYS = [
   "url", "icon", "iconUrl", "customIconUrl", "iconMode", "autoIcon", "imageUrl",
   "isHighlighted", "isActive", "scheduleStart", "scheduleEnd", "clicksCount",
   "cardStyle", "popupText", "ctaLabel", "redirectSlug", "abConfig", "vcardConfig",
+  "calendarConfig",
   "healthStatus", "healthCheckedAt", "healthChanged", "guardianFallback",
   "guardianSnapshot", "guardianPrevSnapshot", "certExpiresAt",
   "createdAt",

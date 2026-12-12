@@ -36,6 +36,7 @@ export const ELEMENT_TYPES = [
   "section_header",
   "divider",
   "embed",
+  "calendar",
   "intake_form",
   "email_capture",
 ] as const;
@@ -46,7 +47,7 @@ export const ELEMENT_ZONES = ["flow", "footer"] as const;
 export type ElementZone = (typeof ELEMENT_ZONES)[number];
 
 /** Link `type` values that lift to their own element type (not plain links). */
-export const LIFTED_LINK_TYPES = ["embed", "divider"] as const;
+export const LIFTED_LINK_TYPES = ["embed", "divider", "calendar"] as const;
 export type LiftedLinkType = (typeof LIFTED_LINK_TYPES)[number];
 
 /** Link `type` values that render as a LinkCard. */
@@ -99,6 +100,11 @@ export type ElementConfig =
   | {
       type: "embed";
       url: string;
+      title: string;
+      row: LinkRow;
+    }
+  | {
+      type: "calendar";
       title: string;
       row: LinkRow;
     }

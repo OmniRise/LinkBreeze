@@ -22,7 +22,7 @@ export const linkSchema = z
     // URL is rendered in <img src> on the public page (write-boundary defense,
     // same choke point as pages/theme media URLs).
     imageUrl: safeMediaUrl.optional().nullable(),
-    type: z.enum(["url", "email", "phone", "whatsapp", "sms", "vcard", "file", "embed", "text", "location", "custom", "divider"]).default("url"),
+    type: z.enum(["url", "email", "phone", "whatsapp", "sms", "vcard", "file", "embed", "text", "location", "custom", "calendar", "divider"]).default("url"),
     // #93 popup cards: long body + optional CTA label (target = url column).
     popupText: z.string().max(5000).optional().nullable(),
     ctaLabel: z.string().max(80).optional().nullable(),
@@ -33,6 +33,14 @@ export const linkSchema = z
     vcardEmail: z.string().max(200).optional().nullable(),
     vcardPhone: z.string().max(60).optional().nullable(),
     vcardAddress: z.string().max(300).optional().nullable(),
+    // Calendar links (v1.7): raw event fields, encoded canonically by the
+    // action layer (encodeCalendarLinkConfig) — only calendar links store any.
+    calendarStart: z.string().max(40).optional().nullable(),
+    calendarEnd: z.string().max(40).optional().nullable(),
+    calendarTimezone: z.string().max(80).optional().nullable(),
+    calendarLocation: z.string().max(300).optional().nullable(),
+    calendarDisplay: z.enum(["card", "icon"]).optional(),
+    calendarClick: z.enum(["download", "page"]).optional(),
     isHighlighted: z
       .union([z.string(), z.boolean()])
       .transform(truthy)
@@ -71,9 +79,21 @@ export const linkSchema = z
   // name only when the operator provides one.
   // Native vCard links point at the page's own /api/vcard/<slug> route —
   // no URL input, the href is resolved at render time.
-  .refine((link) => link.type === "text" || link.type === "divider" || link.type === "vcard" || !!link.url.trim(), {
+  // Calendar links carry no URL either — the href resolves to the generated
+  // .ics (or the calendar page) at render time.
+  .refine((link) => link.type === "text" || link.type === "divider" || link.type === "vcard" || link.type === "calendar" || !!link.url.trim(), {
     path: ["url"],
     message: "URL is required",
+  })
+  // Calendar links need their event payload: start wall time + FIXED timezone
+  // (encoded canonically by the action layer — validated for shape here).
+  .refine((link) => link.type !== "calendar" || (!!link.calendarStart?.trim() && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(link.calendarStart)), {
+    path: ["calendarStart"],
+    message: "Event start is required",
+  })
+  .refine((link) => link.type !== "calendar" || !!link.calendarTimezone?.trim(), {
+    path: ["calendarTimezone"],
+    message: "Event timezone is required",
   })
   .refine((link) => isAllowedLinkUrl(link.type, link.type === "location" ? buildMapsUrl(link.url) : link.url), {
     path: ["url"],

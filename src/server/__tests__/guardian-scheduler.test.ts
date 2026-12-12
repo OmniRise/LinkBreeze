@@ -73,6 +73,7 @@ function makeLink(overrides: Partial<LinkRow> = {}): LinkRow {
     redirectSlug: null,
     abConfig: null,
     vcardConfig: null,
+    calendarConfig: null,
     healthStatus: null,
     healthCheckedAt: null,
     healthChanged: false,
