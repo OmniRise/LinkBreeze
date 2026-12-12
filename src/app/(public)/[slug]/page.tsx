@@ -27,6 +27,7 @@ import { rateLimit } from "@/lib/rate-limit";
 import { getCountry } from "@/lib/geo";
 import { isBot } from "@/lib/bot-detect";
 import { getSession } from "@/lib/auth";
+import { buildAnalyticsSnippet, resolveAnalyticsSelection } from "@/lib/analytics-providers";
 import { getDomainPolicy, getServingBindingForHost } from "@/server/domains";
 import { normalizeHost } from "@/lib/host-routing";
 import { maybeRunScheduledBackup } from "@/server/backup-scheduler";
@@ -188,13 +189,19 @@ export default async function PublicPage({ params, searchParams }: PageProps) {
   }
 
   // ── Server-side pageview recording (best-effort) ───────────────────────
+  // Real-pageview gating, shared by the recording below AND the structured
+  // analytics injection: bots and the owner's authenticated views are
+  // skipped for both (no provider beacons beyond what recordPageview sees).
+  const h = await headers();
+  const userAgent = (h.get("user-agent") || "").toString();
+  const isCrawler = isBot(userAgent);
+  const hasSessionCookie = !!h.get("cookie")?.includes("lb_session");
+  const isOwner = hasSessionCookie ? await getSession() : null;
   try {
-    const h = await headers();
     const ip =
       (h.get("x-forwarded-for")?.split(",")[0] || "").trim() ||
       (h.get("x-real-ip") || "").toString() ||
       "0.0.0.0";
-    const userAgent = (h.get("user-agent") || "").toString();
     const referrer = stripReferrer(
       (h.get("referer") || h.get("referrer") || "").toString(),
     );
@@ -202,9 +209,6 @@ export default async function PublicPage({ params, searchParams }: PageProps) {
     // Skip analytics outside production — dev/preview traffic is the owner.
     // Issue #41: Skip known bots/crawlers.
     // Issue #40: Skip the owner (authenticated admin).
-    const isCrawler = isBot(userAgent);
-    const hasSessionCookie = !!h.get("cookie")?.includes("lb_session");
-    const isOwner = hasSessionCookie ? await getSession() : null;
     if (process.env.NODE_ENV === "production" && !isCrawler && !isOwner) {
       const visitorHash = getVisitorHash(ip, userAgent);
       const deviceType = getDeviceType(userAgent);
@@ -221,6 +225,33 @@ export default async function PublicPage({ params, searchParams }: PageProps) {
     }
   } catch {
     // Never let analytics break the page render.
+  }
+
+  // ── Structured analytics injection (v1.7) ────────────────────────────────
+  // The page's provider (or the instance-wide default) injects its canonical
+  // snippet — but ONLY for real pageviews: bots and the owner's session are
+  // skipped (same gate as recordPageview above). The provider's hosts ride
+  // in the CSP via the proxy; corrupt configs resolve to nothing. The legacy
+  // analyticsScript field below keeps its existing always-render contract.
+  let analyticsSnippetHtml: string | null = null;
+  try {
+    if (!isCrawler && !isOwner) {
+      const [globalProvider, globalConfig] = await Promise.all([
+        getSetting("analyticsDefaultProvider"),
+        getSetting("analyticsDefaultConfig"),
+      ]);
+      const resolved = resolveAnalyticsSelection(
+        page.analyticsProvider,
+        page.analyticsProviderConfig,
+        globalProvider,
+        globalConfig,
+      );
+      if (resolved) {
+        analyticsSnippetHtml = buildAnalyticsSnippet(resolved.provider, resolved.config);
+      }
+    }
+  } catch {
+    analyticsSnippetHtml = null;
   }
 
   // Resolve theme: page-specific themeId → fallback to global active theme.
@@ -425,6 +456,9 @@ export default async function PublicPage({ params, searchParams }: PageProps) {
       {truthy(themeInput.noise) ? <div aria-hidden className="lb-noise" /> : null}
       {page.analyticsScript ? (
         <div dangerouslySetInnerHTML={{ __html: page.analyticsScript }} />
+      ) : null}
+      {analyticsSnippetHtml ? (
+        <div dangerouslySetInnerHTML={{ __html: analyticsSnippetHtml }} />
       ) : null}
       {page.customCss ? (
         <style dangerouslySetInnerHTML={{ __html: page.customCss }} />

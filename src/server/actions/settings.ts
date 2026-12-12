@@ -9,6 +9,12 @@ import {
 } from "@/lib/errors";
 import { requireInstanceAdmin } from "@/server/access";
 import { updateSetting as updateSettingQuery } from "@/server/queries";
+import {
+  ANALYTICS_PROVIDER_IDS,
+  AnalyticsConfigError,
+  isAnalyticsProviderId,
+  validateAnalyticsProviderConfig,
+} from "@/lib/analytics-providers";
 
 
 const settingsSchema = z.object({
@@ -27,6 +33,10 @@ const settingsSchema = z.object({
   activeThemeId: z.string().optional().nullable(),
   consentText: z.string().max(500).optional().default(""),
   searchEngineHidden: z.enum(["true", "false"]).optional().default("false"),
+  // Structured analytics (v1.7): instance-wide default provider + JSON
+  // config (settings KV). Per-page selections override these.
+  analyticsDefaultProvider: z.enum(["", "off", ...ANALYTICS_PROVIDER_IDS]).optional().default(""),
+  analyticsDefaultConfig: z.string().max(500).optional().default(""),
 });
 
 export async function updateSettings(formData: FormData): Promise<ActionResult> {
@@ -48,6 +58,8 @@ export async function updateSettings(formData: FormData): Promise<ActionResult> 
     activeThemeId: formData.get("activeThemeId") || undefined,
     consentText: formData.get("consentText") || "",
     searchEngineHidden: formData.get("searchEngineHidden") === "true" ? "true" : "false",
+    analyticsDefaultProvider: formData.get("analyticsDefaultProvider") || "",
+    analyticsDefaultConfig: formData.get("analyticsDefaultConfig") || "",
   });
   if (!parsed.success) {
     return validationError(parsed.error.issues[0]?.message ?? "Invalid input");
@@ -68,6 +80,36 @@ export async function updateSettings(formData: FormData): Promise<ActionResult> 
   if (has("faviconUrl")) await updateSettingQuery("faviconUrl", d.faviconUrl);
   if (has("consentText")) await updateSettingQuery("consentText", d.consentText);
   if (has("searchEngineHidden")) await updateSettingQuery("searchEngineHidden", d.searchEngineHidden);
+  // Structured analytics (v1.7): validate + normalize before the KV write so
+  // the stored config is always the registry's normalized JSON (or empty).
+  if (has("analyticsDefaultProvider") || has("analyticsDefaultConfig")) {
+    const provider = d.analyticsDefaultProvider;
+    let valueToStore = "";
+    if (isAnalyticsProviderId(provider)) {
+      let rawConfig: unknown = null;
+      if (d.analyticsDefaultConfig.trim() !== "") {
+        try {
+          rawConfig = JSON.parse(d.analyticsDefaultConfig);
+        } catch {
+          return validationError("Analytics provider config must be valid JSON");
+        }
+      }
+      try {
+        const validated = validateAnalyticsProviderConfig(provider, rawConfig);
+        valueToStore = JSON.stringify(validated);
+      } catch (err) {
+        return validationError(
+          err instanceof AnalyticsConfigError ? err.message : "Invalid analytics provider config",
+        );
+      }
+    }
+    if (has("analyticsDefaultProvider")) {
+      await updateSettingQuery("analyticsDefaultProvider", provider);
+    }
+    if (has("analyticsDefaultConfig")) {
+      await updateSettingQuery("analyticsDefaultConfig", valueToStore);
+    }
+  }
 
   // Persist active theme if provided.
   if (d.activeThemeId) {

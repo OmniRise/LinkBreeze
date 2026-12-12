@@ -121,6 +121,17 @@ export const pages = sqliteTable("pages", {
   seoDescription: text("seo_description").notNull().default(""),
   footerText: text("footer_text").notNull().default("Powered by LinkBreeze"),
   analyticsScript: text("analytics_script").notNull().default(""),
+  // ─── Structured analytics injection (v1.7) ───
+  // Provider dropdown companion to the legacy analyticsScript free-text field:
+  // a vetted provider script injected server-side with its host auto-added to
+  // the CSP allowlist for this page (see src/lib/analytics-providers.ts).
+  // analyticsProvider: '' = inherit the instance-wide default (settings KV),
+  // 'off' = explicitly disabled here, else a provider id from the registry.
+  analyticsProvider: text("analytics_provider").notNull().default(""),
+  // JSON payload with the provider's required ids (measurement ID, site ID,
+  // base URL, custom script URL). NULL = none. Validated/normalized by the
+  // registry before anything is written or injected.
+  analyticsProviderConfig: text("analytics_provider_config"),
   customCss: text("custom_css").notNull().default(""),
   emailCapture: integer("email_capture", { mode: "boolean" }).notNull().default(false),
   faviconUrl: text("favicon_url"),

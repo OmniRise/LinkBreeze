@@ -16,6 +16,12 @@ import {
   logError,
 } from "@/lib/errors";
 import { canEditPage } from "@/lib/ownership";
+import {
+  ANALYTICS_PROVIDER_IDS,
+  AnalyticsConfigError,
+  isAnalyticsProviderId,
+  validateAnalyticsProviderConfig,
+} from "@/lib/analytics-providers";
 import { getCapabilitiesForUser, countPagesByOwner } from "@/server/queries";
 import {
   createPage as createPageQuery,
@@ -148,6 +154,11 @@ const updatePageSchema = z.object({
   seoDescription: z.string().max(300).optional(),
   footerText: z.string().max(200).optional(),
   analyticsScript: z.string().max(2000).optional(),
+  // Structured analytics (v1.7): provider selection ('' = inherit the
+  // instance-wide default, 'off' = explicit off, else a registry id) plus a
+  // JSON config payload — validated against the registry post-parse.
+  analyticsProvider: z.enum(["", "off", ...ANALYTICS_PROVIDER_IDS]).optional(),
+  analyticsProviderConfig: z.string().max(500).optional().nullable(),
   customCss: z.string().max(10000).optional(),
   emailCapture: z.boolean().optional(),
   shareEnabled: z.boolean().optional(),
@@ -209,6 +220,15 @@ export async function updatePageAction(formData: FormData): Promise<ActionResult
       return forbiddenError("Only instance admins can edit code-injection page fields");
     }
   }
+  // Structured analytics (v1.7) rides the same gate: the provider script is
+  // injected into the public page, so members must not select providers or
+  // hand over ids/script URLs through direct action calls either.
+  if (formData.has("analyticsProvider") || formData.has("analyticsProviderConfig")) {
+    const { caps } = await getCapabilitiesForUser(session.userId);
+    if (!caps.manageInstance) {
+      return forbiddenError("Only instance admins can edit analytics provider settings");
+    }
+  }
 
   const data: Record<string, unknown> = {
     pageId: formData.get("pageId"),
@@ -246,6 +266,14 @@ export async function updatePageAction(formData: FormData): Promise<ActionResult
       : undefined,
     analyticsScript: formData.has("analyticsScript")
       ? String(formData.get("analyticsScript") ?? "")
+      : undefined,
+    // Structured analytics (v1.7) — tri-state like the other page settings:
+    // present = write; the config's empty string clears (→ NULL).
+    analyticsProvider: formData.has("analyticsProvider")
+      ? String(formData.get("analyticsProvider") ?? "")
+      : undefined,
+    analyticsProviderConfig: formData.has("analyticsProviderConfig")
+      ? String(formData.get("analyticsProviderConfig") ?? "") || null
       : undefined,
     customCss: formData.has("customCss") ? String(formData.get("customCss") ?? "") : undefined,
     faviconUrl: formData.has("faviconUrl")
@@ -358,6 +386,38 @@ export async function updatePageAction(formData: FormData): Promise<ActionResult
   }
 
   const { pageId, ...updateData } = parsed.data;
+
+  // Structured analytics (v1.7): validate + normalize the provider config
+  // before persistence — the DB stores the registry's NORMALIZED JSON so the
+  // injection builder and the CSP resolver can trust the row blindly.
+  // Unknown/absent provider ids never reach zod; '' and 'off' drop any
+  // stale config so an unset page can never resolve a half-configured one.
+  if (
+    typeof updateData.analyticsProvider === "string" &&
+    isAnalyticsProviderId(updateData.analyticsProvider)
+  ) {
+    let rawConfig: unknown = null;
+    if (
+      typeof updateData.analyticsProviderConfig === "string" &&
+      updateData.analyticsProviderConfig.trim() !== ""
+    ) {
+      try {
+        rawConfig = JSON.parse(updateData.analyticsProviderConfig);
+      } catch {
+        return validationError("Analytics provider config must be valid JSON");
+      }
+    }
+    try {
+      const validated = validateAnalyticsProviderConfig(updateData.analyticsProvider, rawConfig);
+      updateData.analyticsProviderConfig = JSON.stringify(validated);
+    } catch (err) {
+      return validationError(
+        err instanceof AnalyticsConfigError ? err.message : "Invalid analytics provider config",
+      );
+    }
+  } else if (typeof updateData.analyticsProvider === "string") {
+    updateData.analyticsProviderConfig = null;
+  }
 
   // #124: page ownership gate — an owner may only edit their own page.
   const access = await assertPageAccess(pageId);

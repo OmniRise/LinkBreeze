@@ -161,6 +161,25 @@ export async function getPageBySlug(slug: string): Promise<PageRow | null> {
   return rows[0] ?? null;
 }
 
+/**
+ * Structured analytics (v1.7): the per-page provider columns only — the
+ * proxy reads these on every public pageview to build the CSP allowlist,
+ * so the query stays two-column thin.
+ */
+export async function getPageAnalyticsBySlug(
+  slug: string,
+): Promise<{ analyticsProvider: string; analyticsProviderConfig: string | null } | null> {
+  const rows = await db
+    .select({
+      analyticsProvider: pages.analyticsProvider,
+      analyticsProviderConfig: pages.analyticsProviderConfig,
+    })
+    .from(pages)
+    .where(eq(pages.slug, slug))
+    .limit(1);
+  return rows[0] ?? null;
+}
+
 export interface CreatePageInput {
   slug: string;
   title?: string;
@@ -214,6 +233,11 @@ export interface UpdatePageInput {
   seoDescription?: string;
   footerText?: string;
   analyticsScript?: string;
+  // Structured analytics (v1.7): provider selection ('' = inherit global
+  // default, 'off' = explicit off, else registry id) + validated JSON config.
+  // NULL config clears it; absent = unchanged.
+  analyticsProvider?: string;
+  analyticsProviderConfig?: string | null;
   customCss?: string;
   emailCapture?: boolean;
   faviconUrl?: string | null;

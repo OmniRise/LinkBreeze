@@ -1,5 +1,6 @@
 import type { NextConfig } from "next";
 import createNextIntlPlugin from "next-intl/plugin";
+import { buildCspValue } from "./src/lib/csp";
 
 const withNextIntl = createNextIntlPlugin("./src/i18n/request.ts");
 
@@ -34,17 +35,11 @@ const securityHeaders = process.env.DEMO_MODE === "true"
 /**
  * Build the Content-Security-Policy header value.
  *
- * When DEMO_MODE=true, the frame-ancestors directive is relaxed to allow
- * embedding from the origin specified in DEMO_FRAME_ORIGIN (e.g. the
- * marketing website). This enables the live demo iframe without weakening
- * security for normal self-hosted deployments.
+ * The directive list lives in src/lib/csp.ts (buildCspValue) so the proxy
+ * can rebuild the exact same value plus per-page structured-analytics
+ * sources without ever dropping a directive.
  */
 function buildCsp(): { key: string; value: string } {
-  const frameAncestors =
-    process.env.DEMO_MODE === "true" && process.env.DEMO_FRAME_ORIGIN
-      ? `frame-ancestors 'self' ${process.env.DEMO_FRAME_ORIGIN}`
-      : "frame-ancestors 'self'";
-
   // React dev mode uses eval() for stack reconstruction. Production never does.
   const isDev = process.env.NODE_ENV === "development";
 
@@ -55,34 +50,19 @@ function buildCsp(): { key: string; value: string } {
   //   EXTRA_SCRIPT_SRC=plausible.io umami.is matomo.example.com
   const extraScriptSrc = (process.env.EXTRA_SCRIPT_SRC || "")
     .split(/\s+/)
-    .filter(Boolean)
-    .join(" ");
+    .filter(Boolean);
 
   return {
     key: "Content-Security-Policy",
-    value: [
-      "default-src 'self'",
-      `script-src 'self' 'unsafe-inline'${isDev ? " 'unsafe-eval'" : ""}${extraScriptSrc ? ` ${extraScriptSrc}` : ""}`,
-      "style-src 'self' 'unsafe-inline'",
-      "img-src 'self' data: blob: https:",
-      // Media (background videos) — same trust model as img-src: operators
-      // hotlink from arbitrary https CDNs (Mixkit, etc.). Without this,
-      // default-src 'self' silently blocks cross-origin <video> and the
-      // gradient fallback paints instead.
-      "media-src 'self' https: blob:",
-      "font-src 'self' data:",
-      "connect-src 'self'",
-      // Embed iframes (#13 registry): players inline + click-to-open dialogs.
-      // Location popup maps (#93): the keyless embed lives on maps.google.com
-      // but redirects to www.google.com to serve tiles — both must be allowed.
-      // New providers (embed follow-up): odysee.com (inline), www.tiktok.com,
-      // cal.com, docs.google.com (Forms) and tally.so (click-to-open modals).
-      "frame-src 'self' https://www.youtube-nocookie.com https://open.spotify.com https://player.vimeo.com https://w.soundcloud.com https://bandcamp.com https://maps.google.com https://www.google.com https://odysee.com https://www.tiktok.com https://cal.com https://docs.google.com https://tally.so",
-      frameAncestors,
-      "base-uri 'self'",
-      "form-action 'self'",
-      "object-src 'none'",
-    ].join("; "),
+    value: buildCspValue({
+      // DEMO_MODE=true relaxes frame-ancestors to allow embedding from the
+      // marketing origin (the live demo iframe) — normal mode keeps 'self'.
+      ...(process.env.DEMO_MODE === "true" && process.env.DEMO_FRAME_ORIGIN
+        ? { frameAncestors: process.env.DEMO_FRAME_ORIGIN }
+        : {}),
+      dev: isDev,
+      extraScriptSrc,
+    }),
   };
 }
 

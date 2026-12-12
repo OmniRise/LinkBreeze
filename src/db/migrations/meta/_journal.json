@@ -350,6 +350,13 @@
       "when": 1966777762700,
       "tag": "0049_calendar_links",
       "breakpoints": true
+    },
+    {
+      "idx": 50,
+      "version": "6",
+      "when": 1966777762800,
+      "tag": "0050_structured_analytics",
+      "breakpoints": true
     }
   ]
 }

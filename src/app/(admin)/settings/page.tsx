@@ -30,6 +30,7 @@ import {
 } from "@/server/queries/notifications";
 import { maybeEmitWeeklyDigest } from "@/server/notifications/instance-events";
 import { QrCard } from "./qr-card";
+import { AnalyticsProviderCard, AnalyticsDefaultCard } from "./analytics-card";
 import { ApiKeyCard } from "./api-key-card";
 import { GeneralTab, IntegrationTab, AppearanceTab, CustomCssCard } from "./settings-tab-forms";
 import { OgImageCard } from "./og-image-card";
@@ -82,7 +83,7 @@ export default async function SettingsPage({
     activePage = defaultPage ?? allPages[0];
   }
 
-  const [themes, active, updateCheckEnabled, retentionDays, consentText, subscribers, searchEngineHidden, abAutoPromote] = await Promise.all([
+  const [themes, active, updateCheckEnabled, retentionDays, consentText, subscribers, searchEngineHidden, abAutoPromote, analyticsDefaultProvider, analyticsDefaultConfig] = await Promise.all([
     getAllThemes(),
     getActiveTheme(),
     isUpdateCheckEnabled(),
@@ -92,6 +93,9 @@ export default async function SettingsPage({
     getSetting("searchEngineHidden"),
     // #81 E.1: auto-promotion toggle (settings KV, default off).
     getSetting(AB_AUTO_PROMOTE_SETTING),
+    // Structured analytics (v1.7): instance-wide default provider.
+    getSetting("analyticsDefaultProvider"),
+    getSetting("analyticsDefaultConfig"),
   ]);
 
   const slug = activePage?.slug || "u";
@@ -227,6 +231,25 @@ export default async function SettingsPage({
                 emailCapture={activePage?.emailCapture ?? false}
                 shareEnabled={activePage?.shareEnabled ?? false}
               />
+              {/* Structured analytics (v1.7): per-page provider + config.
+                  Instance-admin gated — provider scripts are page-injected. */}
+              {canManageInstance && activePage ? (
+                <AnalyticsProviderCard
+                  pageId={activePage.id}
+                  slug={activePage.slug}
+                  provider={activePage.analyticsProvider || ""}
+                  configRaw={activePage.analyticsProviderConfig ?? null}
+                />
+              ) : null}
+              {/* Structured analytics (v1.7): instance-wide default that
+                  pages inherit when their own selection is empty. */}
+              {canManageInstance ? (
+                <AnalyticsDefaultCard
+                  slug={slug}
+                  provider={analyticsDefaultProvider || ""}
+                  configRaw={analyticsDefaultConfig || null}
+                />
+              ) : null}
               {/* Webhook notifications (#13) — per-page milestone webhooks */}
               {activePage ? (
                 <NotificationsCard

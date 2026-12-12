@@ -169,6 +169,75 @@ describe("updatePageAction", () => {
     expect(mocks.updatePage).toHaveBeenCalledWith(1, expect.objectContaining({ analyticsScript: "<script>a()</script>" }));
   });
 
+  // ── Structured analytics (v1.7): per-page provider + config ──────────────
+
+  it("stores the NORMALIZED provider config JSON", async () => {
+    const res = await updatePageAction(fd({
+      pageId: "1",
+      analyticsProvider: "ga4",
+      analyticsProviderConfig: JSON.stringify({ measurementId: "g-abcd1234", junk: "strip-me" }),
+    }));
+    expect(res.success).toBe(true);
+    expect(mocks.updatePage).toHaveBeenCalledWith(1, expect.objectContaining({
+      analyticsProvider: "ga4",
+      analyticsProviderConfig: '{"measurementId":"G-ABCD1234"}',
+    }));
+  });
+
+  it("rejects an invalid provider config with the registry message", async () => {
+    const res = await updatePageAction(fd({
+      pageId: "1",
+      analyticsProvider: "ga4",
+      analyticsProviderConfig: JSON.stringify({ measurementId: "not-a-id" }),
+    }));
+    expect(res.success).toBe(false);
+    expect(mocks.updatePage).not.toHaveBeenCalled();
+  });
+
+  it("rejects broken config JSON", async () => {
+    const res = await updatePageAction(fd({ pageId: "1", analyticsProvider: "plausible", analyticsProviderConfig: "{oops" }));
+    expect(res.success).toBe(false);
+    expect(mocks.updatePage).not.toHaveBeenCalled();
+  });
+
+  it("rejects unknown provider ids", async () => {
+    const res = await updatePageAction(fd({ pageId: "1", analyticsProvider: "hostile-cdn", analyticsProviderConfig: "{}" }));
+    expect(res.success).toBe(false);
+    expect(mocks.updatePage).not.toHaveBeenCalled();
+  });
+
+  it("clears the stored config when the provider is switched to off", async () => {
+    const res = await updatePageAction(fd({ pageId: "1", analyticsProvider: "off", analyticsProviderConfig: '{"measurementId":"G-OLD1234"}' }));
+    expect(res.success).toBe(true);
+    expect(mocks.updatePage).toHaveBeenCalledWith(1, expect.objectContaining({
+      analyticsProvider: "off",
+      analyticsProviderConfig: null,
+    }));
+  });
+
+  it("maps an empty config string to NULL (cleared)", async () => {
+    const res = await updatePageAction(fd({ pageId: "1", analyticsProvider: "", analyticsProviderConfig: "" }));
+    expect(res.success).toBe(true);
+    expect(mocks.updatePage).toHaveBeenCalledWith(1, expect.objectContaining({
+      analyticsProvider: "",
+      analyticsProviderConfig: null,
+    }));
+  });
+
+  it("refuses analyticsProvider fields from a non-instance-admin", async () => {
+    mocks.getSession.mockResolvedValue({ userId: 2, username: "member", exp: Date.now() + 60000, pv: 1 });
+    mocks.getPageById.mockResolvedValue({ id: 1, slug: "home", userId: 2 });
+    const res = await updatePageAction(fd({ pageId: "1", analyticsProvider: "ga4", analyticsProviderConfig: '{"measurementId":"G-ABCD1234"}' }));
+    expect(res.success).toBe(false);
+    expect(mocks.updatePage).not.toHaveBeenCalled();
+  });
+
+  it("leaves analytics fields untouched when the form omits them", async () => {
+    const res = await updatePageAction(fd({ pageId: "1", footerText: "Footer only" }));
+    expect(res.success).toBe(true);
+    expect(mocks.updatePage).toHaveBeenCalledWith(1, { footerText: "Footer only" });
+  });
+
   it("passes isDefault=true through to the query layer", async () => {
     const res = await updatePageAction(fd({ pageId: "3", isDefault: "true" }));
     expect(res.success).toBe(true);

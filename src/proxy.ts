@@ -16,6 +16,8 @@ import {
   getDomainScopeMap,
   markDomainActive,
 } from "@/server/domains";
+import { applyAnalyticsCspHeaders } from "@/server/analytics-csp";
+import { decodeSlugParam } from "@/lib/link-slug";
 
 /**
  * The Next.js 16 proxy (formerly "middleware"). Runs on the Node.js runtime,
@@ -163,7 +165,12 @@ export async function proxy(request: NextRequest) {
           new URL(decision.rewritePath + request.nextUrl.search, request.url),
           { request: { headers: requestHeaders } },
         );
-        return rewritten;
+        // Structured analytics (v1.7): the rewritten path IS the page slug —
+        // extend the page's CSP with its provider's hosts (best-effort).
+        return applyAnalyticsCspHeaders(
+          rewritten,
+          decodeSlugParam(decision.rewritePath.replace(/^\/+/, "").split("/")[0]),
+        );
       }
       case "pass":
         break;
@@ -216,7 +223,14 @@ export async function proxy(request: NextRequest) {
     return NextResponse.redirect(loginUrl);
   }
 
-  return next();
+  // Structured analytics (v1.7): single-segment public slugs get their page's
+  // provider hosts appended to the CSP (best-effort; nested paths render the
+  // privacy/404 surfaces which never inject provider scripts).
+  const response = next();
+  if (!pathname.slice(1).includes("/")) {
+    return applyAnalyticsCspHeaders(response, decodeSlugParam(pathname.slice(1)));
+  }
+  return response;
 }
 
 export const config = {
