@@ -4,6 +4,14 @@ import { headers } from "next/headers";
 import { notFound } from "next/navigation";
 import { LucideIcon } from "@/components/public/LucideIcon";
 import { countTitle, formatCount, isSocialProofMode, isSocialProofPlacement, shouldShowBadge } from "@/lib/social-proof";
+import { buildElementNode } from "@/components/public/elements/registry";
+import type { ElementRenderContext } from "@/components/public/elements/contract";
+import {
+  emailCaptureToElement,
+  formToElement,
+  linkToElement,
+  sectionToHeaderElement,
+} from "@/components/public/elements/adapters";
 import {
   getPageBySlug,
   getActiveLinks,
@@ -23,14 +31,7 @@ import { getDomainPolicy, getServingBindingForHost } from "@/server/domains";
 import { normalizeHost } from "@/lib/host-routing";
 import { maybeRunScheduledBackup } from "@/server/backup-scheduler";
 import { ProfileHeader } from "@/components/public/ProfileHeader";
-import { LinkCard } from "@/components/public/LinkCard";
-import { DividerElement } from "@/components/public/DividerElement";
-import { EmbedWidget } from "@/components/public/EmbedWidget";
-import { EmailCapture } from "@/components/public/EmailCapture";
-import { FormBar } from "@/components/public/FormBar";
-import { FormBlock } from "@/components/public/FormBlock";
 import { getFormsForPageWithFields } from "@/server/queries/forms";
-import { SectionHeader } from "@/components/public/SectionHeader";
 import { getSetting } from "@/server/queries";
 import { SocialIcons } from "@/components/public/SocialIcons";
 import { ShareBlock } from "@/components/public/ShareBlock";
@@ -389,6 +390,22 @@ export default async function PublicPage({ params, searchParams }: PageProps) {
     },
   };
 
+  // Element contract (src/components/public/elements/): every flow and
+  // footer element renders through the registry. The stagger delay resolves
+  // per item at JSX-construction time, so the renderers see the exact delay
+  // the pre-contract flow computed for the same slot.
+  const elementDelay = { value: 0 };
+  const elementContext: ElementRenderContext = {
+    theme: themeInput,
+    animationType: theme?.animationType || "lift",
+    animate,
+    requestHost,
+    pageSlug: slug,
+    socialProof: spSocialProofForCards,
+    autoOpenFormId: typeof sp.fs === "string" ? sp.fs : null,
+    delayFor: () => elementDelay.value,
+  };
+
   return (
     <>
       {useAurora ? <AuroraBackground /> : null}
@@ -487,14 +504,8 @@ export default async function PublicPage({ params, searchParams }: PageProps) {
               pageForms
                 .filter((f) => (f.form.sectionId ?? null) === sectionId)
                 .sort((a, b) => a.form.orderIndex - b.form.orderIndex);
-            const renderForm = (f: (typeof pageForms)[number]) => (
-              <FormBar
-                key={f.form.id}
-                form={f.form}
-                fields={f.fields}
-                autoOpen={sp.fs === String(f.form.id)}
-              />
-            );
+            const renderForm = (f: (typeof pageForms)[number]) =>
+              buildElementNode(formToElement(f), elementContext);
             const hasContent = activeLinks.length > 0 || pageForms.length > 0;
             if (!hasContent) {
               return (
@@ -530,51 +541,14 @@ export default async function PublicPage({ params, searchParams }: PageProps) {
                 {groups.map((group, gi) => {
                   const groupForms = formsFor(group.section?.id ?? null);
                   const items = [
-                    ...group.links.map((link, li) => ({
-                      order: link.orderIndex ?? 0,
-                      node: link.type === "embed" ? (
-                        <EmbedWidget
-                          key={link.id}
-                          url={link.url}
-                          title={link.title}
-                          linkId={link.id}
-                          index={0}
-                          baseDelayMs={delays[gi]?.links[li] ?? 0}
-                          animationType={theme?.animationType || "lift"}
-                          theme={themeInput}
-                          requestHost={requestHost}
-                        />
-                      ) : link.type === "divider" ? (
-                        <DividerElement
-                          key={link.id}
-                          link={link}
-                          index={0}
-                          baseDelayMs={delays[gi]?.links[li] ?? 0}
-                          theme={themeInput}
-                        />
-                      ) : (
-                        <LinkCard
-                          key={link.id}
-                          link={link}
-                          index={0}
-                          baseDelayMs={delays[gi]?.links[li] ?? 0}
-                          theme={themeInput}
-                          pageSlug={slug}
-                          socialProof={spSocialProofForCards}
-                        />
-                      ),
-                    })),
-                    ...groupForms.map((f) => ({
-                      order: f.form.orderIndex ?? 0,
-                      node: (
-                        <FormBar
-                          key={f.form.id}
-                          form={f.form}
-                          fields={f.fields}
-                          autoOpen={sp.fs === String(f.form.id)}
-                        />
-                      ),
-                    })),
+                    ...group.links.map((link, li) => {
+                      const el = linkToElement(link);
+                      return { order: el.position.orderIndex, delay: delays[gi]?.links[li] ?? 0, el };
+                    }),
+                    ...groupForms.map((f) => {
+                      const el = formToElement(f);
+                      return { order: el.position.orderIndex, delay: 0, el };
+                    }),
                   ].sort((a, b) => a.order - b.order);
 
                   return (
@@ -582,16 +556,19 @@ export default async function PublicPage({ params, searchParams }: PageProps) {
                       key={group.section?.id ?? "uncategorized"}
                       style={{ marginBottom: "calc(var(--lb-spacing) * 1.5)" }}
                     >
-                      {group.section ? (
-                        <SectionHeader
-                          section={group.section}
-                          delayMs={delays[gi]?.header ?? 0}
-                          animationType={animate ? (theme?.animationType || "lift") : "none"}
-                          alignment={themeInput.alignment as "left" | "center" | "right" | undefined}
-                        />
-                      ) : null}
+                      {group.section
+                        ? (() => {
+                            elementDelay.value = delays[gi]?.header ?? 0;
+                            return buildElementNode(sectionToHeaderElement(group.section), elementContext);
+                          })()
+                        : null}
                       {items.map((item, ii) => (
-                        <React.Fragment key={ii}>{item.node}</React.Fragment>
+                        <React.Fragment key={ii}>
+                          {(() => {
+                            elementDelay.value = item.delay;
+                            return buildElementNode(item.el, elementContext);
+                          })()}
+                        </React.Fragment>
                       ))}
                     </section>
                   );
@@ -613,27 +590,14 @@ export default async function PublicPage({ params, searchParams }: PageProps) {
 
         {page.emailCapture || page.shareEnabled || footerForms.length > 0 ? (
           <div className="lb-footer-zone" data-lb-footer-zone>
-            {page.emailCapture ? (
-              <EmailCapture consentText={await getSetting("consentText")} />
-            ) : null}
+            {page.emailCapture
+              ? buildElementNode(
+                  emailCaptureToElement(await getSetting("consentText")),
+                  elementContext,
+                )
+              : null}
 
-            {footerForms.map((f) =>
-              f.form.displayMode === "inline" ? (
-                <FormBlock
-                  key={f.form.id}
-                  form={f.form}
-                  fields={f.fields}
-                  success={sp.fs === String(f.form.id)}
-                />
-              ) : (
-                <FormBar
-                  key={f.form.id}
-                  form={f.form}
-                  fields={f.fields}
-                  autoOpen={sp.fs === String(f.form.id)}
-                />
-              ),
-            )}
+            {footerForms.map((f) => buildElementNode(formToElement(f), elementContext))}
 
             {page.shareEnabled ? (
               <ShareBlock

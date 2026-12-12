@@ -850,7 +850,13 @@ describe("public surface A/B transparency (#81 E.113)", () => {
     }
 
     // The winner path: current row value -> card -> /go recorder.
-    expect(page).toContain("url={link.url}");
+    // (Element interface: the embed tile's url rides the element config,
+    // lifted from the CURRENT row in elements/adapters.ts; page.tsx renders
+    // through elements/registry.tsx and no longer inlines the JSX.)
+    const registry = readFileSync(resolve(compDir, "elements/registry.tsx"), "utf8");
+    const adapters = readFileSync(resolve(compDir, "elements/adapters.ts"), "utf8");
+    expect(adapters).toContain("url: row.url");
+    expect(registry).toContain("url={config.url}");
     const card = readFileSync(resolve(compDir, "build-link-card.ts"), "utf8");
     expect(card).toContain("const rawUrl = link.url");
     expect(card).toContain("/go/");
