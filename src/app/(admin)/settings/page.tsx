@@ -21,6 +21,7 @@ import { formatTimeOfDay } from "@/lib/backup-schedule";
 import { parseQrStyle } from "@/lib/qr-style";
 import { getSession } from "@/lib/auth";
 import { getUserById } from "@/server/queries";
+import { getFormsForPageWithFields } from "@/server/queries/forms";
 import { getApiKeyRecord } from "@/server/api-keys";
 import { getApiUsage } from "@/lib/api-usage";
 import { QrCard } from "./qr-card";
@@ -76,12 +77,19 @@ export default async function SettingsPage({
     activePage = defaultPage ?? allPages[0];
   }
 
-  const [themes, active, updateCheckEnabled, retentionDays, consentText, subscribers, searchEngineHidden, abAutoPromote, analyticsDefaultProvider, analyticsDefaultConfig] = await Promise.all([
+  const [themes, active, updateCheckEnabled, retentionDays, subscribeFormId, subscribers, searchEngineHidden, abAutoPromote, analyticsDefaultProvider, analyticsDefaultConfig] = await Promise.all([
     getAllThemes(),
     getActiveTheme(),
     isUpdateCheckEnabled(),
     getAnalyticsRetentionDays(),
-    getSetting("consentText"),
+    // Email capture V2: the active page's subscribe-kind form id for the
+    // "Manage subscribe form" link (consentText setting no longer surfaced
+    // here — the form description is its editor).
+    activePage
+      ? getFormsForPageWithFields(activePage.id).then((forms) =>
+          forms.find((f) => f.form.kind === "subscribe")?.form.id ?? null,
+        )
+      : Promise.resolve(null),
     getAllSubscribers(),
     getSetting("searchEngineHidden"),
     // #81 E.1: auto-promotion toggle (settings KV, default off).
@@ -204,7 +212,7 @@ export default async function SettingsPage({
               <IntegrationTab
                 pageId={activePage?.id}
                 slug={slug}
-                consentText={consentText}
+                subscribeFormId={subscribeFormId}
                 emailCapture={activePage?.emailCapture ?? false}
                 shareEnabled={activePage?.shareEnabled ?? false}
               />

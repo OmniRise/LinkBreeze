@@ -28,6 +28,7 @@ import {
   getProfile,
   getSetting,
   getSubscriberCount,
+  getRecentSubscribers,
   getCapabilitiesForUser,
   type AnalyticsRange,
   type BreakdownEntry,
@@ -354,6 +355,9 @@ export default async function DashboardPage({
   // Instance-wide number → instance admins only (#124).
   const subscriberCount =
     canManageInstance && activePage?.emailCapture ? await getSubscriberCount() : 0;
+  // Email capture V2: the last 5 signups ride inline under the count chip.
+  const recentSubscribers =
+    subscriberCount > 0 ? await getRecentSubscribers(5) : [];
   const viewSpark = stats.viewsPerDay.map((d) => d.views);
   const clickSpark = stats.viewsPerDay.map((d) => d.clicks);
 
@@ -451,14 +455,35 @@ export default async function DashboardPage({
         </div>
         <div className="flex flex-wrap items-center gap-2">
           {subscriberCount > 0 && (
-            <Link
-              href="/settings?tab=data"
-              title={t("subscribersTitle")}
-              className="inline-flex items-center gap-1.5 rounded-lg px-2 py-1.5 text-xs text-muted-foreground transition-colors hover:text-foreground"
-            >
-              <Mail className="size-3.5" />
-              {t("subscribersLink", { count: subscriberCount })}
-            </Link>
+            <div className="flex flex-col items-end gap-1">
+              <Link
+                href="/settings?tab=data"
+                title={t("subscribersTitle")}
+                className="inline-flex items-center gap-1.5 rounded-lg px-2 py-1.5 text-xs text-muted-foreground transition-colors hover:text-foreground"
+              >
+                <Mail className="size-3.5" />
+                {t("subscribersLink", { count: subscriberCount })}
+              </Link>
+              {recentSubscribers.length > 0 ? (
+                <div className="flex max-w-full flex-wrap items-center justify-end gap-1.5 text-xs text-muted-foreground">
+                  <span>{t("recentSignups")}</span>
+                  {recentSubscribers.map((s) => (
+                    <span
+                      key={s.id}
+                      title={s.source ? `${s.email} — ${s.source}` : s.email}
+                      className="inline-flex max-w-full items-center gap-1 rounded-md border border-border px-1.5 py-0.5"
+                    >
+                      <span className="max-w-[14rem] truncate">{s.email}</span>
+                      {s.source ? (
+                        <span className="max-w-[10rem] truncate rounded bg-muted px-1 text-[10px]">
+                          {s.source}
+                        </span>
+                      ) : null}
+                    </span>
+                  ))}
+                </div>
+              ) : null}
+            </div>
           )}
           <a
             href={`/api/analytics/export?range=${range}&metric=views`}

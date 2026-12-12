@@ -4,6 +4,7 @@ import * as React from "react";
 import { localizeActionError } from "@/lib/action-error-i18n";
 import { useTranslations } from "next-intl";
 import { useRouter } from "next/navigation";
+import Link from "next/link";
 import Image from "next/image";
 import { ExternalLink, Eye, EyeOff } from "lucide-react";
 import { Switch } from "@/components/ui/switch";
@@ -486,7 +487,8 @@ function SearchVisibilityCard({
 interface IntegrationTabProps {
   pageId?: number;
   slug: string;
-  consentText: string | null;
+  /** Email capture V2: the page's subscribe-kind form (/forms/<id>), if any. */
+  subscribeFormId: number | null;
   emailCapture: boolean;
   shareEnabled: boolean;
 }
@@ -494,7 +496,7 @@ interface IntegrationTabProps {
 export function IntegrationTab({
   pageId,
   slug,
-  consentText,
+  subscribeFormId,
   emailCapture,
   shareEnabled,
 }: IntegrationTabProps) {
@@ -573,34 +575,31 @@ export function IntegrationTab({
             label={t("emailCapture")}
             hint={tInt.rich("emailCaptureHintRich", {})}
           >
-            <label className="flex items-center gap-2 text-sm">
-              <Switch
-                checked={emailEnabled}
-                onCheckedChange={(v) => {
-                  setEmailEnabled(v);
-                  schedule();
-                }}
-              />
-              {emailEnabled ? t("enabled") : t("disabled")}
-            </label>
+            <div className="flex flex-wrap items-center gap-3">
+              <label className="flex items-center gap-2 text-sm">
+                <Switch
+                  checked={emailEnabled}
+                  onCheckedChange={(v) => {
+                    setEmailEnabled(v);
+                    schedule();
+                  }}
+                />
+                {emailEnabled ? t("enabled") : t("disabled")}
+              </label>
+              {/* Email capture V2: the footer capture is a builder-editable
+                  subscribe form; the consent-text settings field is gone (the
+                  form description is the editor now). */}
+              {emailEnabled && subscribeFormId ? (
+                <Link
+                  href={`/forms/${subscribeFormId}`}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-border px-2.5 py-1 text-xs font-medium transition-colors hover:bg-muted"
+                >
+                  <ExternalLink className="size-3.5" />
+                  {t("manageSubscribeForm")}
+                </Link>
+              ) : null}
+            </div>
           </FormField>
-
-          {emailEnabled ? (
-          <FormField
-            label={t("consentText")}
-            htmlFor="consentText"
-            hint={tInt.rich("consentHintRich", { em: (chunk) => <em>{chunk}</em> })}
-          >
-            <Input
-              id="consentText"
-              name="consentText"
-              defaultValue={consentText || ""}
-              maxLength={500}
-              placeholder={t("consentPlaceholder")}
-              onChange={() => schedule()}
-            />
-          </FormField>
-          ) : null}
 
           <FormField
             label={t("shareBlock")}

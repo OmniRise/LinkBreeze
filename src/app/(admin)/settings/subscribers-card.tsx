@@ -78,6 +78,7 @@ export function SubscribersCard({
                   <th className="px-3 py-2 text-left font-medium">{t("colEmail")}</th>
                   <th className="px-3 py-2 text-left font-medium">{t("colSubscribed")}</th>
                   <th className="px-3 py-2 text-left font-medium">{t("colConsent")}</th>
+                  <th className="px-3 py-2 text-left font-medium">{t("colSource")}</th>
                 </tr>
               </thead>
               <tbody>
@@ -93,6 +94,13 @@ export function SubscribersCard({
                     </td>
                     <td className="px-3 py-2 text-muted-foreground">
                       {s.consentAt ? t("consentYes") : t("notAvailable")}
+                    </td>
+                    <td className="px-3 py-2 text-muted-foreground">
+                      {s.source ? (
+                        <span className="rounded bg-muted px-1.5 py-0.5 text-xs">{s.source}</span>
+                      ) : (
+                        t("notAvailable")
+                      )}
                     </td>
                   </tr>
                 ))}

@@ -248,6 +248,7 @@ const en = {
     importExisting: "Import your existing page",
     subscribersLink: "{count, plural, one {# subscriber} other {# subscribers}}",
     subscribersTitle: "Email subscribers — opens Settings → Data",
+    recentSignups: "Recent signups:",
     exportCsv: "Export CSV",
     viewsLabel: "Views",
     clicksLabel: "Clicks",
@@ -1076,10 +1077,7 @@ privacyPlaceholder: "# Privacy Policy\n\nThis page uses privacy-respecting analy
       customCssHintRich: "Raw CSS injected into a <code>&lt;style&gt;</code> tag on your public page.",
       emailCapture: "Email subscription",
       emailCaptureHintRich: "Show an email signup form at the bottom of your public page. Subscribers are stored in your database and can be exported as CSV.",
-      consentText: "Email consent text",
-      consentHintRich: "Shown next to the consent checkbox on your email signup form. Leave empty for the default: <em>I agree to receive emails and understand I can unsubscribe at any time.</em>",
-      consentPlaceholder:
-        "I agree to receive emails and understand I can unsubscribe at any time.",
+      manageSubscribeForm: "Manage subscribe form",
       enabled: "Enabled",
       disabled: "Disabled",
       save: "Save integration settings",
@@ -1240,6 +1238,7 @@ privacyPlaceholder: "# Privacy Policy\n\nThis page uses privacy-respecting analy
       colEmail: "Email",
       colSubscribed: "Subscribed",
       colConsent: "Consent",
+      colSource: "Source",
     },
 
     backups: {
