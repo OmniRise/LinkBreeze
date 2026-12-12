@@ -53,6 +53,7 @@ import { previewOgData } from "@/server/actions/og-preview";
 import { uploadLinkImage } from "@/server/actions/uploads";
 import { AbTestEditor } from "./ab-test-editor";
 import { GuardianPanel } from "./guardian-panel";
+import { TagsPanel } from "./tags-panel";
 import { CardPreview, PopupBodyPreview } from "./card-preview";
 import {
   loadLinkDraft,
@@ -81,6 +82,8 @@ export interface LinkDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   editing?: LinkRow | null;
+  /** The editing row's stored tags (v1.7) — seeds the inline TagsPanel. */
+  editingTags?: string[];
   pageId?: number;
   sections?: LinkSectionRow[];
   /** Page's resolved theme row — drives the 1:1 live card preview. */
@@ -232,7 +235,7 @@ function SlugField({
   );
 }
 
-export function LinkDialog({ open, onOpenChange, editing, pageId, sections = [], pageTheme, pageSlug, onSaved }: LinkDialogProps) {
+export function LinkDialog({ open, onOpenChange, editing, editingTags = [], pageId, sections = [], pageTheme, pageSlug, onSaved }: LinkDialogProps) {
   const t = useTranslations("linksPage");
   const tCommon = useTranslations("common");
   const [pending, startTransition] = React.useTransition();
@@ -1106,6 +1109,16 @@ export function LinkDialog({ open, onOpenChange, editing, pageId, sections = [],
                   change detection old-vs-new, and the safe-fallback toggle.
                   Editing + non-divider only (nothing to check otherwise). */}
               {editing && !isDivider ? <GuardianPanel link={editing} /> : null}
+
+              {/* Link tags (v1.7): free-form inline editor. Create + edit,
+                  non-divider only (a divider carries no tags). Remounts with
+                  the dialog session so state resets between rows. */}
+              {!isDivider ? (
+                <TagsPanel
+                  key={sessionKey}
+                  initialTags={sessionKey === "closed" ? [] : editingTags}
+                />
+              ) : null}
 
               {/* Advanced disclosure: slug, icon, UTM, A/B, schedule — the
                   settings a simple link never touches. Collapsed by default

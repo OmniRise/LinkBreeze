@@ -73,6 +73,10 @@ vi.mock("@/server/queries", () => ({
 
 import { createLink, updateLink, deleteLink, createDivider, reorderLinks } from "@/server/actions/links";
 
+// Link tags (v1.7): the links actions import the tags query module — keep the
+// real @/db out of these unit tests.
+vi.mock("@/server/queries/tags", () => ({ setLinkTags: vi.fn(async () => {}) }));
+
 function makeFormData(data: Record<string, string>): FormData {
   const fd = new FormData();
   for (const [k, v] of Object.entries(data)) fd.set(k, v);

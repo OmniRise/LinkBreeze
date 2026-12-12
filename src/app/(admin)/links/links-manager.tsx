@@ -18,7 +18,7 @@ import {
   verticalListSortingStrategy,
 } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
-import { Plus, DownloadCloud, FolderOpen, GripVertical, Pencil, Trash2, Minus } from "lucide-react";
+import { Plus, DownloadCloud, FolderOpen, GripVertical, Pencil, Trash2, Minus, Tag, X } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { reorderContent } from "@/server/actions/sections";
 import { setFormPositionAction } from "@/server/actions/forms";
@@ -163,6 +163,7 @@ export function LinksManager({
   pageTheme,
   pageSlug,
   forms,
+  tagsByLink = {},
 }: {
   initialLinks: LinkRow[];
   sections: LinkSectionRow[];
@@ -178,6 +179,8 @@ export function LinksManager({
     orderIndex: number;
     submissionCount: number;
   }>;
+  /** v1.7 link tags: linkId (as string) -> canonical tag list. */
+  tagsByLink?: Record<string, string[]>;
 }) {
   const t = useTranslations("linksPage");
   const { reload: reloadPreview } = usePreview();
@@ -219,16 +222,50 @@ export function LinksManager({
     useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
   );
 
+  // ─── Tag filter chips (v1.7) ──────────────────────────────────────────
+  // Multi-select UNION semantics: a link matches when it carries AT LEAST
+  // ONE of the selected tags (OR) — the common tag-filter convention. An
+  // empty selection = no tag filtering. Counts come from the CURRENT page's
+  // links (tags themselves are instance-wide across all pages).
+  const [selectedTags, setSelectedTags] = React.useState<string[]>([]);
+  const filterActive = selectedTags.length > 0;
+  const tagsOf = (linkId: number): string[] => tagsByLink[String(linkId)] ?? [];
+  const tagCounts = React.useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const l of items) {
+      for (const tag of tagsByLink[String(l.id)] ?? []) {
+        counts.set(tag, (counts.get(tag) ?? 0) + 1);
+      }
+    }
+    return [...counts.entries()].sort(
+      (a, b) => b[1] - a[1] || a[0].localeCompare(b[0]),
+    );
+  }, [items, tagsByLink]);
+  const toggleTag = (tag: string) => {
+    setSelectedTags((prev) =>
+      prev.includes(tag) ? prev.filter((t2) => t2 !== tag) : [...prev, tag],
+    );
+  };
+  // Filter preserves the underlying order, so sections/groups keep their
+  // shape while filtered.
+  const visibleItems = filterActive
+    ? items.filter((l) => tagsOf(l.id).some((tag) => selectedTags.includes(tag)))
+    : items;
+
   // Current visual order, flattened across groups in render order.
   // dropEmpty=false keeps empty sections visible as drop targets.
   const groups = React.useMemo(
-    () => groupLinksBySection(items, sectionList, false),
-    [items, sectionList],
+    () => groupLinksBySection(visibleItems, sectionList, false),
+    [visibleItems, sectionList],
   );
 
   const handleDragEnd = async (event: DragEndEvent) => {
     const { active, over } = event;
     if (!over || active.id === over.id) return;
+    // While a tag filter is active the visible list is a subset — a drag
+    // would rebuild the FULL order from partial coordinates and scramble
+    // hidden links. Reordering is disabled until the selection clears.
+    if (filterActive) return;
 
     const activeId = String(active.id);
     const overId = String(over.id);
@@ -430,6 +467,50 @@ export function LinksManager({
         </div>
       </div>
 
+      {/* Tag filter chips (v1.7): hidden until the page's links carry tags. */}
+      {tagCounts.length > 0 ? (
+        <div
+          className="flex flex-wrap items-center gap-1.5"
+          role="group"
+          aria-label={t("filterTagsAria")}
+        >
+          <Tag aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />
+          {tagCounts.map(([tag, count]) => {
+            const selected = selectedTags.includes(tag);
+            return (
+              <button
+                key={tag}
+                type="button"
+                aria-pressed={selected}
+                aria-label={t("filterChipAria", { tag })}
+                onClick={() => toggleTag(tag)}
+                className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-medium transition-colors ${
+                  selected
+                    ? "border-violet-bright/60 bg-violet/15 text-foreground"
+                    : "border-border bg-accent/50 text-muted-foreground hover:text-foreground"
+                }`}
+              >
+                {tag}
+                <span className="rounded-full bg-muted px-1.5 text-[10px] text-muted-foreground">
+                  {count}
+                </span>
+              </button>
+            );
+          })}
+          {filterActive ? (
+            <button
+              type="button"
+              onClick={() => setSelectedTags([])}
+              aria-label={t("filterClearAria")}
+              className="inline-flex items-center gap-1 rounded-full px-2 py-1 text-xs text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+            >
+              <X aria-hidden className="size-3" />
+              {t("filterClear")}
+            </button>
+          ) : null}
+        </div>
+      ) : null}
+
       {!hasAnyContent ? (
         <Card>
           <CardContent className="flex flex-col items-center gap-3 py-12 text-center">
@@ -534,6 +615,7 @@ export function LinksManager({
           );
         }}
         editing={editing}
+        editingTags={editing ? tagsOf(editing.id) : []}
         pageId={pageId}
         sections={sectionList}
         pageTheme={pageTheme}

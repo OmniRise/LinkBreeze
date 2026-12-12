@@ -49,6 +49,10 @@ import {
   promoteAbVariant,
   removeAbTest,
 } from "@/server/actions/links";
+
+// Link tags (v1.7): the links actions import the tags query module — keep the
+// real @/db out of these unit tests.
+vi.mock("@/server/queries/tags", () => ({ setLinkTags: vi.fn(async () => {}) }));
 import { parseAbConfig, serializeAbConfig, type AbConfig } from "@/lib/ab-test";
 import { computeAbEditorInitial } from "@/app/(admin)/links/components/ab-test-editor";
 

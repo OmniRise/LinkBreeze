@@ -6,6 +6,7 @@ import {
   getThemeById,
   getActiveTheme,
 } from "@/server/queries";
+import { getTagsForLinks } from "@/server/queries/tags";
 import { getFormsForPageWithFields } from "@/server/queries/forms";
 import { getSubmissionCount } from "@/server/queries/forms";
 import { LinksManager } from "./links-manager";
@@ -52,11 +53,17 @@ export default async function LinksPage({
     })),
   );
 
+  // v1.7 link tags: one map for the chip filter row + the dialog's editor.
+  const tagsMap = await getTagsForLinks(links.map((l) => l.id));
+  const tagsByLink: Record<string, string[]> = {};
+  for (const [linkId, tags] of tagsMap) tagsByLink[String(linkId)] = tags;
+
   return (
     <LinksManager
       initialLinks={links}
       sections={sections}
       forms={forms}
+      tagsByLink={tagsByLink}
       pageId={activePage.id}
       pageTheme={pageTheme}
       pageSlug={activePage.slug}

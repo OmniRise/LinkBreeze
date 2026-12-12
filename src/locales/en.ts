@@ -261,6 +261,15 @@ const en = {
   },
 
   linksPage: {
+  tagsTitle: "Tags",
+  tagsHint: "Free-form labels to organize links. A tag is created the first time you use it.",
+  tagsPlaceholder: "Add a tag…",
+  tagsRemoveAria: "Remove tag {tag}",
+  tagsCapReached: "A link can hold at most {count} tags.",
+  filterTagsAria: "Filter links by tag",
+  filterChipAria: "Filter by tag {tag}",
+  filterClear: "Clear",
+  filterClearAria: "Clear tag filters",
   guardianChipOk: "OK",
   guardianChipBroken: "Broken",
   guardianChipUnknown: "Unreachable",

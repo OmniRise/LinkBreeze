@@ -13,6 +13,8 @@ import { fetchAndCacheFavicon, extractDomain } from "@/lib/favicon";
 import { saveIconUpload, isLucideName, type IconMode } from "@/lib/link-icons";
 import { fetchOgData } from "@/lib/og-fetcher";
 import { encodeVCardLinkConfig } from "@/lib/vcard-link";
+import { parseTagsFieldValue } from "@/lib/link-tags";
+import { setLinkTags } from "@/server/queries/tags";
 import {
   createLink as createLinkQuery,
   updateLink as updateLinkQuery,
@@ -303,6 +305,14 @@ export async function createLink(formData: FormData): Promise<ActionResult> {
   const slug = await resolveRedirectSlug(d.redirectSlug);
   if (!slug.ok) return validationError(slug.error);
 
+  // Link tags (v1.7): TRI-STATE hidden field from the dialog — present =
+  // write the tag set (empty array = none), absent (older clients, REST
+  // partial forms) = unchanged. Parsed canonically in src/lib/link-tags.ts.
+  const tagsList = formData.has("tags")
+    ? parseTagsFieldValue(formData.get("tags"))
+    : null;
+  if (tagsList && !tagsList.ok) return validationError(tagsList.error);
+
   try {
     // Resolve the icon fields (favicon fetch / lucide pick / upload).
     const icons = await resolveIconFields(formData, d);
@@ -333,7 +343,7 @@ export async function createLink(formData: FormData): Promise<ActionResult> {
         })
       : null;
 
-    await createLinkQuery({
+    const createdLink = await createLinkQuery({
       title: d.title,
       url: popup.url,
       pageId: d.pageId,
@@ -357,6 +367,11 @@ export async function createLink(formData: FormData): Promise<ActionResult> {
       redirectSlug: slug.slug,
       vcardConfig,
     });
+    // Link tags (v1.7): TRI-STATE hidden field from the dialog — present =
+    // write the tag set (empty array = none), absent = untouched.
+    if (tagsList !== null && createdLink) {
+      await setLinkTags(createdLink.id, tagsList.tags);
+    }
 
     revalidatePath("/links");
     revalidatePath("/");
@@ -415,6 +430,14 @@ export async function updateLink(formData: FormData): Promise<ActionResult> {
   // checkbox = write (on = enable, unchecked = disable), absent = unchanged.
   const guardianFallbackPresent = formData.has("guardianFallback");
   const guardianFallbackValue = formData.get("guardianFallback") === "on";
+
+  // Link tags (v1.7): TRI-STATE like the slug — present = replace the tag
+  // set (empty array clears every tag), absent = unchanged. Parsed
+  // canonically in src/lib/link-tags.ts.
+  const tagsList = formData.has("tags")
+    ? parseTagsFieldValue(formData.get("tags"))
+    : null;
+  if (tagsList && !tagsList.ok) return validationError(tagsList.error);
 
   const session = await getSession();
   if (!session) return unauthorizedError();
@@ -495,6 +518,13 @@ export async function updateLink(formData: FormData): Promise<ActionResult> {
       // the checkbox (tri-state, same shape as the slug).
       ...(guardianFallbackPresent ? { guardianFallback: guardianFallbackValue } : {}),
     });
+
+    // Link tags (v1.7): only written when the form carried the hidden field
+    // (tri-state, same shape as the slug) — the dialog always submits it for
+    // non-divider links, so editing replaces the whole tag set.
+    if (tagsList !== null) {
+      await setLinkTags(Number(d.id), tagsList.tags);
+    }
 
     revalidatePath("/links");
     revalidatePath("/");

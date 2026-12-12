@@ -552,6 +552,25 @@ export const formSubmissions = sqliteTable("form_submissions", {
   createdAt: text("created_at").notNull().default(sql`(datetime('now'))`),
 });
 
+// ─── Link tags (v1.7) ─────────────────────────────────
+// Free-form labels typed inline in the link dialog; a tag is created on
+// first use and tags are instance-wide across all pages. One row per
+// link+tag (UNIQUE pair); deleting a link cascades. Tags never render on
+// the public page.
+export const linkTags = sqliteTable(
+  "link_tags",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    linkId: integer("link_id")
+      .notNull()
+      .references(() => links.id, { onDelete: "cascade" }),
+    /** Canonical (trimmed, lowercased) tag text — see src/lib/link-tags.ts. */
+    tag: text("tag").notNull(),
+    createdAt: text("created_at").notNull().default(sql`(datetime('now'))`),
+  },
+  (t) => [unique("link_tags_link_id_tag").on(t.linkId, t.tag)],
+);
+
 // ─── Meta (internal) ──────────────────────────────────
 export const meta = sqliteTable("_meta", {
   key: text("key").primaryKey(),

@@ -41,6 +41,10 @@ vi.mock("@/server/queries", () => ({
 
 import { confirmImport } from "@/server/actions/migration-wizard";
 import { setAbAutoPromote } from "@/server/actions/links";
+
+// Link tags (v1.7): the links actions import the tags query module — keep the
+// real @/db out of these unit tests.
+vi.mock("@/server/queries/tags", () => ({ setLinkTags: vi.fn(async () => {}) }));
 import { deleteCustomFontAction } from "@/server/actions/uploads";
 
 const FORBIDDEN = { success: false as const, error: "Only instance admins can change instance settings", errorCode: "forbidden" };

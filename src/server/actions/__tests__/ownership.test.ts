@@ -65,6 +65,10 @@ vi.mock("@/server/queries", () => ({
 import { updatePageAction, deletePageAction } from "@/server/actions/pages";
 import { createLink, updateLink, deleteLink } from "@/server/actions/links";
 
+// Link tags (v1.7): the links actions import the tags query module — keep the
+// real @/db out of these unit tests.
+vi.mock("@/server/queries/tags", () => ({ setLinkTags: vi.fn(async () => {}) }));
+
 /** Alice (userId 1) owns page 10; Bob (userId 2) owns page 20. Page 30 is legacy (userId NULL). */
 const PAGES: Record<number, { id: number; slug: string; userId: number | null }> = {
   10: { id: 10, slug: "alice", userId: 1 },
