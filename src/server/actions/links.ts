@@ -410,6 +410,11 @@ export async function updateLink(formData: FormData): Promise<ActionResult> {
   if (!parsed.data.id) {
     return validationError("Missing link id");
   }
+  // Link guardian (v1.7) fallback toggle: TRI-STATE like the slug — read
+  // straight from the FormData (zod strips unknown keys) so a present
+  // checkbox = write (on = enable, unchecked = disable), absent = unchanged.
+  const guardianFallbackPresent = formData.has("guardianFallback");
+  const guardianFallbackValue = formData.get("guardianFallback") === "on";
 
   const session = await getSession();
   if (!session) return unauthorizedError();
@@ -486,6 +491,9 @@ export async function updateLink(formData: FormData): Promise<ActionResult> {
       // #96: only included when the form carried the field (tri-state).
       ...(redirectSlug !== undefined ? { redirectSlug } : {}),
       ...(vcardConfig !== undefined ? { vcardConfig } : {}),
+      // Link guardian fallback (v1.7): only included when the form carried
+      // the checkbox (tri-state, same shape as the slug).
+      ...(guardianFallbackPresent ? { guardianFallback: guardianFallbackValue } : {}),
     });
 
     revalidatePath("/links");

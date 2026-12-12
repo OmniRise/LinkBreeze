@@ -52,6 +52,7 @@ import { useSavedAction } from "@/hooks/use-saved-action";
 import { previewOgData } from "@/server/actions/og-preview";
 import { uploadLinkImage } from "@/server/actions/uploads";
 import { AbTestEditor } from "./ab-test-editor";
+import { GuardianPanel } from "./guardian-panel";
 import { CardPreview, PopupBodyPreview } from "./card-preview";
 import {
   loadLinkDraft,
@@ -675,6 +676,13 @@ export function LinkDialog({ open, onOpenChange, editing, pageId, sections = [],
       cardStyle,
       popupText: popupText || null,
       ctaLabel: ctaLabelValue || null,
+      guardianFallback: false,
+          healthStatus: null,
+          healthCheckedAt: null,
+          healthChanged: false,
+          guardianSnapshot: null,
+          guardianPrevSnapshot: null,
+          certExpiresAt: null,
       redirectSlug: editing?.redirectSlug ?? null,
       abConfig: editing?.abConfig ?? null,
       vcardConfig: editing?.vcardConfig ?? null,
@@ -1093,6 +1101,11 @@ export function LinkDialog({ open, onOpenChange, editing, pageId, sections = [],
               ) : (
                 cardStyleField ?? sectionField
               )}
+
+              {/* Link guardian (v1.7): health status, check-now, SSL expiry,
+                  change detection old-vs-new, and the safe-fallback toggle.
+                  Editing + non-divider only (nothing to check otherwise). */}
+              {editing && !isDivider ? <GuardianPanel link={editing} /> : null}
 
               {/* Advanced disclosure: slug, icon, UTM, A/B, schedule — the
                   settings a simple link never touches. Collapsed by default

@@ -4,9 +4,12 @@ import { getVisitorHash, stripReferrer } from "@/lib/visitor";
 import { rateLimit } from "@/lib/rate-limit";
 import { isBot } from "@/lib/bot-detect";
 import { getSession } from "@/lib/auth";
-import { getLinkByRef, getPageById, recordClick } from "@/server/queries";
+import { getLinkByRef, getPageById, getThemeById, getActiveTheme, recordClick } from "@/server/queries";
 import { maybeRunScheduledBackup } from "@/server/backup-scheduler";
+import { maybeRunScheduledGuardian } from "@/server/guardian-scheduler";
 import { maybeAutoPromoteAbTests } from "@/server/ab-auto-promote";
+import { buildUnavailablePage } from "@/lib/guardian-unavailable";
+import type { ThemeInput } from "@/lib/theme-tokens";
 import {
   parseAbConfig,
   isAbActive,
@@ -59,6 +62,32 @@ export async function GET(
   }
 
   const linkId = link.id;
+
+  // Link guardian (v1.7): per-link opt-in SAFE FALLBACK — a confirmed-dead
+  // link (health_status 'broken') with the fallback enabled serves a themed
+  // "temporarily unavailable" page instead of redirecting visitors into a
+  // dead destination. Bot-wall and unknown states NEVER trigger it.
+  if (link.guardianFallback && link.healthStatus === "broken") {
+    // Opportunistic guardian trigger (throttled inside; fire-and-forget).
+    maybeRunScheduledGuardian();
+    const page = await getPageById(link.pageId);
+    const theme = page?.themeId
+      ? await getThemeById(page.themeId)
+      : await getActiveTheme();
+    const html = buildUnavailablePage({
+      link: { title: link.title },
+      pageSlug: page?.slug ?? null,
+      theme: (theme as unknown as ThemeInput) ?? null,
+      origin: new URL(request.url).origin,
+    });
+    return new NextResponse(html, {
+      status: 200,
+      headers: {
+        "Content-Type": "text/html; charset=utf-8",
+        "Cache-Control": "no-store",
+      },
+    });
+  }
 
   // #81 A/B test: parse the config once; only a RUNNING test splits traffic.
   // Only URL-type links may split (a restored backup could carry ab_config
@@ -132,6 +161,8 @@ export async function GET(
         // #83: opportunistic scheduled-backup trigger (throttled inside the
         // scheduler; must never delay the redirect — fire-and-forget).
         maybeRunScheduledBackup();
+        // Link guardian (v1.7): same opportunistic contract, own throttle.
+        maybeRunScheduledGuardian();
         // #81 E.1: auto-promotion scan (settings-KV gated, default off;
         // throttled inside the scanner — same fire-and-forget contract).
         maybeAutoPromoteAbTests();

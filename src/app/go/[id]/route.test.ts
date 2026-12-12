@@ -8,6 +8,8 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 const mocks = vi.hoisted(() => ({
   getLinkByRef: vi.fn(),
   getPageById: vi.fn(),
+  getThemeById: vi.fn(),
+  getActiveTheme: vi.fn(),
   recordClick: vi.fn(async () => {}),
   getSession: vi.fn(async () => null),
 }));
@@ -15,6 +17,8 @@ const mocks = vi.hoisted(() => ({
 vi.mock("@/server/queries", () => ({
   getLinkByRef: mocks.getLinkByRef,
   getPageById: mocks.getPageById,
+  getThemeById: mocks.getThemeById,
+  getActiveTheme: mocks.getActiveTheme,
   recordClick: mocks.recordClick,
 }));
 vi.mock("@/lib/auth", () => ({ getSession: mocks.getSession }));
@@ -24,6 +28,7 @@ vi.mock("@/lib/rate-limit", () => ({
 }));
 vi.mock("@/lib/bot-detect", () => ({ isBot: vi.fn(() => false) }));
 vi.mock("@/server/backup-scheduler", () => ({ maybeRunScheduledBackup: vi.fn() }));
+vi.mock("@/server/guardian-scheduler", () => ({ maybeRunScheduledGuardian: vi.fn() }));
 vi.mock("@/server/ab-auto-promote", () => ({ maybeAutoPromoteAbTests: vi.fn() }));
 vi.mock("@/lib/visitor", () => ({
   getVisitorHash: vi.fn(() => "hash"),
@@ -541,5 +546,54 @@ describe("bot/crawler interaction (#41 x #81, E.31)", () => {
       mocks.getLinkByRef.mockResolvedValue(mkLink(wForB));
       await check(await GET(makeRequest("7"), { params: Promise.resolve({ id: "7" }) }));
     })();
+  });
+});
+
+/**
+ * Link guardian (v1.7): per-link opt-in SAFE FALLBACK — a confirmed-dead
+ * link (health_status 'broken') with guardianFallback enabled serves a
+ * themed "temporarily unavailable" page instead of the redirect. Any other
+ * health state (unknown / cert_expired / ok / never checked) keeps the
+ * normal redirect; the fallback also never applies without the opt-in.
+ */
+describe("GET /go/[ref] guardian safe fallback (v1.7)", () => {
+  function themedLink(overrides: Record<string, unknown> = {}) {
+    return activeLink({
+      guardianFallback: true,
+      healthStatus: "broken",
+      ...overrides,
+    });
+  }
+
+  it("serves the themed unavailable page for a broken link with the fallback on", async () => {
+    mocks.getLinkByRef.mockResolvedValue(themedLink());
+    mocks.getPageById.mockResolvedValue({ id: 1, slug: "my-page", themeId: null });
+    mocks.getActiveTheme.mockResolvedValue(null);
+    const res = await GET(makeRequest("7"), { params: Promise.resolve({ id: "7" }) });
+    expect(res.status).toBe(200);
+    expect(res.headers.get("content-type")).toContain("text/html");
+    expect(res.headers.get("cache-control")).toBe("no-store");
+    const html = await res.text();
+    expect(html).toContain("Temporarily unavailable");
+    expect(html).toContain("/my-page");
+  });
+
+  it("keeps the redirect when the fallback is not enabled", async () => {
+    mocks.getLinkByRef.mockResolvedValue(themedLink({ guardianFallback: false }));
+    const res = await GET(makeRequest("7"), { params: Promise.resolve({ id: "7" }) });
+    expect(res.status).toBe(302);
+    expect(res.headers.get("location")).toBe("https://example.com/");
+  });
+
+  it("keeps the redirect for an unknown (bot-wall) state even with the fallback on", async () => {
+    mocks.getLinkByRef.mockResolvedValue(themedLink({ healthStatus: "unknown" }));
+    const res = await GET(makeRequest("7"), { params: Promise.resolve({ id: "7" }) });
+    expect(res.status).toBe(302);
+  });
+
+  it("keeps the redirect when the link was never checked", async () => {
+    mocks.getLinkByRef.mockResolvedValue(themedLink({ healthStatus: null }));
+    const res = await GET(makeRequest("7"), { params: Promise.resolve({ id: "7" }) });
+    expect(res.status).toBe(302);
   });
 });

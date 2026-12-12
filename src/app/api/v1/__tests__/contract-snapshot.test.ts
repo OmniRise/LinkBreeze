@@ -53,6 +53,8 @@ const LINK_ROW_KEYS = [
   "url", "icon", "iconUrl", "customIconUrl", "iconMode", "autoIcon", "imageUrl",
   "isHighlighted", "isActive", "scheduleStart", "scheduleEnd", "clicksCount",
   "cardStyle", "popupText", "ctaLabel", "redirectSlug", "abConfig", "vcardConfig",
+  "healthStatus", "healthCheckedAt", "healthChanged", "guardianFallback",
+  "guardianSnapshot", "guardianPrevSnapshot", "certExpiresAt",
   "createdAt",
 ].sort();
 const SECTION_ROW_KEYS = ["id", "pageId", "title", "icon", "orderIndex", "createdAt"].sort();

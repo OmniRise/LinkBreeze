@@ -316,12 +316,26 @@ export function buildLinkCardHtml(options: {
   // (a shorthand) would reset the font-family set in ${style} — restore
   // everything EXCEPT family with longhands so --lb-card-font survives.
   const isPopup = isPopupType(link.type);
+  // Link guardian (v1.7) SAFE FALLBACK: a confirmed-dead link with the
+  // per-link fallback enabled renders MUTED and NON-CLICKABLE — no anchor,
+  // no navigation, plus a small English-only note (public surfaces are
+  // English-only by precedent). Never applies to popups/dividers.
+  const guardianUnavailable =
+    !isPopup &&
+    link.type !== "divider" &&
+    link.guardianFallback === true &&
+    link.healthStatus === "broken";
+  const unavailableNote = guardianUnavailable
+    ? `<span style="display:block;padding:0 var(--lb-btn-padding-x) calc(var(--lb-btn-padding-y) * 0.9);font-size:calc(var(--lb-font-size) - 2px);color:var(--lb-text-muted);text-align:center">Temporarily unavailable</span>`
+    : "";
   const dialogHtml = isPopup ? buildPopupDialogHtml(link, theme) : "";
   const cardOpen = (style: string): string =>
     isPopup
       ? `<button type="button"${hoverAttrs} aria-haspopup="dialog" aria-controls="lb-popup-${link.id}" onclick="${popupOpenHandler(link)}" style="${style};cursor:pointer;font-style:inherit;font-variant:inherit;font-weight:inherit;font-stretch:inherit;font-size:inherit;line-height:inherit;text-align:left">`
-      : `<a\n  href="${href}"${targetAttr}${onclickAttr}${hoverAttrs}\n  style="${style}">`;
-  const cardClose = isPopup ? "</button>" : "</a>";
+      : guardianUnavailable
+        ? `<div${hoverAttrs} data-unavailable="true" aria-disabled="true" style="${style};opacity:.55;pointer-events:none;cursor:default">`
+        : `<a\n  href="${href}"${targetAttr}${onclickAttr}${hoverAttrs}\n  style="${style}">`;
+  const cardClose = isPopup ? "</button>" : guardianUnavailable ? "</div>" : "</a>";
 
   if (isPixel) {
     // Pixel cards: wrap the card in a div that serves as the orange border layer.
@@ -361,6 +375,7 @@ ${dialogHtml}`;
     ${backdropBlur}${overflow}${reveal}
   `)}
   ${innerContent}
+  ${unavailableNote}
 ${cardClose}
 ${dialogHtml}`;
 }
