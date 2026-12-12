@@ -40,5 +40,11 @@ function isForbiddenIpv6(ip: string): boolean {
     return true; // link-local fe80::/10
   if (ip.startsWith("ff")) return true; // multicast ff00::/8
   if (ip === "::1" || ip.startsWith("::1")) return true;
+  // Guardian-grade rule: among GLOBAL unicast IPv6, only 2000::/3 is
+  // currently routable — everything else (IPv4-compatible ::/96,
+  // documentation-space leftovers, unassigned space) is rejected outright
+  // instead of enumerated. The first hextet must parse to 0x2000–0x3fff.
+  const first = parseInt(ip.split(":")[0] ?? "", 16);
+  if (!Number.isFinite(first) || first < 0x2000 || first > 0x3fff) return true;
   return false;
 }
