@@ -357,22 +357,34 @@ export function buildLinkCardHtml(options: {
   const isPopup = isPopupType(link.type);
   // Link guardian (v1.7) SAFE FALLBACK: a confirmed-dead link with the
   // per-link fallback enabled renders MUTED and NON-CLICKABLE — no anchor,
-  // no navigation, plus a small English-only note (public surfaces are
-  // English-only by precedent). Never applies to popups/dividers.
+  // no navigation; content is hidden behind a centered pause-glyph overlay
+  // (public surfaces are English-only by precedent). Never applies to
+  // popups/dividers.
   const guardianUnavailable =
     !isPopup &&
     link.type !== "divider" &&
     link.guardianFallback === true &&
     link.healthStatus === "broken";
-  const unavailableNote = guardianUnavailable
-    ? `<span style="display:block;padding:0 var(--lb-btn-padding-x) calc(var(--lb-btn-padding-y) * 0.9);font-size:calc(var(--lb-font-size) - 2px);color:var(--lb-text-muted);text-align:center">Temporarily unavailable</span>`
+  // Muted card: same geometry, content replaced. The real content renders
+  // hidden (visibility keeps layout — icon slot, title, chevron all keep
+  // their space) and a centered pause-glyph overlay sits on top, so the
+  // label genuinely REPLACES icon and arrow instead of a caption below.
+  const PAUSE_GLYPH =
+    `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true" style="width:1.15em;height:1.15em;flex-shrink:0"><circle cx="12" cy="12" r="9.5"/><path d="M9.7 9v6M14.3 9v6"/></svg>`;
+  const unavailableOverlay = guardianUnavailable
+    ? `<div style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center;gap:.55em;color:var(--lb-text-muted);font-size:var(--lb-font-size);font-weight:600;letter-spacing:.01em;pointer-events:none">
+  ${PAUSE_GLYPH}<span>Temporarily unavailable</span>
+</div>`
     : "";
+  const cardInner = guardianUnavailable
+    ? `<div style="visibility:hidden" aria-hidden="true">${innerContent}</div>`
+    : innerContent;
   const dialogHtml = isPopup ? buildPopupDialogHtml(link, theme) : "";
   const cardOpen = (style: string): string =>
     isPopup
       ? `<button type="button"${hoverAttrs} aria-haspopup="dialog" aria-controls="lb-popup-${link.id}" onclick="${popupOpenHandler(link)}" style="${style};cursor:pointer;font-style:inherit;font-variant:inherit;font-weight:inherit;font-stretch:inherit;font-size:inherit;line-height:inherit;text-align:left">`
       : guardianUnavailable
-        ? `<div${hoverAttrs} data-unavailable="true" aria-disabled="true" style="${style};opacity:.55;pointer-events:none;cursor:default">`
+        ? `<div${hoverAttrs} data-unavailable="true" aria-disabled="true" title="Temporarily unavailable" style="${style};position:relative;pointer-events:none;cursor:default">`
         : `<a\n  href="${href}"${targetAttr}${onclickAttr}${hoverAttrs}\n  style="${style}">`;
   const cardClose = isPopup ? "</button>" : guardianUnavailable ? "</div>" : "</a>";
 
@@ -394,7 +406,8 @@ export function buildLinkCardHtml(options: {
       box-shadow:4px 4px 0 var(--lb-accent);
       ${reveal}
     `)}
-    ${innerContent}
+    ${cardInner}
+    ${unavailableOverlay}
   ${cardClose}
 </div>
 ${dialogHtml}`;
@@ -413,8 +426,8 @@ ${dialogHtml}`;
     transition:transform .18s ease,box-shadow .18s ease,border-color .18s ease;
     ${backdropBlur}${overflow}${reveal}
   `)}
-  ${innerContent}
-  ${unavailableNote}
+  ${cardInner}
+  ${unavailableOverlay}
 ${cardClose}
 ${dialogHtml}`;
 }

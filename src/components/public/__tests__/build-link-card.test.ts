@@ -148,3 +148,54 @@ describe("buildLinkCardHtml", () => {
     expect(html).toContain('src="/api/uploads/favicon-abc.png"');
   });
 });
+
+describe("guardian muted card (safe fallback)", () => {
+  const mutedLink = (over: Partial<Record<string, unknown>> = {}) =>
+    ({
+      ...baseLink,
+      type: "url",
+      guardianFallback: true,
+      healthStatus: "broken",
+      ...over,
+    }) as unknown as LinkRow;
+
+  it("hides the real content and overlays a centered pause glyph + label", () => {
+    const html = buildLinkCardHtml({ link: mutedLink(), theme, index: 0 });
+    // Real content kept for layout but hidden — icon and chevron invisible.
+    expect(html).toContain('style="visibility:hidden"');
+    expect(html).toContain('data-unavailable="true"');
+    // Overlay carries the pause glyph (SVG, not emoji) and the label.
+    expect(html).toContain('viewBox="0 0 24 24"');
+    expect(html).toContain("<span>Temporarily unavailable</span>");
+    expect(html).toContain("position:absolute;inset:0");
+    // No legacy opacity-dim rendering.
+    expect(html).not.toContain("opacity:.55");
+  });
+
+  it("stays a non-clickable div with relative positioning", () => {
+    const html = buildLinkCardHtml({ link: mutedLink(), theme, index: 0 });
+    expect(html).not.toContain("<a");
+    expect(html).toContain("position:relative");
+    expect(html).toContain("pointer-events:none");
+    expect(html).toContain('aria-disabled="true"');
+  });
+
+  it("does not mute when the health state is unknown (bot-wall ≠ broken)", () => {
+    const html = buildLinkCardHtml({
+      link: mutedLink({ healthStatus: "unknown" }),
+      theme,
+      index: 0,
+    });
+    expect(html).not.toContain('data-unavailable="true"');
+    expect(html).toContain("<a");
+  });
+
+  it("never applies to popups", () => {
+    const html = buildLinkCardHtml({
+      link: mutedLink({ type: "text", healthStatus: "broken" }),
+      theme,
+      index: 0,
+    });
+    expect(html).not.toContain('data-unavailable="true"');
+  });
+});
