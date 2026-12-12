@@ -4,7 +4,7 @@
   <Repository>docker.io/omnirise/linkbreeze</Repository>
   <Registry>https://hub.docker.com/r/omnirise/linkbreeze/</Registry>
   <Branch>
-    <Tag>v1.6.4</Tag>
+    <Tag>v1.6.5</Tag>
     <TagDescription>Latest release</TagDescription>
   </Branch>
   <Network>bridge</Network>
