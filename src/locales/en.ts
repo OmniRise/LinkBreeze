@@ -49,6 +49,8 @@ const en = {
     next: "Next",
     viewPage: "View public page",
     saved: "Saved!",
+    showPassword: "Show password",
+    hidePassword: "Hide password",
   },
 
   nav: {

@@ -8,6 +8,7 @@ import { LanguageDropdown } from "@/components/language-dropdown";
 import type { ActionResult } from "@/lib/errors";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { PasswordInput } from "@/components/ui/password-input";
 import { Label } from "@/components/ui/label";
 import Image from "next/image";
 import Link from "next/link";
@@ -44,6 +45,7 @@ export function LoginForm({
   ssoAvailable: boolean;
   ssoReplacesLocal: boolean;
 }) {
+  const tPw = useTranslations("common");
   const t = useTranslations("login");
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -163,10 +165,14 @@ export function LoginForm({
             </div>
             <div className="flex flex-col gap-2 mb-4">
               <Label htmlFor="password">{t("password")}</Label>
-              <Input
+              <PasswordInput
+                  labels={{
+            show: tPw("showPassword"),
+            hide: tPw("hidePassword"),
+          }}
                 id="password"
                 name="password"
-                type="password"
+                
                 autoComplete="current-password"
                 required
               />

@@ -6,7 +6,7 @@ import { useTranslations } from "next-intl";
 import { Lock } from "lucide-react";
 import { changePassword } from "@/server/actions/auth";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
+import { PasswordInput } from "@/components/ui/password-input";
 import { FormField } from "@/components/ui/form-field";
 import {
   Card,
@@ -18,6 +18,7 @@ import {
 } from "@/components/ui/card";
 
 export function ChangePasswordForm() {
+  const tPw = useTranslations("common");
   const t = useTranslations("settings.security");
   const tErr = useTranslations("errors");
   const [pending, startTransition] = React.useTransition();
@@ -50,10 +51,14 @@ export function ChangePasswordForm() {
       >
         <CardContent className="flex flex-col gap-4">
           <FormField label={t("currentPassword")} htmlFor="currentPassword" required>
-            <Input
+            <PasswordInput
+                  labels={{
+            show: tPw("showPassword"),
+            hide: tPw("hidePassword"),
+          }}
               id="currentPassword"
               name="currentPassword"
-              type="password"
+              
               autoComplete="current-password"
               required
             />
@@ -64,10 +69,14 @@ export function ChangePasswordForm() {
             required
             hint={t("passwordHint")}
           >
-            <Input
+            <PasswordInput
+                  labels={{
+            show: tPw("showPassword"),
+            hide: tPw("hidePassword"),
+          }}
               id="newPassword"
               name="newPassword"
-              type="password"
+              
               autoComplete="new-password"
               required
               minLength={8}

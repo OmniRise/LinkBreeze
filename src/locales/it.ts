@@ -1,7 +1,7 @@
 /**
  * Italiano — locale admin UI.
  *
- * lastSyncedHash: ec6a40a45ee0 ← rigenerato da `npm run i18n:check -- --update`
+ * lastSyncedHash: bb6efdfe65ad ← rigenerato da `npm run i18n:check -- --update`
  * (mismatch = source inglese modificato, risincronizzare questo file)
  */
 import type { Messages } from "./en";
@@ -41,6 +41,8 @@ const it: Messages = {
     next: "Avanti",
     viewPage: "Vedi pagina pubblica",
     saved: "Salvato!",
+    showPassword: "Mostra password",
+    hidePassword: "Nascondi password",
   },
 
   nav: {
