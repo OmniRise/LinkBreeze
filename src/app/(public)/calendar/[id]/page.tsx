@@ -81,7 +81,8 @@ export default async function CalendarPage({ params }: PageProps) {
   ];
   const [googleUrl, outlookUrl] = deepLinks;
 
-  const [y, mo, d] = config.start.split("-");
+  const [datePart] = config.start.split("T");
+  const [y, mo, d] = datePart.split("-");
   const dateLabel = `${MONTHS[Number(mo) - 1]} ${Number(d)}, ${y}`;
 
   return (
