@@ -8,7 +8,7 @@ import {
   notificationDeliveries,
   pages,
 } from "@/db/schema";
-import { and, desc, eq, isNull, sql } from "drizzle-orm";
+import { and, desc, eq, isNull, like, sql } from "drizzle-orm";
 import type { NotificationProvider } from "@/lib/notifications/events";
 
 export type NotificationConfigRow = typeof notificationConfigs.$inferSelect;
@@ -24,6 +24,10 @@ export interface NotificationConfigInput {
   enabled: boolean;
   clicksThreshold: number | null;
   viewsThreshold: number | null;
+  /** Intake forms (#125): per-submission immediate webhook toggle. */
+  formNotifyEach?: number;
+  /** Milestone threshold on total form submissions (NULL = never). */
+  formSubmissionsThreshold?: number | null;
 }
 
 export async function getNotificationConfigs(): Promise<NotificationConfigRow[]> {
@@ -97,6 +101,28 @@ export async function getRecentDeliveries(
     .where(eq(notificationDeliveries.configId, configId))
     .orderBy(desc(notificationDeliveries.id))
     .limit(limit);
+}
+
+/**
+ * Intake forms (#125): how many immediate (per-submission) deliveries a
+ * config fired inside the lookback window. The emit path caps this so a
+ * submission spam burst cannot fire an unbounded webhook storm.
+ */
+export async function countRecentImmediateDeliveries(
+  configId: number,
+  hours: number,
+): Promise<number> {
+  const rows = await db
+    .select({ id: notificationDeliveries.id })
+    .from(notificationDeliveries)
+    .where(
+      and(
+        eq(notificationDeliveries.configId, configId),
+        like(notificationDeliveries.dedupeKey, "form_submission:each:%"),
+        sql`${notificationDeliveries.createdAt} >= datetime('now', ${`-${hours} hours`})`,
+      ),
+    );
+  return rows.length;
 }
 
 /** Dedupe probe: has this (config, dedupeKey) pair been attempted before? */

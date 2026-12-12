@@ -6,6 +6,8 @@ import {
   getThemeById,
   getActiveTheme,
 } from "@/server/queries";
+import { getFormsForPageWithFields } from "@/server/queries/forms";
+import { getSubmissionCount } from "@/server/queries/forms";
 import { LinksManager } from "./links-manager";
 
 export const dynamic = "force-dynamic";
@@ -36,10 +38,25 @@ export default async function LinksPage({
     getSectionsByPage(activePage.id),
     activePage.themeId ? getThemeById(activePage.themeId) : getActiveTheme(),
   ]);
+
+  // #125: flow-placement forms render as draggable rows between the links.
+  const formsWithFields = await getFormsForPageWithFields(activePage.id);
+  const flowForms = formsWithFields.filter((f) => f.form.placement !== "footer");
+  const forms = await Promise.all(
+    flowForms.map(async ({ form }) => ({
+      id: form.id,
+      title: form.title,
+      sectionId: form.sectionId,
+      orderIndex: form.orderIndex,
+      submissionCount: await getSubmissionCount(form.id),
+    })),
+  );
+
   return (
     <LinksManager
       initialLinks={links}
       sections={sections}
+      forms={forms}
       pageId={activePage.id}
       pageTheme={pageTheme}
       pageSlug={activePage.slug}

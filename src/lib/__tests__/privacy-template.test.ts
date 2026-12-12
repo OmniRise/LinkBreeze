@@ -57,6 +57,52 @@ describe("generatePrivacyPolicy", () => {
     expect(policy).toContain("never sold");
   });
 
+  it("includes contact forms section when the page has forms", () => {
+    const policy = generatePrivacyPolicy({
+      displayName: "Test",
+      slug: "test",
+      hasAnalytics: true,
+      hasEmailCapture: false,
+      hasForms: true,
+      hasEmbeds: false,
+      hasExternalAnalytics: false,
+      analyticsRetentionDays: 0,
+    });
+    expect(policy).toContain("## Contact Forms");
+    expect(policy).toContain("stored in the site's database");
+    expect(policy).not.toContain("file uploads");
+  });
+
+  it("discloses file uploads when a form accepts them", () => {
+    const policy = generatePrivacyPolicy({
+      displayName: "Test",
+      slug: "test",
+      hasAnalytics: true,
+      hasEmailCapture: false,
+      hasForms: true,
+      hasFormFileUploads: true,
+      hasEmbeds: false,
+      hasExternalAnalytics: false,
+      analyticsRetentionDays: 0,
+    });
+    expect(policy).toContain("## Contact Forms");
+    expect(policy).toContain("file uploads");
+  });
+
+  it("omits contact forms section when the page has no forms", () => {
+    const policy = generatePrivacyPolicy({
+      displayName: "Test",
+      slug: "test",
+      hasAnalytics: true,
+      hasEmailCapture: false,
+      hasForms: false,
+      hasEmbeds: false,
+      hasExternalAnalytics: false,
+      analyticsRetentionDays: 0,
+    });
+    expect(policy).not.toContain("## Contact Forms");
+  });
+
   it("includes embed section when page has embeds", () => {
     const policy = generatePrivacyPolicy({
       displayName: "Test",

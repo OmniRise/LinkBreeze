@@ -21,6 +21,7 @@ import { CSS } from "@dnd-kit/utilities";
 import { Plus, DownloadCloud, FolderOpen, GripVertical, Pencil, Trash2, Minus } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { reorderContent } from "@/server/actions/sections";
+import { setFormPositionAction } from "@/server/actions/forms";
 import { createDivider } from "@/server/actions/links";
 import type { LinkRow, LinkSectionRow, ThemeRow } from "@/server/queries";
 import { groupLinksBySection } from "@/lib/link-sections";
@@ -30,10 +31,12 @@ import { useTranslations } from "next-intl";
 import { Card, CardContent } from "@/components/ui/card";
 import { usePreview } from "@/components/admin/PreviewPane";
 import { SortableLink } from "./components/sortable-link";
+import { SortableFormRow } from "./components/sortable-form-row";
 import { LinkDialog } from "./components/link-dialog";
 import { DeleteLinkDialog } from "./components/delete-link-dialog";
 import { SectionDialog } from "./components/section-dialog";
 import { DeleteSectionDialog } from "./components/delete-section-dialog";
+import { SuccessToast } from "@/components/ui/success-toast";
 
 /** Sections are droppable containers identified by `section:<id>` / `section:null`. */
 function sectionDndId(sectionId: number | null): string {
@@ -159,6 +162,7 @@ export function LinksManager({
   pageId,
   pageTheme,
   pageSlug,
+  forms,
 }: {
   initialLinks: LinkRow[];
   sections: LinkSectionRow[];
@@ -166,13 +170,25 @@ export function LinksManager({
   /** Page's resolved theme row — feeds the live card preview in LinkDialog. */
   pageTheme?: ThemeRow | null;
   pageSlug?: string | null;
+  /** #125 flow forms — rendered as distinct draggable rows between links. */
+  forms?: Array<{
+    id: number;
+    title: string;
+    sectionId: number | null;
+    orderIndex: number;
+    submissionCount: number;
+  }>;
 }) {
   const t = useTranslations("linksPage");
   const { reload: reloadPreview } = usePreview();
   const [items, setItems] = React.useState<LinkRow[]>(initialLinks);
   const [sectionList, setSectionList] = React.useState<LinkSectionRow[]>(sections);
+  const [formItems, setFormItems] = React.useState(forms ?? []);
   const [dialogOpen, setDialogOpen] = React.useState(false);
   const [editing, setEditing] = React.useState<LinkRow | null>(null);
+  // Save feedback (#5): created vs updated wording; the FIRST link nudge
+  // points at the next checklist step (name + bio) instead of a bare "done".
+  const [toastMsg, setToastMsg] = React.useState<string | null>(null);
   const [deleting, setDeleting] = React.useState<LinkRow | null>(null);
   const [deleteOpen, setDeleteOpen] = React.useState(false);
   const [sectionDialogOpen, setSectionDialogOpen] = React.useState(false);
@@ -191,6 +207,11 @@ export function LinksManager({
   if (sections !== lastSections) {
     setLastSections(sections);
     setSectionList(sections);
+  }
+  const [lastForms, setLastForms] = React.useState(forms);
+  if (forms !== lastForms) {
+    setLastForms(forms);
+    setFormItems(forms ?? []);
   }
 
   const sensors = useSensors(
@@ -228,6 +249,64 @@ export function LinksManager({
         linkOrder: items.map((l) => ({ id: l.id, sectionId: l.sectionId })),
         sectionOrder: reordered.map((s) => s.id),
       });
+      reloadPreview();
+      return;
+    }
+
+    // #125: form drag — the moved form takes the drop-target's orderIndex
+    // (public merge sorts links before forms on ties → it lands right after
+    // that link / that form). Links keep their order; only this form moves.
+    if (activeId.startsWith("form:")) {
+      const formId = Number(activeId.replace("form:", ""));
+      const form = formItems.find((f) => f.id === formId);
+      if (!form) return;
+
+      let targetSectionId: number | null;
+      let newOrder: number;
+      if (overId.startsWith("section:")) {
+        const raw = overId.replace("section:", "");
+        targetSectionId = raw === "none" ? null : Number(raw);
+        const orders = [
+          ...items.filter((l) => l.sectionId === targetSectionId).map((l) => l.orderIndex ?? 0),
+          ...formItems
+            .filter((f) => f.id !== formId && f.sectionId === targetSectionId)
+            .map((f) => f.orderIndex ?? 0),
+        ];
+        newOrder = orders.length ? Math.max(...orders) + 1 : 0;
+      } else if (overId.startsWith("form:")) {
+        const overForm = formItems.find((f) => `form:${f.id}` === overId);
+        if (!overForm) return;
+        targetSectionId = overForm.sectionId;
+        // Tie with the target form → public merge keeps fetch order; bump the
+        // target below the moved form so the drop position is deterministic.
+        newOrder = overForm.orderIndex;
+        setFormItems((prev) =>
+          prev.map((f) =>
+            f.id === overForm.id ? { ...f, orderIndex: f.orderIndex + 1 } : f,
+          ),
+        );
+        const bumpFd = new FormData();
+        bumpFd.set("formId", String(overForm.id));
+        bumpFd.set("sectionId", overForm.sectionId === null ? "" : String(overForm.sectionId));
+        bumpFd.set("orderIndex", String(overForm.orderIndex + 1));
+        void setFormPositionAction(bumpFd);
+      } else {
+        const overLink = items.find((l) => l.id === Number(overId));
+        if (!overLink) return;
+        targetSectionId = overLink.sectionId;
+        newOrder = overLink.orderIndex ?? 0;
+      }
+
+      setFormItems((prev) =>
+        prev.map((f) =>
+          f.id === formId ? { ...f, sectionId: targetSectionId, orderIndex: newOrder } : f,
+        ),
+      );
+      const fd = new FormData();
+      fd.set("formId", String(formId));
+      fd.set("sectionId", targetSectionId === null ? "" : String(targetSectionId));
+      fd.set("orderIndex", String(newOrder));
+      await setFormPositionAction(fd);
       reloadPreview();
       return;
     }
@@ -393,17 +472,44 @@ export function LinksManager({
                   onDeleteSection={openDeleteSection}
                 >
                   <SortableContext
-                    items={group.links.map((l) => l.id)}
+                    items={[
+                      ...group.links.map((l) => l.id),
+                      ...formItems
+                        .filter((f) => f.sectionId === sectionId)
+                        .sort((a, b) => a.orderIndex - b.orderIndex)
+                        .map((f) => `form:${f.id}`),
+                    ]}
                     strategy={verticalListSortingStrategy}
                   >
-                    {group.links.map((link) => (
-                      <SortableLink
-                        key={link.id}
-                        link={link}
-                        onEdit={openEdit}
-                        onDelete={openDelete}
-                      />
-                    ))}
+                    {(() => {
+                      // Same merge contract as the public page: sort by
+                      // orderIndex, links before forms on ties.
+                      const groupForms = formItems
+                        .filter((f) => f.sectionId === sectionId)
+                        .sort((a, b) => a.orderIndex - b.orderIndex);
+                      const merged = [
+                        ...group.links.map((l) => ({
+                          key: l.id,
+                          order: l.orderIndex ?? 0,
+                          kind: 0,
+                          node: (
+                            <SortableLink
+                              key={l.id}
+                              link={l}
+                              onEdit={openEdit}
+                              onDelete={openDelete}
+                            />
+                          ),
+                        })),
+                        ...groupForms.map((f) => ({
+                          key: `form:${f.id}`,
+                          order: f.orderIndex,
+                          kind: 1,
+                          node: <SortableFormRow key={`form:${f.id}`} form={f} />,
+                        })),
+                      ].sort((a, b) => a.order - b.order || a.kind - b.kind);
+                      return merged.map((m) => m.node);
+                    })()}
                   </SortableContext>
                 </SectionGroup>
               );
@@ -417,6 +523,15 @@ export function LinksManager({
         onOpenChange={(v) => {
           setDialogOpen(v);
           if (!v) reloadPreview();
+        }}
+        onSaved={({ created }) => {
+          setToastMsg(
+            created
+              ? items.length === 0
+                ? t("firstLinkNudge")
+                : t("linkAdded")
+              : t("linkUpdated"),
+          );
         }}
         editing={editing}
         pageId={pageId}
@@ -449,6 +564,9 @@ export function LinksManager({
           if (!v) reloadPreview();
         }}
       />
+      {toastMsg ? (
+        <SuccessToast message={toastMsg} onDismiss={() => setToastMsg(null)} />
+      ) : null}
     </div>
   );
 }

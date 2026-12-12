@@ -1,10 +1,15 @@
 import { revealAnimationStyle, type ThemeInput } from "@/lib/theme-tokens";
 import { parseGithubRepoUrl, resolveEmbedFrame, type EmbedFrame } from "@/lib/embed-providers";
 import { fetchGithubRepoInfo, type GithubRepoInfo } from "@/lib/github-repo-card";
+import { buildEmbedModalHtml } from "@/components/public/build-embed-modal";
+import { lucideIconSvg } from "@/components/public/build-link-card";
+import { Star, GitFork } from "lucide-react";
 
 interface EmbedWidgetProps {
   url: string;
   title: string;
+  /** Unique link id — names the modal <dialog> and keys the open beacon. */
+  linkId: number;
   index: number;
   animationType: string;
   theme?: ThemeInput;
@@ -81,6 +86,7 @@ function PixelFrame({
 export async function EmbedWidget({
   url,
   title,
+  linkId,
   index,
   animationType,
   theme,
@@ -100,9 +106,20 @@ export async function EmbedWidget({
   const embed = repo ? null : resolveEmbedFrame(url, { twitchParent: requestHost });
 
   let content: React.ReactNode;
+  let modalDialogHtml: string | null = null;
 
   if (repo) {
     content = <GithubRepoCardContent info={repo} title={title} />;
+  } else if (embed && embed.mode === "modal") {
+    // Click-to-open providers (TikTok portrait, Cal.com, Forms, Tally):
+    // themed preview tile + native <dialog>, iframe attached lazily on
+    // open — the same zero-JS pattern as the #93 location popups.
+    const { tile, dialog } = buildEmbedModalHtml(embed, title, linkId);
+    content = <div dangerouslySetInnerHTML={{ __html: tile }} />;
+    // The dialog renders OUTSIDE the themed frame: the frame's
+    // backdrop-filter would trap position:fixed and break viewport
+    // centering (see build-embed-modal.ts).
+    modalDialogHtml = dialog;
   } else if (embed) {
     content = <EmbedFrameContent embed={embed} title={title} />;
   } else {
@@ -113,28 +130,34 @@ export async function EmbedWidget({
 
   if (isPixel) {
     return (
-      <PixelFrame reveal={reveal} delay={delay}>
-        {content}
-      </PixelFrame>
+      <>
+        <PixelFrame reveal={reveal} delay={delay}>
+          {content}
+        </PixelFrame>
+        {modalDialogHtml ? <div dangerouslySetInnerHTML={{ __html: modalDialogHtml }} /> : null}
+      </>
     );
   }
 
   return (
-    <div
-      className={`overflow-hidden${isGel ? " lb-gel-embed" : ""}`}
-      style={{
-        animation: reveal || undefined,
-        animationDelay: delay,
-        background: "var(--lb-card-bg)",
-        border: "var(--lb-border-width) solid var(--lb-card-border)",
-        borderRadius: "var(--lb-media-radius)",
-        backdropFilter: "blur(var(--lb-blur))",
-        WebkitBackdropFilter: "blur(var(--lb-blur))",
-        margin: "0 0 var(--lb-spacing)",
-      }}
-    >
-      {content}
-    </div>
+    <>
+      <div
+        className={`overflow-hidden${isGel ? " lb-gel-embed" : ""}`}
+        style={{
+          animation: reveal || undefined,
+          animationDelay: delay,
+          background: "var(--lb-card-bg)",
+          border: "var(--lb-border-width) solid var(--lb-card-border)",
+          borderRadius: "var(--lb-media-radius)",
+          backdropFilter: "blur(var(--lb-blur))",
+          WebkitBackdropFilter: "blur(var(--lb-blur))",
+          margin: "0 0 var(--lb-spacing)",
+        }}
+      >
+        {content}
+      </div>
+      {modalDialogHtml ? <div dangerouslySetInnerHTML={{ __html: modalDialogHtml }} /> : null}
+    </>
   );
 }
 
@@ -201,11 +224,11 @@ const CARD_LINK_STYLE: React.CSSProperties = {
 
 /** Server-rendered repo card for github.com links — no iframe, no API key. */
 function GithubRepoCardContent({ info, title }: { info: GithubRepoInfo; title: string }) {
-  const meta: string[] = [
-    `★ ${info.stars.toLocaleString("en-US")}`,
-    `⑂ ${info.forks.toLocaleString("en-US")}`,
+  const meta: Array<{ icon: React.ReactNode; text: string }> = [
+    { icon: <Star size={12} aria-hidden />, text: info.stars.toLocaleString("en-US") },
+    { icon: <GitFork size={12} aria-hidden />, text: info.forks.toLocaleString("en-US") },
   ];
-  if (info.language) meta.push(info.language);
+  if (info.language) meta.push({ icon: null, text: info.language });
   return (
     <a href={info.htmlUrl} target="_blank" rel="noopener noreferrer nofollow" style={CARD_LINK_STYLE}>
       <div
@@ -248,7 +271,10 @@ function GithubRepoCardContent({ info, title }: { info: GithubRepoInfo; title: s
         }}
       >
         {meta.map((m) => (
-          <span key={m}>{m}</span>
+          <span key={m.text} style={{ display: "inline-flex", alignItems: "center", gap: 3 }}>
+            {m.icon}
+            {m.text}
+          </span>
         ))}
       </div>
     </a>
@@ -257,7 +283,11 @@ function GithubRepoCardContent({ info, title }: { info: GithubRepoInfo; title: s
 
 /** Plain clickable card — unknown embed URLs degrade to this, never vanish.
  *  The href is a stored value: only https survives into an anchor (the write
- *  boundary enforces this for embed links; this guards legacy/restored rows). */
+ *  boundary validates; restored rows get the same guard at render).
+ *
+ *  Anatomy matches the standard link card (icon slot, title column, trailing
+ *  chevron) so an unrecognized provider never renders a second, alien card
+ *  beside the real ones (design-audit P2). */
 function FallbackCardContent({ url, title }: { url: string; title: string }) {
   let host = url;
   let clickable = false;
@@ -273,19 +303,47 @@ function FallbackCardContent({ url, title }: { url: string; title: string }) {
       href={clickable ? url : undefined}
       target="_blank"
       rel="noopener noreferrer nofollow"
-      style={{ ...CARD_LINK_STYLE, cursor: clickable ? "pointer" : "default" }}
+      style={{
+        ...CARD_LINK_STYLE,
+        display: "flex",
+        alignItems: "center",
+        gap: "calc(var(--lb-btn-padding-x) / 1.5)",
+        cursor: clickable ? "pointer" : "default",
+      }}
     >
-      <span style={{ fontWeight: 600, color: "var(--lb-text)" }}>{title}</span>
       <span
+        aria-hidden="true"
         style={{
-          display: "block",
-          marginTop: "calc(var(--lb-btn-padding-y) / 2)",
-          fontSize: "calc(var(--lb-font-size) - 2px)",
-          opacity: 0.6,
+          width: 20,
+          height: 20,
+          borderRadius: 4,
+          flexShrink: 0,
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "center",
           color: "var(--lb-text)",
         }}
       >
-        {host}
+        {lucideIconSvg("link", 18) ?? null}
+      </span>
+      <span style={{ display: "flex", flexDirection: "column", flex: 1, minWidth: 0 }}>
+        <span style={{ display: "flex", justifyContent: "var(--lb-justify, center)", fontWeight: 600, color: "var(--lb-text)" }}>
+          {title}
+        </span>
+        <span
+          style={{
+            display: "block",
+            marginTop: "calc(var(--lb-btn-padding-y) / 2)",
+            fontSize: "calc(var(--lb-font-size) - 2px)",
+            opacity: 0.6,
+            color: "var(--lb-text)",
+          }}
+        >
+          {host}
+        </span>
+      </span>
+      <span aria-hidden="true" style={{ marginLeft: 10, opacity: 0.6, fontSize: 18, color: "var(--lb-accent)" }}>
+        &#8250;
       </span>
     </a>
   );

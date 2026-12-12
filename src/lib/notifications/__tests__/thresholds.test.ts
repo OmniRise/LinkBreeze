@@ -3,14 +3,15 @@ import { crossedLevel, thresholdFor } from "@/lib/notifications/thresholds";
 
 describe("thresholdFor", () => {
   it("maps metrics to their config field", () => {
-    const config = { clicksThreshold: 100, viewsThreshold: 1000 };
+    const config = { clicksThreshold: 100, viewsThreshold: 1000, formSubmissionsThreshold: 10 };
     expect(thresholdFor(config, "clicks")).toBe(100);
     expect(thresholdFor(config, "views")).toBe(1000);
+    expect(thresholdFor(config, "form_submissions")).toBe(10);
   });
 
   it("returns null when the metric is off or unsupported", () => {
-    expect(thresholdFor({ clicksThreshold: null, viewsThreshold: 10 }, "clicks")).toBeNull();
-    expect(thresholdFor({ clicksThreshold: 1, viewsThreshold: 1 }, "form_submissions")).toBeNull();
+    expect(thresholdFor({ clicksThreshold: null, viewsThreshold: 10, formSubmissionsThreshold: 5 }, "clicks")).toBeNull();
+    expect(thresholdFor({ clicksThreshold: 1, viewsThreshold: 1, formSubmissionsThreshold: null }, "form_submissions")).toBeNull();
   });
 });
 

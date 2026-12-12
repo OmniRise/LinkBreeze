@@ -130,6 +130,16 @@ export const pages = sqliteTable("pages", {
   qrSettings: text("qr_settings"),
   // Share & wallet exports block on the public page. NULL = off (opt-in).
   shareEnabled: integer("share_enabled", { mode: "boolean" }),
+  // ─── Social proof counters (roadmap: opt-in public badges) ───
+  // What the public page shows: 'off' | 'links' | 'page' | 'both'. Counts
+  // are real only (links.clicks_count / views_count) — no manual overrides.
+  socialProofMode: text("social_proof_mode").notNull().default("off"),
+  /** 'header' (stats row under the bio) | 'footer' (above footer text). */
+  socialProofPlacement: text("social_proof_placement").notNull().default("header"),
+  /** Badges whose count is below this stay hidden (0 = always show). */
+  socialProofMin: integer("social_proof_min").notNull().default(100),
+  /** Retention-proof all-time pageviews (raw analytics rows are pruned). */
+  viewsCount: integer("views_count").notNull().default(0),
   // ─── Image adjustments (per-upload metadata, Spec: Image-Positioning) ───
   // All nullable; NULL = current rendering (object-fit cover, centered, no
   // zoom). Belongs to the UPLOAD, not theme knobs. avatar/banner: focus
@@ -440,6 +450,10 @@ export const notificationConfigs = sqliteTable("notification_configs", {
   enabled: integer("enabled", { mode: "boolean" }).notNull().default(true),
   clicksThreshold: integer("clicks_threshold"),
   viewsThreshold: integer("views_threshold"),
+  // Intake forms (#125): per-submission immediate webhook toggle and the
+  // milestone threshold on the page's total submission count (NULL = never).
+  formNotifyEach: integer("form_notify_each").notNull().default(0),
+  formSubmissionsThreshold: integer("form_submissions_threshold"),
   createdAt: text("created_at").notNull().default(sql`(datetime('now'))`),
 });
 
@@ -454,6 +468,66 @@ export const notificationDeliveries = sqliteTable("notification_deliveries", {
   httpStatus: integer("http_status"),
   attempt: integer("attempt").notNull().default(1),
   error: text("error"),
+  createdAt: text("created_at").notNull().default(sql`(datetime('now'))`),
+});
+
+// ─── Intake forms (#125) ─────────────────────────────────────────────────────
+export const forms = sqliteTable("forms", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  pageId: integer("page_id")
+    .notNull()
+    .references(() => pages.id, { onDelete: "cascade" }),
+  title: text("title").notNull(),
+  description: text("description"),
+  submitLabel: text("submit_label"),
+  successMessage: text("success_message"),
+  // Position in the page flow: same (section, order) scheme as links.
+  sectionId: integer("section_id"), // FK to link_sections.id (app-level, like links)
+  orderIndex: integer("order_index").notNull().default(0),
+  /**
+   * #125 placement: 'flow' = between cards (bar that opens a popup),
+   * 'footer' = rendered in the footer zone (inline or popup per displayMode).
+   */
+  placement: text("placement").notNull().default("flow"),
+  /** Footer rendering choice ('popup' | 'inline'). Ignored for placement='flow'. */
+  displayMode: text("display_mode").notNull().default("popup"),
+  /** NULL = keep forever (default). Set = auto-delete submissions older than N days. */
+  autoPruneDays: integer("auto_prune_days"),
+  createdAt: text("created_at").notNull().default(sql`(datetime('now'))`),
+  updatedAt: text("updated_at").notNull().default(sql`(datetime('now'))`),
+});
+
+export const formFields = sqliteTable("form_fields", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  formId: integer("form_id")
+    .notNull()
+    .references(() => forms.id, { onDelete: "cascade" }),
+  // text | textarea | email | phone | url | number | date | dropdown | radio | checkboxes | file | consent
+  type: text("type").notNull(),
+  label: text("label").notNull(),
+  placeholder: text("placeholder"),
+  helpText: text("help_text"),
+  required: integer("required", { mode: "boolean" }).notNull().default(false),
+  /** JSON array of choice strings (dropdown/radio/checkboxes only). */
+  options: text("options"),
+  maxLength: integer("max_length"),
+  /** JSON: { accept: string[], maxSizeMb: number } (file only). */
+  fileConfig: text("file_config"),
+  /** #125 email opt-in: submissions that fill this email field also upsert
+   *  into the subscribers table. 0 = plain data collection. */
+  subscribeOptin: integer("subscribe_optin", { mode: "boolean" }).notNull().default(false),
+  orderIndex: integer("order_index").notNull().default(0),
+});
+
+export const formSubmissions = sqliteTable("form_submissions", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  formId: integer("form_id")
+    .notNull()
+    .references(() => forms.id, { onDelete: "cascade" }),
+  /** JSON map: field id -> answer (file answers hold their upload path). */
+  data: text("data").notNull(),
+  /** Reuses the analytics visitor hashing — never a raw IP. */
+  visitorHash: text("visitor_hash"),
   createdAt: text("created_at").notNull().default(sql`(datetime('now'))`),
 });
 

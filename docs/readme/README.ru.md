@@ -8,14 +8,13 @@
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue?style=for-the-badge)](../../LICENSE)
 [![Docker](https://img.shields.io/badge/omnirise%2Flinkbreeze-2496ED?style=for-the-badge&logo=docker&logoColor=white)](https://hub.docker.com/r/omnirise/linkbreeze)
+[![Latest Release](https://img.shields.io/github/v/release/OmniRise/LinkBreeze?style=for-the-badge&logo=github&color=blue)](https://github.com/OmniRise/LinkBreeze/releases/latest)
 
 [![Website](https://img.shields.io/badge/linkbreeze-533fd6?style=for-the-badge&logo=googlechrome&logoColor=white)](https://linkbreeze.omnirise.dev/)
 [![OmniRise](https://img.shields.io/badge/omnirise-06B6D4?style=for-the-badge&logo=rocket&logoColor=white)](https://omnirise.dev)
-[![YouTube](https://img.shields.io/badge/YouTube-red?style=for-the-badge&logo=youtube&logoColor=white)](https://www.youtube.com/watch?v=_Ipf-_1B4BY)
-
-[![CI](https://img.shields.io/github/actions/workflow/status/OmniRise/LinkBreeze/ci.yml?style=for-the-badge&logo=githubactions&label=CI&logoColor=white)](https://github.com/OmniRise/LinkBreeze/actions/workflows/ci.yml)
-[![Latest Release](https://img.shields.io/github/v/release/OmniRise/LinkBreeze?style=for-the-badge&logo=github&color=blue)](https://github.com/OmniRise/LinkBreeze/releases/latest)
 [![Discord](https://img.shields.io/discord/1559020936253022209?style=for-the-badge&logo=discord&logoColor=white&label=Discord&color=5865F2)](https://discord.gg/bAJMW3bAJa)
+
+[![Ko-fi](https://ko-fi.com/img/githubbutton_sm.svg)](https://ko-fi.com/linkbreeze)
 
 </div>
 
@@ -42,14 +41,14 @@
   </tr>
   <tr>
     <td valign="top">📊 <strong>Аналитика с приоритетом приватности</strong><br/>Просмотры, клики, рефереры, устройства. Без cookies, IP-адреса хешируются, автоматическая очистка</td>
-    <td valign="top">🧭 <strong>Мастер миграции</strong><br/>Импорт из Linktree, Bento, Hopp.bio, LittleLink или любого экспорта в HTML/JSON</td>
+    <td valign="top">🧭 <strong>Мастер миграции</strong><br/>Импорт из Linktree, Bento, Beacons, Taplink, Hopp.bio, LittleLink, Solo.to и других, или любого экспорта в HTML/JSON</td>
   </tr>
   <tr>
     <td valign="top">🔒 <strong>Собственный хостинг</strong><br/>Ваши данные, ваш сервер. Без трекеров, без рекламы, без подписки</td>
-    <td valign="top">🐳 <strong>Установка одной командой</strong><br/>Одна команда curl. Скрипт сам определит Docker или Podman, и вы уже онлайн</td>
+    <td valign="top">🐳 <strong>Установка одной командой</strong><br/>Одна команда curl. Нужен Docker, и вы уже онлайн</td>
   </tr>
   <tr>
-    <td valign="top">📱 <strong>Встраиваемые виджеты</strong><br/>YouTube, Spotify, SoundCloud, Vimeo и Bandcamp прямо на вашей странице</td>
+    <td valign="top">📱 <strong>Встраиваемые виджеты</strong><br/>YouTube, Spotify, SoundCloud, Vimeo, Bandcamp, Dailymotion, Twitch, Rumble и другие прямо на вашей странице</td>
     <td valign="top">🎯 <strong>QR-коды</strong><br/>Генерируются автоматически, свои цвета, аватар или favicon по центру, SVG/PNG до 1024px</td>
   </tr>
   <tr>
@@ -76,8 +75,7 @@
 - **🖼️ Социальные превью (OG-изображения)** - Карточки для шаринга автоматически рендерятся из темы вашей страницы, либо загрузите свою с контролем подгонки, позиции и масштаба
 - **✏️ Собственный CSS** - Тонкая настройка страницы вставкой чистого CSS
 - **📧 Сбор адресов email** - Собирайте адреса подписчиков на публичной странице, экспорт в CSV
-- **🔔 Уведомления об обновлениях** - Баннер в панели управления, когда доступна новая версия. Без связи с внешними серверами и без автообновления
-- **🔔 Вебхуки о достижении отметок** - Получайте сообщение в Discord, Slack, Telegram или ntfy, когда страница достигает порога кликов или просмотров. Инструкция по настройке - в разделе Webhook-уведомлений
+- **🔔 Уведомления об обновлениях** - Баннер в панели управления, когда доступна новая версия. Приложение раз в день проверяет сайт проекта на наличие новых версий. Никакие пользовательские данные не покидают ваш инстанс, без автообновления
 - **🔑 Быстрая админ-панель** - Всё перечисленное выше - в одной чистой и мгновенной панели управления
 
 - **🌐 Собственные домены** - Привязывайте свои домены к страницам; эксклюзивный или «хаб»-режим, автоматические канонические перенаправления, строгая блокировка хоста админки
@@ -385,6 +383,7 @@ cloudflared tunnel --url http://localhost:3000
 | `BACKUP_DIR` | `./data/backups` | Каталог хранения резервных копий по расписанию (держите его внутри постоянного тома `./data`) |
 | `BACKUP_MIN_FREE_MB` | `50` | Пропускать запись резервных копий, когда свободное место опускается ниже этого значения |
 | `SECRET_KEY` | Генерируется автоматически | Ключ подписи HMAC для сессий |
+| `LINKBREEZE_TRUST_X_FORWARDED_FOR` | `false` | Идентификация клиента для лимитов частоты и аудита: доверяет ПОСЛЕДНЕМУ прыжку `X-Forwarded-For` - включайте только за прокси под вашим контролем, который перезаписывает или добавляет реальный IP клиента (nginx, Caddy); при прямом подключении заголовок контролируется злоумышленником и не является доверенным |
 | `EXTRA_SCRIPT_SRC` | _(пусто)_ | Разделённые пробелом домены аналитики для CSP (например, `plausible.io umami.is`) |
 | `LINKBREEZE_PRIMARY_HOST` | _(пусто)_ | Основной хост, на котором работает админка; блокировка кастомных доменов возвращает 404 на всех остальных хостах (переменная окружения имеет приоритет над настройкой в админке) |
 | `LINKBREEZE_TRUST_X_FORWARDED_HOST` | `false` | Доверять заголовку `X-Forwarded-Host` при маршрутизации доменов - включайте только за прокси, который ПЕРЕЗАПИСЫВАЕТ его (nginx, Caddy); стандартный заголовок `Host` подделать нельзя |
@@ -522,37 +521,6 @@ curl -s -o /dev/null -w '%{http_code}\n' --oauth2-bearer "$LB_API_KEY" -H "If-No
 
 </details>
 
-
-## 🔔 Webhook-уведомления
-
-Получайте сообщение в Discord, Slack, Telegram или ntfy, когда страница пересекает отметку по кликам или просмотрам. Один вебхук на страницу, настройка в админ-панели - без переменных окружения и без перезапуска.
-
-<details>
-<summary>🔧 &nbsp;Настройка вебхуков (Discord + Telegram)</summary>
-
-Откройте **Настройки → Интеграции → Webhook-уведомления**, выберите страницу, затем:
-
-- **URL вебхука** - URL получателя (шаги для каждого провайдера ниже)
-- **Провайдер** - Discord, Slack, Telegram или ntfy
-- **Порог кликов / Порог просмотров** - уведомлять каждые N кликов или N просмотров; оставьте поле пустым, чтобы отключить эту метрику
-- Сохраните и нажмите **Отправить тестовое уведомление**, чтобы проверить доставку. Последние 10 попыток (статус, HTTP-код, ошибка) видны в журнале доставки под формой
-
-**Discord, пошагово:**
-
-1. На вашем сервере: **Настройки сервера → Интеграции → Вебхуки → Создать вебхук**, выберите канал анонсов
-2. **Скопировать URL вебхука** (выглядит так: `https://discord.com/api/webhooks/123/abc-def`)
-3. Вставьте его как URL вебхука в LinkBreeze, выберите провайдера **Discord**, укажите пороги и сохраните. Сообщения приходят в виде rich embeds
-
-**Telegram, пошагово:**
-
-1. Напишите [@BotFather](https://t.me/BotFather) → `/newbot` → скопируйте токен бота
-2. Добавьте бота в ваш канал как администратора (ему нужно право публиковать сообщения)
-3. Соберите URL: `https://api.telegram.org/bot<TOKEN>/sendMessage?chat_id=@yourchannel` (замените `<TOKEN>` на токен бота, а `@yourchannel` на хэндл канала; для приватных чатов используйте числовой chat id)
-4. Вставьте его в LinkBreeze, выберите провайдера **Telegram**, укажите пороги и сохраните. Сообщения приходят в виде форматированного текста
-
-Отметка срабатывает только на точных кратных порога (100, 200, 300...) и один раз на каждый порог. Если получатель недоступен, доставка повторяется 3 раза и логируется как ошибка - ваша страница никогда не замедляется, а вебхук просто пропускается для этой отметки. URL вебхуков хранятся в базе данных и никогда не попадают в резервные копии или логи в открытом виде.
-
-</details>
 ## 📖 Документация и ссылки
 
 [Внесение вклада](../../.github/CONTRIBUTING.md) · [Политика безопасности](../../.github/SECURITY.md) · [Список изменений](../../CHANGELOG.md) · [Устранение неполадок](../TROUBLESHOOTING.md) · [Собственные домены](../custom-domains.md) · [Архитектурные решения](../adr) · [Справочник по конфигурации](../../.env.example)

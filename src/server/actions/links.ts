@@ -20,6 +20,7 @@ import {
   getAllLinks,
   getPageById,
   getLink,
+  getLinksByIds,
   reorderLinks as reorderLinksQuery,
   isSlugTaken,
   getCapabilitiesForUser,
@@ -196,6 +197,13 @@ async function expandMapsShortLink(url: string): Promise<string> {
 async function resolvePopupFields(
   d: { type: string; url: string; ctaLabel?: string | null },
 ): Promise<{ url: string; ctaLabel: string | null }> {
+  if (d.type === "embed" && isMapsShortLink(d.url)) {
+    // Embed links with Maps short links expand exactly like location cards:
+    // the stored URL becomes the resolved google.com/maps page, which the
+    // embed registry renders keylessly (mapEmbedSrc). Failures keep the
+    // short link — the widget degrades to the plain card, never a dead link.
+    return { url: await expandMapsShortLink(d.url), ctaLabel: d.ctaLabel?.trim() || null };
+  }
   if (d.type === "location") {
     // Bake the admin-locale default label at save time so the public page
     // renders pure data (no locale lookup at request time).
@@ -564,9 +572,17 @@ export async function reorderLinks(orderedIds: number[]): Promise<ActionResult> 
   const session = await getSession();
   if (!session) return unauthorizedError();
   if (orderedIds.length > 0) {
-    // #124: reorder is a bulk write — gate on the first id's page. All ids in a
-    // single reorder gesture belong to one page's list in the UI.
-    const access = await assertLinkPageAccess(session, { linkId: orderedIds[0] });
+    // #124 + security-audit CT-2: reorder is a bulk write — the first-id gate
+    // left every other id unscoped. All ids in one reorder gesture belong to
+    // ONE page's list in the UI, so resolve the batch, refuse anything that is
+    // not exactly that shape (unknown id, mixed pages), then gate once.
+    const rows = await getLinksByIds(orderedIds);
+    const uniqueIds = new Set(orderedIds);
+    const pageIds = new Set(rows.map((r) => r.pageId));
+    if (rows.length !== uniqueIds.size || pageIds.size !== 1 || pageIds.has(null)) {
+      return validationError("Invalid order payload");
+    }
+    const access = await assertLinkPageAccess(session, { pageId: rows[0].pageId as number });
     if (access) return access;
   }
 
@@ -672,6 +688,11 @@ export async function setAbTest(formData: FormData): Promise<ActionResult> {
 
   const link = await getLink(id);
   if (!link) return notFoundError("Link not found");
+  const session = await getSession();
+  if (!session) return unauthorizedError();
+  // #124: page-ownership gate — an owner may only A/B-test links on their own page.
+  const access = await assertLinkPageAccess(session, { pageId: link.pageId });
+  if (access) return access;
   if (link.type !== "url") {
     return validationError("A/B tests are only available for URL links");
   }
@@ -765,6 +786,11 @@ export async function setAbTestStatus(formData: FormData): Promise<ActionResult>
 
   const link = await getLink(id);
   if (!link) return notFoundError("Link not found");
+  const session = await getSession();
+  if (!session) return unauthorizedError();
+  // #124: page-ownership gate — an owner may only manage tests on their own page.
+  const access = await assertLinkPageAccess(session, { pageId: link.pageId });
+  if (access) return access;
   const existing = parseAbConfig(link.abConfig ?? null);
   if (!existing) return validationError("This link has no A/B test");
   if (existing.status === "archived") {
@@ -809,6 +835,11 @@ export async function promoteAbVariant(formData: FormData): Promise<ActionResult
 
   const link = await getLink(id);
   if (!link) return notFoundError("Link not found");
+  const session = await getSession();
+  if (!session) return unauthorizedError();
+  // #124: page-ownership gate — an owner may only promote tests on their own page.
+  const access = await assertLinkPageAccess(session, { pageId: link.pageId });
+  if (access) return access;
   const existing = parseAbConfig(link.abConfig ?? null);
   if (!existing) return validationError("This link has no A/B test");
 
@@ -854,6 +885,11 @@ export async function removeAbTest(formData: FormData): Promise<ActionResult> {
 
   const link = await getLink(id);
   if (!link) return notFoundError("Link not found");
+  const session = await getSession();
+  if (!session) return unauthorizedError();
+  // #124: page-ownership gate — an owner may only remove tests on their own page.
+  const access = await assertLinkPageAccess(session, { pageId: link.pageId });
+  if (access) return access;
   if (!parseAbConfig(link.abConfig ?? null)) {
     return validationError("This link has no A/B test");
   }

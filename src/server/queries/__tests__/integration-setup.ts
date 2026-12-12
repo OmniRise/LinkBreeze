@@ -28,13 +28,25 @@ const db = drizzle(sqliteDb, { schema });
 const migrationsFolder = path.join(process.cwd(), "src", "db", "migrations");
 try {
   migrate(db, { migrationsFolder });
-} catch {
+} catch (migrateError) {
+  console.error("[integration-setup] drizzle migrate failed, falling back to raw SQL:", migrateError);
   // If migrations fail, try reading and executing SQL files directly
   const fs = await import("node:fs");
   const files = fs.readdirSync(migrationsFolder).filter(f => f.endsWith(".sql")).sort();
   for (const f of files) {
     const sql = fs.readFileSync(path.join(migrationsFolder, f), "utf-8");
-    sqliteDb.run(sql);
+    // sql.js `run` chokes on multi-statement strings and comment-led chunks —
+    // split on the drizzle separator and strip comment lines first.
+    for (const stmt of sql
+      .split("--> statement-breakpoint")
+      .map((s) => s
+        .split("\n")
+        .filter((l) => !l.trim().startsWith("--"))
+        .join("\n")
+        .trim())
+      .filter(Boolean)) {
+      sqliteDb.run(stmt);
+    }
   }
 }
 

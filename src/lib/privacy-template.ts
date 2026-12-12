@@ -16,6 +16,10 @@ export interface PrivacyTemplateInput {
   hasAnalytics: boolean;
   /** Whether email capture is enabled on this page */
   hasEmailCapture: boolean;
+  /** Whether the page has intake forms (#125) a visitor can fill in */
+  hasForms?: boolean;
+  /** Whether any intake form accepts file uploads */
+  hasFormFileUploads?: boolean;
   /** Whether any links have embeds (YouTube, Spotify, etc.) */
   hasEmbeds: boolean;
   /** Whether an external analytics script is configured */
@@ -78,6 +82,21 @@ export function generatePrivacyPolicy(input: PrivacyTemplateInput): string {
     );
   }
 
+  // Intake forms (#125)
+  if (input.hasForms) {
+    const uploadsNote = input.hasFormFileUploads
+      ? ` Some forms also accept file uploads; uploaded files are stored with the submission and are only visible to the site owner.`
+      : ``;
+    sections.push(
+      `## Contact Forms`,
+      ``,
+      `This page has contact forms you can fill in. If you submit a form, your answers are stored in the site's database so the site owner can read them. Please do not share information you would not want stored.${uploadsNote}`,
+      ``,
+      `You can ask for a submission to be deleted at any time. ${contactLine}`,
+      ``,
+    );
+  }
+
   // External analytics
   if (input.hasExternalAnalytics) {
     sections.push(
@@ -93,7 +112,7 @@ export function generatePrivacyPolicy(input: PrivacyTemplateInput): string {
     sections.push(
       `## Embedded Content`,
       ``,
-      `This page contains embedded content from third-party platforms (such as YouTube, Spotify, Vimeo, SoundCloud, Bandcamp, Twitch, Dailymotion, Rumble, or GitHub). When you view or interact with an embed, the platform may collect data according to their own privacy policies. YouTube uses youtube-nocookie.com which limits but does not fully prevent tracking.`,
+      `This page contains embedded content from third-party platforms (such as YouTube, Spotify, Vimeo, SoundCloud, Bandcamp, Twitch, Dailymotion, Rumble, Odysee, TikTok, Google Forms, Tally, Cal.com, Google Maps, or GitHub). When you view or interact with an embed, the platform may collect data according to their own privacy policies. YouTube uses youtube-nocookie.com which limits but does not fully prevent tracking. Tap-to-open embeds (TikTok, Cal.com, Google Forms, Tally) only contact the platform after you open them.`,
       ``,
     );
   }

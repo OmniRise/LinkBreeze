@@ -8,14 +8,13 @@
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue?style=for-the-badge)](../../LICENSE)
 [![Docker](https://img.shields.io/badge/omnirise%2Flinkbreeze-2496ED?style=for-the-badge&logo=docker&logoColor=white)](https://hub.docker.com/r/omnirise/linkbreeze)
+[![Latest Release](https://img.shields.io/github/v/release/OmniRise/LinkBreeze?style=for-the-badge&logo=github&color=blue)](https://github.com/OmniRise/LinkBreeze/releases/latest)
 
 [![Website](https://img.shields.io/badge/linkbreeze-533fd6?style=for-the-badge&logo=googlechrome&logoColor=white)](https://linkbreeze.omnirise.dev/)
 [![OmniRise](https://img.shields.io/badge/omnirise-06B6D4?style=for-the-badge&logo=rocket&logoColor=white)](https://omnirise.dev)
-[![YouTube](https://img.shields.io/badge/YouTube-red?style=for-the-badge&logo=youtube&logoColor=white)](https://www.youtube.com/watch?v=_Ipf-_1B4BY)
-
-[![CI](https://img.shields.io/github/actions/workflow/status/OmniRise/LinkBreeze/ci.yml?style=for-the-badge&logo=githubactions&label=CI&logoColor=white)](https://github.com/OmniRise/LinkBreeze/actions/workflows/ci.yml)
-[![Latest Release](https://img.shields.io/github/v/release/OmniRise/LinkBreeze?style=for-the-badge&logo=github&color=blue)](https://github.com/OmniRise/LinkBreeze/releases/latest)
 [![Discord](https://img.shields.io/discord/1559020936253022209?style=for-the-badge&logo=discord&logoColor=white&label=Discord&color=5865F2)](https://discord.gg/bAJMW3bAJa)
+
+[![Ko-fi](https://ko-fi.com/img/githubbutton_sm.svg)](https://ko-fi.com/linkbreeze)
 
 </div>
 
@@ -42,14 +41,14 @@
   </tr>
   <tr>
     <td valign="top">📊 <strong>إحصائيات تحترم الخصوصية أولًا</strong><br/>مشاهدات، نقرات، مصادر، أجهزة. بلا كوكيز، عناوين IP مُهشَّرة، حذف تلقائي للبيانات القديمة</td>
-    <td valign="top">🧭 <strong>معالج الترحيل</strong><br/>استورد من Linktree أو Bento أو Hopp.bio أو LittleLink أو أي تصدير HTML/JSON</td>
+    <td valign="top">🧭 <strong>معالج الترحيل</strong><br/>استورد من Linktree أو Bento أو Beacons أو Taplink أو Hopp.bio أو LittleLink أو Solo.to وغيرها، أو أي تصدير HTML/JSON</td>
   </tr>
   <tr>
     <td valign="top">🔒 <strong>استضافة ذاتية</strong><br/>بياناتك، خادمك. لا متتبعات، لا إعلانات، لا اشتراكات</td>
-    <td valign="top">🐳 <strong>تثبيت بأمر واحد</strong><br/>أمر curl واحد. يكتشف Docker أو Podman تلقائيًا وتصبح على الخط</td>
+    <td valign="top">🐳 <strong>تثبيت بأمر واحد</strong><br/>أمر curl واحد. يحتاج Docker فقط وتصبح على الخط</td>
   </tr>
   <tr>
-    <td valign="top">📱 <strong>أدوات مدمجة</strong><br/>YouTube وSpotify وSoundCloud وVimeo وBandcamp في صفحتك</td>
+    <td valign="top">📱 <strong>أدوات مدمجة</strong><br/>YouTube وSpotify وSoundCloud وVimeo وBandcamp وDailymotion وTwitch وRumble وغيرها في صفحتك</td>
     <td valign="top">🎯 <strong>رموز QR</strong><br/>تُولَّد تلقائيًا، ألوان مخصصة، صورة رمزية أو أيقونة الموقع في المنتصف، SVG/PNG حتى 1024 بكسل</td>
   </tr>
   <tr>
@@ -76,8 +75,7 @@
 - **🖼️ صور المعاينة الاجتماعية (OG)** - بطاقات مشاركة تُصيَّر تلقائيًا من ثيم صفحتك، أو ارفع صورتك الخاصة مع التحكم في الملاءمة والموضع والتكبير
 - **✏️ CSS مخصص** - اضبط صفحتك بدقة عبر حقن CSS خام
 - **📧 جمع البريد الإلكتروني** - اجمع بريد المشتركين في صفحتك العامة وصدّره إلى CSV
-- **🔔 إشعارات التحديث** - شريط في لوحة التحكم عند توفر نسخة جديدة. لا اتصال خارجي، لا تحديث تلقائي
-- **🔔 Webhook المراحل** - احصل على رسالة عبر Discord أو Slack أو Telegram أو ntfy عندما تصل صفحة إلى مرحلة من النقرات أو المشاهدات. دليل الإعداد في قسم إشعارات Webhook
+- **🔔 إشعارات التحديث** - شريط في لوحة التحكم عند توفر نسخة جديدة. يتحقق التطبيق من موقع المشروع بحثًا عن نسخ جديدة مرة واحدة يوميًا. لا تخرج أي بيانات مستخدم من نسختك، ولا تحديث تلقائي
 - **🔑 لوحة تحكم سريعة** - كل ما سبق من لوحة واحدة نظيفة وفورية
 
 - **🌐 نطاقات مخصصة** - اربط نطاقاتك الخاصة بالصفحات؛ نطاق حصري أو مركز، تحويلات canonical تلقائية، قفل إدارة صارم حسب المستضيف
@@ -385,6 +383,7 @@ cloudflared tunnel --url http://localhost:3000
 | `BACKUP_DIR` | `./data/backups` | دليل تخزين النسخ الاحتياطية المجدولة (أبقِه داخل وحدة `./data` الدائمة) |
 | `BACKUP_MIN_FREE_MB` | `50` | تجاوز كتابة النسخ الاحتياطية عندما تنخفض المساحة الحرة عن هذا الحد |
 | `SECRET_KEY` | يُولَّد تلقائيًا | مفتاح توقيع HMAC للجلسات |
+| `LINKBREEZE_TRUST_X_FORWARDED_FOR` | `false` | هوية العميل لحدود المعدل والتدقيق: يثق بالقفزة الأخيرة من `X-Forwarded-For` - فعّلها فقط خلف وكيل تتحكم فيه يكتب أو يضيف عنوان IP الحقيقي للعميل (nginx، Caddy)؛ في الاتصال المباشر يكون هذا الترويسة تحت سيطرة المهاجم ولا يُوثق به |
 | `EXTRA_SCRIPT_SRC` | _(فارغ)_ | نطاقات الإحصائيات مفصولة بمسافات من أجل CSP (مثل `plausible.io umami.is`) |
 | `LINKBREEZE_PRIMARY_HOST` | _(فارغ)_ | المستضيف الأساسي الذي تعمل عليه لوحة الإدارة؛ قفل النطاقات المخصص يُرجع 404 لكل مستضيف آخر (متغير البيئة يتجاوز إعداد الإدارة) |
 | `LINKBREEZE_TRUST_X_FORWARDED_HOST` | `false` | الثقة بترويسة `X-Forwarded-Host` لتوجيه النطاقات - فعّلها فقط خلف وكيل يعيد كتابة الترويسة (nginx و Caddy)؛ ترويسة `Host` الافتراضية لا يمكن تزويرها |
@@ -522,37 +521,6 @@ curl -s -o /dev/null -w '%{http_code}\n' --oauth2-bearer "$LB_API_KEY" -H "If-No
 
 </details>
 
-
-## 🔔 إشعارات Webhook
-
-احصل على رسالة عبر Discord أو Slack أو Telegram أو ntfy عندما تعبر صفحة مرحلة من النقرات أو المشاهدات. webhook واحد لكل صفحة، يُضبط من لوحة التحكم - لا متغيرات بيئة، ولا إعادة تشغيل.
-
-<details>
-<summary>🔧 &nbsp;إعداد الـ webhook (Discord + Telegram)</summary>
-
-افتح **الإعدادات → التكاملات → إشعارات Webhook**، واختر الصفحة، ثم:
-
-- **رابط Webhook** - رابط المستقبِل (انظر خطوات المزوّد أدناه)
-- **المزوّد** - Discord أو Slack أو Telegram أو ntfy
-- **حد النقرات / حد المشاهدات** - إشعار كل N نقرة أو N مشاهدة؛ اترك الحقل فارغًا لإيقاف ذلك المقياس
-- احفظ عبر **إرسال إشعار تجريبي** للتحقق من التسليم. تظهر آخر 10 محاولات (الحالة، رمز HTTP، الخطأ) في سجل التسليم أسفل النموذج
-
-**Discord، خطوة بخطوة:**
-
-1. في سيرفرك: **Server Settings → Integrations → Webhooks → New Webhook**، واختر قناة الإعلانات
-2. **Copy Webhook URL** (يبدو هكذا `https://discord.com/api/webhooks/123/abc-def`)
-3. الصقه كرابط الـ webhook في LinkBreeze، واختر مزوّد **Discord**، وأدخل حدودك ثم احفظ. تصل الرسائل كرسوم مضمّنة غنية (rich embeds)
-
-**Telegram، خطوة بخطوة:**
-
-1. راسل [@BotFather](https://t.me/BotFather) → `/newbot` → انسخ رمز البوت
-2. أضف البوت إلى قناتك كمسؤول (يحتاج صلاحية النشر)
-3. ابنِ الرابط: `https://api.telegram.org/bot<TOKEN>/sendMessage?chat_id=@yourchannel` (استبدل `<TOKEN>` برمز البوت و `@yourchannel` بمعرّف القناة؛ للمحادثات الخاصة استخدم معرّف المحادثة الرقمي)
-4. الصقه في LinkBreeze، واختر مزوّد **Telegram**، وأدخل حدودك ثم احفظ. تصل الرسائل كنص منسّق
-
-تُطلق المرحلة عند المضاعفات الدقيقة للحد فقط (100، 200، 300...)، مرة واحدة لكل حد. إذا كان المستقبِل متوقفًا، يُعاد التسليم 3 مرات ويُسجَّل كفاشل - صفحتك لا تبطئ أبدًا ويُتخطى الـ webhook ببساطة لتلك المرحلة. تُخزَّن روابط الـ webhook في قاعدة البيانات ولا تُضمَّن أبدًا في النسخ الاحتياطية أو السجلات كنص صريح.
-
-</details>
 ## 📖 الوثائق والروابط
 
 [دليل المساهمة](../../.github/CONTRIBUTING.md) · [سياسة الأمان](../../.github/SECURITY.md) · [سجل التغييرات](../../CHANGELOG.md) · [حل المشكلات](../TROUBLESHOOTING.md) · [Custom Domains](../custom-domains.md) · [قرارات المعمارية](../adr) · [مرجع الإعدادات](../../.env.example)

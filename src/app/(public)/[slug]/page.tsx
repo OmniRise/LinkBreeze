@@ -2,6 +2,8 @@ import * as React from "react";
 import type { Metadata } from "next";
 import { headers } from "next/headers";
 import { notFound } from "next/navigation";
+import { LucideIcon } from "@/components/public/LucideIcon";
+import { countTitle, formatCount, isSocialProofMode, isSocialProofPlacement, shouldShowBadge } from "@/lib/social-proof";
 import {
   getPageBySlug,
   getActiveLinks,
@@ -25,6 +27,9 @@ import { LinkCard } from "@/components/public/LinkCard";
 import { DividerElement } from "@/components/public/DividerElement";
 import { EmbedWidget } from "@/components/public/EmbedWidget";
 import { EmailCapture } from "@/components/public/EmailCapture";
+import { FormBar } from "@/components/public/FormBar";
+import { FormBlock } from "@/components/public/FormBlock";
+import { getFormsForPageWithFields } from "@/server/queries/forms";
 import { SectionHeader } from "@/components/public/SectionHeader";
 import { getSetting } from "@/server/queries";
 import { SocialIcons } from "@/components/public/SocialIcons";
@@ -44,6 +49,7 @@ import {
 } from "@/lib/theme-tokens";
 import { parseCustomFontId, buildFontFaceCss } from "@/lib/custom-fonts";
 import { decodeSlugParam } from "@/lib/link-slug";
+import { trustedForwardedHost } from "@/lib/host-routing";
 
 export const revalidate = 60;
 
@@ -58,13 +64,14 @@ async function getOrigin(): Promise<string> {
   if (process.env.BASE_URL) return process.env.BASE_URL.replace(/\/$/, "");
   const h = await headers();
   const host =
-    (h.get("x-forwarded-host") || h.get("host") || "localhost").toString();
+    (trustedForwardedHost(h) || h.get("host") || "localhost").toString();
   const proto = (h.get("x-forwarded-proto") || "http").toString();
   return `${proto}://${host}`;
 }
 
 interface PageProps {
   params: Promise<{ slug: string }>;
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
 }
 
 export async function generateMetadata({
@@ -168,8 +175,9 @@ export async function generateMetadata({
   };
 }
 
-export default async function PublicPage({ params }: PageProps) {
+export default async function PublicPage({ params, searchParams }: PageProps) {
   const { slug: rawSlug } = await params;
+  const sp = await searchParams;
   const slug = decodeSlugParam(rawSlug);
   const page = await getPageBySlug(slug);
 
@@ -218,6 +226,31 @@ export default async function PublicPage({ params }: PageProps) {
 
   const activeLinks = await getActiveLinks(page.id);
   const sections = await getSectionsByPage(page.id);
+  // Intake forms (#125): positioned elements in the same (section, order)
+  // flow as links. Forms whose section has no rendered group (empty section
+  // or no links at all) fall back to the trailing uncategorized area.
+  const allForms = await getFormsForPageWithFields(page.id);
+  // Footer placement renders in the footer zone (after email capture),
+  // ordered within the zone; the flow ignores these forms entirely.
+  const footerForms = allForms
+    .filter((f) => f.form.placement === "footer")
+    .sort((a, b) => a.form.orderIndex - b.form.orderIndex);
+
+  // Social proof (opt-in public badges): real numbers only, hidden below the
+  // page's configured minimum. Views come from the retention-proof
+  // pages.views_count counter; clicks are the same links.clicks_count the
+  // dashboard shows (outbound clicks, popup opens excluded).
+  const spMode = isSocialProofMode(page.socialProofMode) ? page.socialProofMode : "off";
+  const spPlacement = isSocialProofPlacement(page.socialProofPlacement)
+    ? page.socialProofPlacement
+    : "header";
+  const spMin = page.socialProofMin;
+  const spShowLinks = spMode === "links" || spMode === "both";
+  const pageViews = page.viewsCount;
+  const pageClicks = activeLinks.reduce((sum, l) => sum + (l.clicksCount ?? 0), 0);
+  const spShowViews = spMode === "page" || spMode === "both" ? shouldShowBadge(pageViews, spMin) : false;
+  const spShowClicks = spMode === "page" || spMode === "both" ? shouldShowBadge(pageClicks, spMin) : false;
+  const spSocialProofForCards = { showLinks: spShowLinks, min: spMin };
 
   // Group links: uncategorized first, then each section in order. Empty
   // sections are dropped so no orphan headers render.
@@ -304,8 +337,13 @@ export default async function PublicPage({ params }: PageProps) {
   });
 
   // Map page row → ProfileRow-compatible object for ProfileHeader.
+  // Unfinished-page fallbacks (#8): a page with no name yet renders the slug
+  // as the display name (which also feeds ProfileHeader's letter-avatar
+  // fallback), so a fresh page looks deliberate instead of showing a bare
+  // "?" placeholder. Empty bio renders nothing (ProfileHeader already
+  // conditions on it).
   const profileCompat = {
-    displayName: page.title,
+    displayName: page.title?.trim() || slug,
     bio: page.bio,
     avatarUrl: page.avatarUrl,
     bannerUrl: page.bannerUrl,
@@ -400,72 +438,202 @@ export default async function PublicPage({ params }: PageProps) {
       >
         <ProfileHeader profile={profileCompat as never} theme={themeInput} />
 
+        {/* Social proof page-level stats row (header placement) */}
+        {spPlacement === "header" && (spShowViews || spShowClicks) ? (
+        <div
+          className="lb-social-proof-row"
+          style={{
+            margin: "calc(var(--lb-spacing) * 1.25) 0 calc(var(--lb-spacing))",
+            ...(socialsReveal as React.CSSProperties),
+          }}
+          aria-label="Page statistics"
+        >
+          {spShowViews ? (
+          <span className="lb-sp-chip" title={countTitle(pageViews)}>
+            <LucideIcon name="eye" size={14} />
+            {formatCount(pageViews)}
+          </span>
+          ) : null}
+          {spShowClicks ? (
+          <span className="lb-sp-chip" title={countTitle(pageClicks)}>
+            <LucideIcon name="mouse-pointer-click" size={14} />
+            {formatCount(pageClicks)}
+          </span>
+          ) : null}
+        </div>
+        ) : null}
+
         {socialLinks.length > 0 ? (
           <div className="mb-8 mt-6" style={socialsReveal as React.CSSProperties}>
             <SocialIcons socialLinks={socialLinks} theme={themeInput} />
           </div>
         ) : null}
 
+        {sp.ferr ? (
+          <p
+            className="mb-6 text-center text-xs"
+            style={{ color: "var(--lb-accent)" }}
+            role="alert"
+          >
+            {String(sp.ferr)}
+          </p>
+        ) : null}
+
         <div style={{ marginTop: "var(--lb-spacing)" }}>
-          {activeLinks.length > 0 ? (
-            groups.map((group, gi) => (
-              <section key={group.section?.id ?? "uncategorized"} style={{ marginBottom: "calc(var(--lb-spacing) * 1.5)" }}>
-                {group.section ? (
-                  <SectionHeader
-                    section={group.section}
-                    delayMs={delays[gi]?.header ?? 0}
-                    animationType={animate ? (theme?.animationType || "lift") : "none"}
-                    alignment={themeInput.alignment as "left" | "center" | "right" | undefined}
-                  />
+          {(() => {
+            // Flow forms only — footer forms render in the footer zone below.
+            const pageForms = allForms.filter((f) => f.form.placement !== "footer");
+            const formsFor = (sectionId: number | null) =>
+              pageForms
+                .filter((f) => (f.form.sectionId ?? null) === sectionId)
+                .sort((a, b) => a.form.orderIndex - b.form.orderIndex);
+            const renderForm = (f: (typeof pageForms)[number]) => (
+              <FormBar
+                key={f.form.id}
+                form={f.form}
+                fields={f.fields}
+                autoOpen={sp.fs === String(f.form.id)}
+              />
+            );
+            const hasContent = activeLinks.length > 0 || pageForms.length > 0;
+            if (!hasContent) {
+              return (
+                <div
+                  className="lb-pixel-input-wrap lb-pixel-clip lb-pixel-shadow lb-gel-btn flex flex-col items-center gap-1 border px-4 py-8 text-center"
+                  style={{
+                    borderRadius: "var(--lb-card-radius)",
+                    borderColor: "var(--lb-card-border)",
+                    borderWidth: "var(--lb-border-width)",
+                    background: "color-mix(in srgb, var(--lb-accent) 14%, transparent)",
+                    color: "var(--lb-accent)",
+                  }}
+                >
+                  <LucideIcon name="link" size={20} />
+                  <p className="text-sm font-medium" style={{ color: "var(--lb-text)" }}>
+                    No links yet.
+                  </p>
+                  <p className="text-xs" style={{ color: "var(--lb-text-muted)" }}>
+                    Check back soon.
+                  </p>
+                </div>
+              );
+            }
+
+            const uncategorized = formsFor(null);
+            const orphanForms = pageForms.filter((f) => {
+              const sid = f.form.sectionId;
+              return sid !== null && !groups.some((g) => g.section?.id === sid);
+            });
+
+            return (
+              <>
+                {groups.map((group, gi) => {
+                  const groupForms = formsFor(group.section?.id ?? null);
+                  const items = [
+                    ...group.links.map((link, li) => ({
+                      order: link.orderIndex ?? 0,
+                      node: link.type === "embed" ? (
+                        <EmbedWidget
+                          key={link.id}
+                          url={link.url}
+                          title={link.title}
+                          linkId={link.id}
+                          index={0}
+                          baseDelayMs={delays[gi]?.links[li] ?? 0}
+                          animationType={theme?.animationType || "lift"}
+                          theme={themeInput}
+                          requestHost={requestHost}
+                        />
+                      ) : link.type === "divider" ? (
+                        <DividerElement
+                          key={link.id}
+                          link={link}
+                          index={0}
+                          baseDelayMs={delays[gi]?.links[li] ?? 0}
+                          theme={themeInput}
+                        />
+                      ) : (
+                        <LinkCard
+                          key={link.id}
+                          link={link}
+                          index={0}
+                          baseDelayMs={delays[gi]?.links[li] ?? 0}
+                          theme={themeInput}
+                          pageSlug={slug}
+                          socialProof={spSocialProofForCards}
+                        />
+                      ),
+                    })),
+                    ...groupForms.map((f) => ({
+                      order: f.form.orderIndex ?? 0,
+                      node: (
+                        <FormBar
+                          key={f.form.id}
+                          form={f.form}
+                          fields={f.fields}
+                          autoOpen={sp.fs === String(f.form.id)}
+                        />
+                      ),
+                    })),
+                  ].sort((a, b) => a.order - b.order);
+
+                  return (
+                    <section
+                      key={group.section?.id ?? "uncategorized"}
+                      style={{ marginBottom: "calc(var(--lb-spacing) * 1.5)" }}
+                    >
+                      {group.section ? (
+                        <SectionHeader
+                          section={group.section}
+                          delayMs={delays[gi]?.header ?? 0}
+                          animationType={animate ? (theme?.animationType || "lift") : "none"}
+                          alignment={themeInput.alignment as "left" | "center" | "right" | undefined}
+                        />
+                      ) : null}
+                      {items.map((item, ii) => (
+                        <React.Fragment key={ii}>{item.node}</React.Fragment>
+                      ))}
+                    </section>
+                  );
+                })}
+                {orphanForms.length > 0 ? (
+                  <section style={{ marginBottom: "calc(var(--lb-spacing) * 1.5)" }}>
+                    {orphanForms.map((f) => renderForm(f))}
+                  </section>
                 ) : null}
-                {group.links.map((link, li) =>
-                  link.type === "embed" ? (
-                    <EmbedWidget
-                      key={link.id}
-                      url={link.url}
-                      title={link.title}
-                      index={0}
-                      baseDelayMs={delays[gi]?.links[li] ?? 0}
-                      animationType={theme?.animationType || "lift"}
-                      theme={themeInput}
-                      requestHost={requestHost}
-                    />
-                  ) : link.type === "divider" ? (
-                    <DividerElement
-                      key={link.id}
-                      link={link}
-                      index={0}
-                      baseDelayMs={delays[gi]?.links[li] ?? 0}
-                      theme={themeInput}
-                    />
-                  ) : (
-                    <LinkCard
-                      key={link.id}
-                      link={link}
-                      index={0}
-                      baseDelayMs={delays[gi]?.links[li] ?? 0}
-                      theme={themeInput}
-                      pageSlug={slug}
-                    />
-                  ),
-                )}
-              </section>
-            ))
-          ) : (
-            <p
-              className="text-center text-sm"
-              style={{ color: "var(--lb-text-muted)" }}
-            >
-              No links yet.
-            </p>
-          )}
+                {activeLinks.length === 0 && uncategorized.length > 0 ? (
+                  <section style={{ marginBottom: "calc(var(--lb-spacing) * 1.5)" }}>
+                    {uncategorized.map((f) => renderForm(f))}
+                  </section>
+                ) : null}
+              </>
+            );
+          })()}
         </div>
 
-        {page.emailCapture || page.shareEnabled ? (
+        {page.emailCapture || page.shareEnabled || footerForms.length > 0 ? (
           <div className="lb-footer-zone" data-lb-footer-zone>
             {page.emailCapture ? (
               <EmailCapture consentText={await getSetting("consentText")} />
             ) : null}
+
+            {footerForms.map((f) =>
+              f.form.displayMode === "inline" ? (
+                <FormBlock
+                  key={f.form.id}
+                  form={f.form}
+                  fields={f.fields}
+                  success={sp.fs === String(f.form.id)}
+                />
+              ) : (
+                <FormBar
+                  key={f.form.id}
+                  form={f.form}
+                  fields={f.fields}
+                  autoOpen={sp.fs === String(f.form.id)}
+                />
+              ),
+            )}
 
             {page.shareEnabled ? (
               <ShareBlock
@@ -481,6 +649,26 @@ export default async function PublicPage({ params }: PageProps) {
         <footer
           className="lb-footer"
         >
+          {spPlacement === "footer" && (spShowViews || spShowClicks) ? (
+            <div
+              className="lb-social-proof-row"
+              style={{ margin: "0 0 calc(var(--lb-spacing))" }}
+              aria-label="Page statistics"
+            >
+              {spShowViews ? (
+              <span className="lb-sp-chip" title={countTitle(pageViews)}>
+                <LucideIcon name="eye" size={14} />
+                {formatCount(pageViews)}
+              </span>
+              ) : null}
+              {spShowClicks ? (
+              <span className="lb-sp-chip" title={countTitle(pageClicks)}>
+                <LucideIcon name="mouse-pointer-click" size={14} />
+                {formatCount(pageClicks)}
+              </span>
+              ) : null}
+            </div>
+          ) : null}
           {page.footerText ? <p className="lb-footer-text">{page.footerText}</p> : null}
           <a
             href={`/${page.slug}/privacy`}

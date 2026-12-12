@@ -267,7 +267,7 @@ export function LanguageDropdown({
                 </span>
                 <span
                   aria-hidden
-                  className="rounded border border-border px-1.5 py-0.5 font-mono text-[10px] uppercase tracking-wider text-muted-foreground"
+                  className="rounded border border-border px-1.5 py-0.5 font-mono text-[10px] text-muted-foreground"
                 >
                   {locale}
                 </span>

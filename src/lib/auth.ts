@@ -122,12 +122,28 @@ export async function buildSessionCookie(
 ): Promise<{ name: string; value: string; httpOnly: boolean; sameSite: "lax"; secure: boolean; path: string; maxAge: number }> {
   const pv = Number(await getSetting("sessionVersion")) || 0;
   // #124: stamp the role claim from the DB so admin-only actions can trust it.
-  const { getUserById, getSessionLimitSources } = await import("@/server/queries");
+  const { getUserById, getSessionLimitSources, touchUserLastSeen } = await import("@/server/queries");
   const [user, limits] = await Promise.all([
     getUserById(userId),
     getSessionLimitSources(userId),
   ]);
   const role = user?.role ?? "admin";
+  // Restart the idle clock at authentication time (login deadlock, reported
+  // by @stuff-by-rene). last_seen_at is normally refreshed inside getSession()
+  // — but only AFTER its idle check passes. Once the clock goes stale past the
+  // idle limit, a successful login minted a valid cookie while every following
+  // request failed the stale-clock check, and the refresh path was
+  // unreachable: permanent lockout with no visible error (the audit log even
+  // shows login.success). Minting a session IS activity, so touch here — this
+  // covers every minting path (password, TOTP + trusted device, setup,
+  // /api/setup, OIDC callback).
+  if (user) {
+    try {
+      await touchUserLastSeen(userId);
+    } catch {
+      // Lifetime bookkeeping must never block a legitimate login.
+    }
+  }
   const { resolveSessionLimits } = await import("@/lib/session-limits");
   // Absolute lifetime comes from the effective per-user/role/global max, not
   // the built-in constant (existing tokens keep their mint-time exp until

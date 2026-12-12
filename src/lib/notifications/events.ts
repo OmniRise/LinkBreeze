@@ -73,6 +73,8 @@ export interface NotificationEvent {
   title?: string;
   /** Instance events: body text. Falls back to the one-line summary. */
   message?: string;
+  /** form_submission immediate deliveries only: the DB submission id. */
+  submissionId?: number;
   /** Opaque uniqueness key; the same key is delivered at most once per config. */
   dedupeKey: string;
 }
@@ -89,6 +91,18 @@ export function milestoneDedupeKey(
 /** Build a unique key for per-config test deliveries. */
 export function testDedupeKey(configId: number): string {
   return `test:${configId}:${Date.now()}`;
+}
+
+/**
+ * Dedupe key for immediate (per-submission) form notifications. Unique per
+ * submission per config; the immediate path ALSO applies an hourly cap so a
+ * spam burst cannot fire an unbounded webhook storm.
+ */
+export function formSubmissionEachDedupeKey(
+  configId: number,
+  submissionId: number,
+): string {
+  return `form_submission:each:${configId}:${submissionId}`;
 }
 
 /**
@@ -139,6 +153,10 @@ export function eventSummary(event: NotificationEvent): string {
   const where = event.pageTitle || (event.slug ? `/${event.slug}` : "your page");
   if (event.type === "test") {
     return `LinkBreeze test notification - webhook is working.`;
+  }
+  if (event.type === "form_submission" && event.message) {
+    // Immediate per-submission delivery: the caller built the human summary.
+    return event.message;
   }
   if (event.type === "milestone" || event.type === "form_submission") {
     const level = event.level ?? 0;

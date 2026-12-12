@@ -3,6 +3,7 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { getPageBySlug, getActiveLinks, getAnalyticsRetentionDays } from "@/server/queries";
 import { getThemeById, getActiveTheme, getCustomFontById } from "@/server/queries";
+import { getFormsForPageWithFields } from "@/server/queries/forms";
 import { generatePrivacyPolicy } from "@/lib/privacy-template";
 import { MarkdownLite } from "@/components/public/MarkdownLite";
 import { AuroraBackground } from "@/components/aurora/AuroraBackground";
@@ -65,9 +66,10 @@ export default async function PrivacyPage({
   const page = await getPageBySlug(slug);
   if (!page) notFound();
 
-  const [links, retentionDays] = await Promise.all([
+  const [links, retentionDays, pageForms] = await Promise.all([
     getActiveLinks(page.id),
     getAnalyticsRetentionDays(),
+    getFormsForPageWithFields(page.id),
   ]);
 
   // Resolve the same theme the public page uses.
@@ -115,6 +117,10 @@ export default async function PrivacyPage({
       slug: page.slug,
       hasAnalytics: true,
       hasEmailCapture: page.emailCapture ?? false,
+      hasForms: pageForms.length > 0,
+      hasFormFileUploads: pageForms.some((f) =>
+        f.fields.some((field) => field.type === "file"),
+      ),
       hasEmbeds: hasEmbedLink(links),
       hasExternalAnalytics: Boolean(page.analyticsScript?.trim()),
       analyticsRetentionDays: retentionDays,

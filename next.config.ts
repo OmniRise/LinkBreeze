@@ -72,9 +72,12 @@ function buildCsp(): { key: string; value: string } {
       "media-src 'self' https: blob:",
       "font-src 'self' data:",
       "connect-src 'self'",
+      // Embed iframes (#13 registry): players inline + click-to-open dialogs.
       // Location popup maps (#93): the keyless embed lives on maps.google.com
       // but redirects to www.google.com to serve tiles — both must be allowed.
-      "frame-src 'self' https://www.youtube-nocookie.com https://open.spotify.com https://player.vimeo.com https://w.soundcloud.com https://bandcamp.com https://maps.google.com https://www.google.com",
+      // New providers (embed follow-up): odysee.com (inline), www.tiktok.com,
+      // cal.com, docs.google.com (Forms) and tally.so (click-to-open modals).
+      "frame-src 'self' https://www.youtube-nocookie.com https://open.spotify.com https://player.vimeo.com https://w.soundcloud.com https://bandcamp.com https://maps.google.com https://www.google.com https://odysee.com https://www.tiktok.com https://cal.com https://docs.google.com https://tally.so",
       frameAncestors,
       "base-uri 'self'",
       "form-action 'self'",
@@ -118,6 +121,14 @@ const nextConfig: NextConfig = {
 
   // Tree-shake large barrel-export packages to reduce client bundle size.
   experimental: {
+    // Next 16 ships the Turbopack dev filesystem cache (.next persistence)
+    // ON by default. Its cache state corrupts across HMR recompiles: pages
+    // — public ones included — start fully reloading themselves ~2x/second
+    // in dev (verified twice: loop returns after edits even on a fresh
+    // .next; gone with the cache off). Dev-only flag; production builds
+    // never touch it. The cost is slower cold starts after a restart.
+    turbopackFileSystemCacheForDev: false,
+
     optimizePackageImports: [
       "lucide-react",
       "recharts",
@@ -180,6 +191,16 @@ const nextConfig: NextConfig = {
         headers: [{ key: "Cache-Control", value: "no-store" }],
       },
       {
+        // Authenticated admin + API responses must never be cached or
+        // indexed: they carry per-session state, and a shared cache storing
+        // them leaks session-scoped HTML to other visitors (security audit
+        // CD-4/PS-1). Sits AFTER the /:slug* catch-all — last matching rule
+        // wins — but BEFORE the /api/qr rule so QR's intentional public
+        // cache re-overrides this.
+        source: "/api/:path*",
+        headers: [{ key: "Cache-Control", value: "no-store" }],
+      },
+      {
         // Uploaded icon/avatar/font files: served as attachments' sources,
         // never as documents. A strict CSP (no scripts, no frames, no
         // origins) means even a malicious SVG executes nothing if opened
@@ -207,8 +228,11 @@ const nextConfig: NextConfig = {
         ],
       },
       {
-        // Admin pages should not be cached / framed.
-        source: "/(dashboard|links|profile|theme|settings)(:path*)?",
+        // Admin pages should not be cached / framed. Covers every admin
+        // route-group section (security audit CD-4: pages, domains,
+        // accounts and audit were missing and inherited the public
+        // s-maxage from the catch-all above).
+        source: "/(dashboard|links|profile|theme|settings|pages|domains|accounts|audit|forms)(:path*)?",
         headers: [
           ...securityHeaders,
           buildCsp(),

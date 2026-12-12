@@ -3,6 +3,7 @@ import { db } from "@/db";
 import { notificationConfigs } from "@/db/schema";
 import { eq } from "drizzle-orm";
 import {
+  formSubmissionEachDedupeKey,
   milestoneDedupeKey,
   parseEventSubscription,
   type InstanceEventKind,
@@ -19,11 +20,17 @@ import {
 import {
   claimDelivery,
   completeDelivery,
+  countRecentImmediateDeliveries,
   deliveryAlreadyFired,
   getNotificationPage,
   getPageClickCount,
   getPageViewCount,
 } from "@/server/queries/notifications";
+
+/** Immediate form-notify storm guard: max per-submission fires per config. */
+const FORM_NOTIFY_EACH_HOURLY_CAP = 20;
+/** Lookback window for the cap (hours). */
+const FORM_NOTIFY_EACH_HOURLY_WINDOW_HOURS = 1;
 
 export type NotificationConfigLike = {
   id: number;
@@ -33,6 +40,8 @@ export type NotificationConfigLike = {
   pageId: number | null;
   clicksThreshold: number | null;
   viewsThreshold: number | null;
+  formNotifyEach: number;
+  formSubmissionsThreshold: number | null;
 };
 
 /** Narrow a DB row (provider is `string` there) to the emit-facing shape. */
@@ -44,6 +53,8 @@ function toConfigLike(row: {
   pageId: number | null;
   clicksThreshold: number | null;
   viewsThreshold: number | null;
+  formNotifyEach: number;
+  formSubmissionsThreshold: number | null;
 }): NotificationConfigLike {
   return {
     id: row.id,
@@ -53,6 +64,8 @@ function toConfigLike(row: {
     pageId: row.pageId,
     clicksThreshold: row.clicksThreshold,
     viewsThreshold: row.viewsThreshold,
+    formNotifyEach: row.formNotifyEach,
+    formSubmissionsThreshold: row.formSubmissionsThreshold,
   };
 }
 
@@ -115,6 +128,8 @@ export async function emitNotification(
         if (row.pageId !== null) continue;
         if (!parseEventSubscription(row.events).has(instanceKind[event.type]))
           continue;
+      } else if (event.type === "form_submission") {
+        if (event.pageId !== null && row.pageId !== event.pageId) continue;
       } else {
         if (event.pageId !== null && row.pageId !== event.pageId) continue;
         if (event.metric !== "clicks" && event.metric !== "views") continue;
@@ -129,6 +144,31 @@ export async function emitNotification(
         // threshold math applies to instance events.
         dedupeKey = event.dedupeKey;
         resolved = { ...event, dedupeKey };
+      } else if (event.type === "form_submission") {
+        // Intake forms (#125): two owner-chosen semantics per config.
+        // Immediate: fire per submission while the hourly cap holds (a spam
+        // burst must not become a webhook storm). Milestone: fire when the
+        // page's total submission count crosses a full threshold multiple.
+        const submissionId = event.submissionId ?? 0;
+        if (row.formNotifyEach === 1 && submissionId > 0) {
+          if (
+            (await countRecentImmediateDeliveries(
+              row.id,
+              FORM_NOTIFY_EACH_HOURLY_WINDOW_HOURS,
+            )) >= FORM_NOTIFY_EACH_HOURLY_CAP
+          ) {
+            continue;
+          }
+          dedupeKey = formSubmissionEachDedupeKey(row.id, submissionId);
+          resolved = { ...event, dedupeKey };
+        } else {
+          const threshold = thresholdFor(config, event.metric!);
+          const level =
+            threshold === null ? 0 : crossedLevel(event.total ?? 0, threshold);
+          if (level <= 0) continue;
+          dedupeKey = milestoneDedupeKey(config.id, event.metric!, level);
+          resolved = { ...event, level, dedupeKey };
+        }
       } else {
         const threshold = thresholdFor(config, event.metric!);
         const level = threshold === null ? 0 : crossedLevel(event.total!, threshold);

@@ -8,14 +8,13 @@
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue?style=for-the-badge)](../../LICENSE)
 [![Docker](https://img.shields.io/badge/omnirise%2Flinkbreeze-2496ED?style=for-the-badge&logo=docker&logoColor=white)](https://hub.docker.com/r/omnirise/linkbreeze)
+[![Latest Release](https://img.shields.io/github/v/release/OmniRise/LinkBreeze?style=for-the-badge&logo=github&color=blue)](https://github.com/OmniRise/LinkBreeze/releases/latest)
 
 [![Website](https://img.shields.io/badge/linkbreeze-533fd6?style=for-the-badge&logo=googlechrome&logoColor=white)](https://linkbreeze.omnirise.dev/)
 [![OmniRise](https://img.shields.io/badge/omnirise-06B6D4?style=for-the-badge&logo=rocket&logoColor=white)](https://omnirise.dev)
-[![YouTube](https://img.shields.io/badge/YouTube-red?style=for-the-badge&logo=youtube&logoColor=white)](https://www.youtube.com/watch?v=_Ipf-_1B4BY)
-
-[![CI](https://img.shields.io/github/actions/workflow/status/OmniRise/LinkBreeze/ci.yml?style=for-the-badge&logo=githubactions&label=CI&logoColor=white)](https://github.com/OmniRise/LinkBreeze/actions/workflows/ci.yml)
-[![Latest Release](https://img.shields.io/github/v/release/OmniRise/LinkBreeze?style=for-the-badge&logo=github&color=blue)](https://github.com/OmniRise/LinkBreeze/releases/latest)
 [![Discord](https://img.shields.io/discord/1559020936253022209?style=for-the-badge&logo=discord&logoColor=white&label=Discord&color=5865F2)](https://discord.gg/bAJMW3bAJa)
+
+[![Ko-fi](https://ko-fi.com/img/githubbutton_sm.svg)](https://ko-fi.com/linkbreeze)
 
 </div>
 
@@ -42,14 +41,14 @@
   </tr>
   <tr>
     <td valign="top">📊 <strong>Statistiques respectueuses de la vie privée</strong><br/>Vues, clics, référents, appareils. Sans cookies, IP hachées, purge automatique</td>
-    <td valign="top">🧭 <strong>Assistant de migration</strong><br/>Importez depuis Linktree, Bento, Hopp.bio, LittleLink ou n'importe quel export HTML/JSON</td>
+    <td valign="top">🧭 <strong>Assistant de migration</strong><br/>Importez depuis Linktree, Bento, Beacons, Taplink, Hopp.bio, LittleLink, Solo.to et plus, ou n'importe quel export HTML/JSON</td>
   </tr>
   <tr>
     <td valign="top">🔒 <strong>Auto-hébergé</strong><br/>Vos données, votre serveur. Aucun traceur, aucune pub, aucun abonnement</td>
-    <td valign="top">🐳 <strong>Installation en une commande</strong><br/>Une seule commande curl. Détecte automatiquement Docker ou Podman et vous êtes en ligne</td>
+    <td valign="top">🐳 <strong>Installation en une commande</strong><br/>Une seule commande curl. Nécessite Docker et vous êtes en ligne</td>
   </tr>
   <tr>
-    <td valign="top">📱 <strong>Widgets intégrés</strong><br/>YouTube, Spotify, SoundCloud, Vimeo et Bandcamp directement sur votre page</td>
+    <td valign="top">📱 <strong>Widgets intégrés</strong><br/>YouTube, Spotify, SoundCloud, Vimeo, Bandcamp, Dailymotion, Twitch, Rumble et plus directement sur votre page</td>
     <td valign="top">🎯 <strong>QR codes</strong><br/>Générés automatiquement, couleurs personnalisables, avatar ou favicon au centre, SVG/PNG jusqu'à 1024 px</td>
   </tr>
   <tr>
@@ -76,8 +75,7 @@
 - **🖼️ Images d'aperçu social (OG)** - Cartes de partage générées automatiquement à partir du thème de votre page, ou téléversez la vôtre avec un contrôle du recadrage, de la position et du zoom
 - **✏️ CSS personnalisé** - Ajustez votre page au pixel près avec une injection de CSS brut
 - **📧 Collecte d'e-mails** - Recueillez les e-mails des abonnés sur votre page publique, export en CSV
-- **🔔 Notifications de mise à jour** - Un bandeau du tableau de bord quand une nouvelle version est disponible. Pas de phone-home, pas de mise à jour automatique
-- **🔔 Webhooks de paliers** - Recevez un message Discord, Slack, Telegram ou ntfy quand une page atteint un palier de clics ou de vues. Guide de configuration dans la section Notifications webhook
+- **🔔 Notifications de mise à jour** - Un bandeau du tableau de bord quand une nouvelle version est disponible. L'application consulte le site du projet une fois par jour pour vérifier les nouvelles versions. Aucune donnée utilisateur ne quitte votre instance, pas de mise à jour automatique
 - **🔑 Panneau d'administration rapide** - Tout ce qui précède depuis un tableau de bord propre et instantané
 
 - **🌐 Domaines personnalisés** - Associez vos propres domaines à vos pages ; portée exclusive ou hub, redirections canoniques automatiques, verrou admin strict par hôte
@@ -385,6 +383,7 @@ Toute la configuration passe par des variables d'environnement. **[`.env.example
 | `BACKUP_DIR` | `./data/backups` | Répertoire de stockage des sauvegardes planifiées (à garder dans le volume persistant `./data`) |
 | `BACKUP_MIN_FREE_MB` | `50` | Ne pas écrire de sauvegarde quand l'espace libre passe sous cette valeur |
 | `SECRET_KEY` | Générée automatiquement | Clé de signature HMAC des sessions |
+| `LINKBREEZE_TRUST_X_FORWARDED_FOR` | `false` | Identité client pour les limites de débit et l'audit : se fie au DERNIER saut de `X-Forwarded-For` - à activer uniquement derrière un proxy que vous contrôlez qui écrase ou ajoute la vraie IP du client (nginx, Caddy) ; en accès direct, cet en-tête est contrôlé par l'attaquant et n'est pas fiable |
 | `EXTRA_SCRIPT_SRC` | _(vide)_ | Domaines d'analytique séparés par des espaces pour la CSP (ex. `plausible.io umami.is`) |
 | `LINKBREEZE_PRIMARY_HOST` | _(vide)_ | Hôte principal où vit votre admin ; le verrou admin des domaines personnalisés renvoie 404 sur tous les autres hôtes (l'env a priorité sur le réglage admin) |
 | `LINKBREEZE_TRUST_X_FORWARDED_HOST` | `false` | Faire confiance à `X-Forwarded-Host` pour le routage des domaines - à activer uniquement derrière un proxy qui ÉCRASE cet en-tête (nginx, Caddy) ; l'en-tête `Host` par défaut ne peut pas être falsifié |
@@ -522,37 +521,6 @@ Le moteur de thèmes est un système de tokens basé sur des propriétés CSS pe
 
 </details>
 
-
-## 🔔 Notifications webhook
-
-Recevez un message Discord, Slack, Telegram ou ntfy quand une page franchit un palier de clics ou de vues. Un webhook par page, configuré dans le tableau de bord admin - pas de variables d'environnement, pas de redémarrage.
-
-<details>
-<summary>🔧 &nbsp;Configuration du webhook (Discord + Telegram)</summary>
-
-Ouvrez **Paramètres → Intégration → Notifications webhook**, choisissez la page, puis :
-
-- **URL du webhook** - l'URL du récepteur (voir les étapes du fournisseur ci-dessous)
-- **Fournisseur** - Discord, Slack, Telegram ou ntfy
-- **Seuil de clics / Seuil de vues** - notifier tous les N clics ou N vues ; laissez un champ vide pour désactiver cette métrique
-- Enregistrez avec **Envoyer une notification de test** pour vérifier la livraison. Les 10 dernières tentatives (statut, code HTTP, erreur) apparaissent dans le journal de livraison sous le formulaire
-
-**Discord, étape par étape :**
-
-1. Dans votre serveur : **Paramètres du serveur → Intégrations → Webhooks → Nouveau webhook**, choisissez le canal d'annonces
-2. **Copier l'URL du webhook** (ressemble à `https://discord.com/api/webhooks/123/abc-def`)
-3. Collez-la comme URL du webhook dans LinkBreeze, choisissez le fournisseur **Discord**, entrez vos seuils et enregistrez. Les messages arrivent sous forme d'embeds enrichis
-
-**Telegram, étape par étape :**
-
-1. Écrivez à [@BotFather](https://t.me/BotFather) → `/newbot` → copiez le token du bot
-2. Ajoutez le bot à votre canal en tant qu'administrateur (il a besoin de la permission de publier)
-3. Construisez l'URL : `https://api.telegram.org/bot<TOKEN>/sendMessage?chat_id=@yourchannel` (remplacez `<TOKEN>` par le token du bot et `@yourchannel` par le handle du canal ; pour les chats privés, utilisez l'identifiant numérique du chat)
-4. Collez-la dans LinkBreeze, choisissez le fournisseur **Telegram**, entrez vos seuils et enregistrez. Les messages arrivent sous forme de texte formaté
-
-Un palier se déclenche uniquement aux multiples exacts du seuil (100, 200, 300...), une seule fois par seuil. Si le récepteur est indisponible, la livraison est retentée 3 fois puis journalisée comme échec - votre page n'est jamais ralentie et le webhook est simplement ignoré pour ce palier. Les URLs de webhook sont stockées dans la base de données et ne figurent jamais en clair dans les sauvegardes ni les journaux.
-
-</details>
 ## 📖 Docs & liens
 
 [Guide de contribution](../../.github/CONTRIBUTING.md) · [Politique de sécurité](../../.github/SECURITY.md) · [Journal des modifications](../../CHANGELOG.md) · [Dépannage](../TROUBLESHOOTING.md) · [Custom Domains](../custom-domains.md) · [Décisions d'architecture](../adr) · [Référence de configuration](../../.env.example)

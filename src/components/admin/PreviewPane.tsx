@@ -165,7 +165,7 @@ export function PreviewButton({
       onClick={() => setOpen(!open)}
       aria-pressed={open}
       className={cn(
-        "flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-sm transition-all hover:translate-x-0.5 rtl:hover:-translate-x-0.5 hover:bg-violet/15 hover:text-lavender",
+        "flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-sm transition hover:translate-x-0.5 rtl:hover:-translate-x-0.5 hover:bg-violet/15 hover:text-lavender",
         open && "bg-violet/15 text-lavender",
         className,
       )}
