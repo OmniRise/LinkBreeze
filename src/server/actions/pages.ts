@@ -158,7 +158,9 @@ const updatePageSchema = z.object({
   // instance-wide default, 'off' = explicit off, else a registry id) plus a
   // JSON config payload — validated against the registry post-parse.
   analyticsProvider: z.enum(["", "off", ...ANALYTICS_PROVIDER_IDS]).optional(),
-  analyticsProviderConfig: z.string().max(500).optional().nullable(),
+  // 8000: the custom provider's snippet mode stores up to 2000 raw chars
+  // (the legacy analyticsScript cap) JSON-escaped in the config payload.
+  analyticsProviderConfig: z.string().max(8000).optional().nullable(),
   customCss: z.string().max(10000).optional(),
   emailCapture: z.boolean().optional(),
   shareEnabled: z.boolean().optional(),

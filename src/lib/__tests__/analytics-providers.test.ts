@@ -89,6 +89,20 @@ describe("validateAnalyticsProviderConfig", () => {
     expect(() => validateAnalyticsProviderConfig("custom", { scriptUrl: "https://u:p@evil.example.com/s.js" })).toThrow(AnalyticsConfigError);
   });
 
+  it("accepts a custom RAW SCRIPT SNIPPET instead of a URL (legacy absorption)", () => {
+    const snippet = '<script defer data-domain="example.com" src="https://plausible.io/js/script.js"></script>';
+    expect(validateAnalyticsProviderConfig("custom", { script: snippet })).toEqual({ script: snippet });
+    // Whitespace-only snippets are rejected; anything else passes verbatim.
+    expect(() => validateAnalyticsProviderConfig("custom", { script: "   \n  " })).toThrow(AnalyticsConfigError);
+    // The legacy 2000-char cap carries over from analyticsScript.
+    expect(() => validateAnalyticsProviderConfig("custom", { script: "x".repeat(2001) })).toThrow(AnalyticsConfigError);
+    expect(validateAnalyticsProviderConfig("custom", { script: "x".repeat(2000) })).toEqual({ script: "x".repeat(2000) });
+    // Ambiguous payloads (both modes present) never pass validation.
+    expect(() =>
+      validateAnalyticsProviderConfig("custom", { script: snippet, scriptUrl: "https://a.example.com/b.js" }),
+    ).toThrow(AnalyticsConfigError);
+  });
+
   it("rejects non-object payloads", () => {
     expect(() => validateAnalyticsProviderConfig("ga4", null)).toThrow(AnalyticsConfigError);
     expect(() => validateAnalyticsProviderConfig("ga4", "G-ABCD1234")).toThrow(AnalyticsConfigError);
@@ -125,6 +139,11 @@ describe("buildAnalyticsSnippet", () => {
     expect(buildAnalyticsSnippet("custom", { scriptUrl: "https://stats.example.com/x.js" })).toBe(
       '<script defer src="https://stats.example.com/x.js"></script>',
     );
+    // Snippet mode injects the raw payload VERBATIM — byte-identical to the
+    // legacy analyticsScript render (no wrapping markup, no escaping).
+    expect(
+      buildAnalyticsSnippet("custom", { script: '<script>var a=1;</script><noscript>x</noscript>' }),
+    ).toBe('<script>var a=1;</script><noscript>x</noscript>');
   });
 });
 
@@ -136,6 +155,8 @@ describe("analyticsCspSources", () => {
     expect(analyticsCspSources("umami", { websiteId: "w", baseUrl: "https://stats.example.com/" }).script).toEqual(["stats.example.com"]);
     expect(analyticsCspSources("matomo", { siteId: "1", baseUrl: "https://m.example.com/matomo/" }).script).toEqual(["m.example.com"]);
     expect(analyticsCspSources("custom", { scriptUrl: "https://cdn.foo.io/a.js" }).script).toEqual(["cdn.foo.io"]);
+    // Snippet mode loosens NOTHING — the legacy field never touched the CSP.
+    expect(analyticsCspSources("custom", { script: "<script></script>" })).toEqual({ script: [], connect: [] });
   });
 
   it("keeps beacon endpoints reachable via connect-src", () => {

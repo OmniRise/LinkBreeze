@@ -25,25 +25,36 @@ import {
 } from "@/lib/analytics-providers";
 
 /**
- * Structured analytics injection (v1.7): provider dropdown + per-provider
- * id fields, the UI-configurable companion to the legacy raw-script field.
- * The instance-wide default card writes the settings KV; the per-page card
- * rides updatePageAction's tri-state analyticsProvider fields. Config is
- * composed client-side into one JSON hidden input — the action validates it
- * against the registry before anything is stored (or injected).
+ * Structured analytics injection (v1.7): ONE analytics card per page.
+ * The per-page provider dropdown + config fields autosave through
+ * updatePageAction's tri-state analyticsProvider fields; the instance-wide
+ * default lives folded inside the same card as a collapsed "Default for new
+ * pages" section (<details>) writing the settings KV via updateSettings —
+ * no second standalone card. Config is composed client-side into one JSON
+ * hidden input — the action validates it against the registry before
+ * anything is stored (or injected).
+ *
+ * Custom provider (v1.7 wave 2): accepts EITHER an http(s) script URL
+ * (CSP allowlist gains the host) OR a raw script snippet (injected exactly
+ * like the legacy free-script field; CSP untouched). The two fields are
+ * mutually exclusive in the UI — typing in one clears the other — and the
+ * server rejects a payload carrying both.
  */
 
 const SELECT_CLASSES =
   "h-9 rounded-lg border border-input bg-transparent px-2 text-sm text-foreground outline-none transition-colors [color-scheme:light] focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 dark:bg-input/30 dark:[color-scheme:dark]";
 
+const TEXTAREA_CLASSES =
+  "min-h-[80px] w-full rounded-lg border border-input bg-transparent px-2.5 py-2 font-mono text-sm transition-colors outline-none placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 md:text-sm dark:bg-input/30";
+
 /** Config keys the UI edits, per provider. */
-const CONFIG_FIELDS: Record<AnalyticsProviderId, Array<"measurementId" | "domain" | "websiteId" | "baseUrl" | "siteId" | "scriptUrl">> = {
+const CONFIG_FIELDS: Record<AnalyticsProviderId, Array<"measurementId" | "domain" | "websiteId" | "baseUrl" | "siteId" | "scriptUrl" | "script">> = {
   ga4: ["measurementId"],
   plausible: ["domain"],
   umami: ["websiteId", "baseUrl"],
   fathom: ["siteId"],
   matomo: ["siteId", "baseUrl"],
-  custom: ["scriptUrl"],
+  custom: ["scriptUrl", "script"],
 };
 
 type ConfigFieldKey = (typeof CONFIG_FIELDS)[AnalyticsProviderId][number];
@@ -73,7 +84,20 @@ function buildConfigJson(provider: string, fields: Partial<Record<ConfigFieldKey
   return Object.keys(payload).length > 0 ? JSON.stringify(payload) : "";
 }
 
-/** The provider's config inputs (shared by the per-page and default cards). */
+/** Custom provider: typing in one mode's field clears the other's value —
+ * the two modes are mutually exclusive server-side, keep the form honest. */
+function clearCustomSibling(
+  fields: Partial<Record<ConfigFieldKey, string>>,
+  key: ConfigFieldKey,
+  value: string,
+): Partial<Record<ConfigFieldKey, string>> {
+  const next = { ...fields, [key]: value };
+  if (key === "scriptUrl" && value.trim() !== "") delete next.script;
+  if (key === "script" && value.trim() !== "") delete next.scriptUrl;
+  return next;
+}
+
+/** The provider's config inputs (shared by the per-page and default forms). */
 function ProviderFields({
   provider,
   fields,
@@ -121,7 +145,26 @@ function ProviderFields({
         </>
       );
     case "custom":
-      return input("scriptUrl", t("analyticsFieldScriptUrl"), t("analyticsHintScriptUrl"), "https://analytics.example.com/script.js", true);
+      return (
+        <>
+          {input("scriptUrl", t("analyticsFieldScriptUrl"), t("analyticsHintScriptUrl"), "https://analytics.example.com/script.js")}
+          <FormField
+            label={t("analyticsFieldScriptSnippet")}
+            htmlFor="analytics-custom-script"
+            hint={t("analyticsHintScriptSnippet")}
+          >
+            <textarea
+              id="analytics-custom-script"
+              value={fields.script ?? ""}
+              maxLength={2000}
+              placeholder='<script defer src="https://…" async></script>'
+              onChange={(e) => onChange("script", e.target.value)}
+              className={TEXTAREA_CLASSES}
+              spellCheck={false}
+            />
+          </FormField>
+        </>
+      );
   }
 }
 
@@ -149,30 +192,45 @@ function ProviderSelect({
   );
 }
 
-// ── Per-page provider card ──────────────────────────────────────────────────
+/** Initial per-provider fields from a stored config JSON string. */
+function initialFields(provider: string, configRaw: string | null) {
+  return fieldsFromConfig(
+    provider,
+    parseStoredAnalyticsConfig(
+      (ANALYTICS_PROVIDER_IDS as readonly string[]).includes(provider)
+        ? (provider as AnalyticsProviderId)
+        : "ga4",
+      configRaw,
+    ),
+  );
+}
 
-export function AnalyticsProviderCard({
+// ── One analytics card: per-page provider + folded instance default ─────────
+
+export function AnalyticsCard({
   pageId,
   slug,
   provider: initialProvider,
   configRaw,
+  defaultProvider,
+  defaultConfigRaw,
 }: {
   pageId: number;
   slug: string;
   provider: string;
   configRaw: string | null;
+  /** Instance-wide default (settings KV) for the collapsed section. */
+  defaultProvider: string;
+  defaultConfigRaw: string | null;
 }) {
   const t = useTranslations("settings.integration");
   const tErr = useTranslations("errors");
   const savedAction = useSavedAction();
+
+  // ── Per-page form (autosaved) ────────────────────────────────────────────
   const [provider, setProvider] = React.useState(initialProvider);
   const [fields, setFields] = React.useState<Partial<Record<ConfigFieldKey, string>>>(() =>
-    fieldsFromConfig(initialProvider, parseStoredAnalyticsConfig(
-      (ANALYTICS_PROVIDER_IDS as readonly string[]).includes(initialProvider)
-        ? (initialProvider as AnalyticsProviderId)
-        : "ga4",
-      configRaw,
-    )),
+    initialFields(initialProvider, configRaw),
   );
   const [error, setError] = React.useState<string | null>(null);
 
@@ -208,6 +266,36 @@ export function AnalyticsProviderCard({
     schedule();
   };
 
+  // ── Instance-default form (collapsed section, explicit save) ─────────────
+  const [defaultSel, setDefaultSel] = React.useState(defaultProvider);
+  const [defaultFields, setDefaultFields] = React.useState<Partial<Record<ConfigFieldKey, string>>>(() =>
+    initialFields(defaultProvider, defaultConfigRaw),
+  );
+  const [pending, setPending] = React.useState(false);
+  const [saved, setSaved] = React.useState(false);
+  const [defaultError, setDefaultError] = React.useState<string | null>(null);
+
+  const defaultConfigJson = buildConfigJson(defaultSel, defaultFields);
+
+  const handleDefaultSubmit = (e: React.FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    const fd = new FormData(e.currentTarget);
+    setPending(true);
+    void savedAction
+      .run(updateSettings, fd)
+      .then((res) => {
+        if (res && res.success === false) {
+          setDefaultError(localizeActionError(tErr, res.error));
+          setSaved(false);
+        } else {
+          setDefaultError(null);
+          setSaved(true);
+          window.setTimeout(() => setSaved(false), 2000);
+        }
+      })
+      .finally(() => setPending(false));
+  };
+
   return (
     <Card>
       <CardHeader>
@@ -217,6 +305,8 @@ export function AnalyticsProviderCard({
         </CardTitle>
         <CardDescription>{t("analyticsCardDesc")}</CardDescription>
       </CardHeader>
+
+      {/* Per-page selection — autosaved. */}
       <form
         ref={formRef}
         onSubmit={(e) => {
@@ -235,7 +325,7 @@ export function AnalyticsProviderCard({
             provider={provider}
             fields={fields}
             onChange={(key, value) => {
-              setFields((f) => ({ ...f, [key]: value }));
+              setFields((f) => clearCustomSibling(f, key, value));
               schedule();
             }}
           />
@@ -251,106 +341,59 @@ export function AnalyticsProviderCard({
           </span>
         </CardFooter>
       </form>
-    </Card>
-  );
-}
 
-// ── Instance-wide default card ──────────────────────────────────────────────
-
-export function AnalyticsDefaultCard({
-  slug,
-  provider: initialProvider,
-  configRaw,
-}: {
-  slug: string;
-  provider: string;
-  configRaw: string | null;
-}) {
-  const t = useTranslations("settings.integration");
-  const tErr = useTranslations("errors");
-  const savedAction = useSavedAction();
-  const [provider, setProvider] = React.useState(initialProvider);
-  const [fields, setFields] = React.useState<Partial<Record<ConfigFieldKey, string>>>(() =>
-    fieldsFromConfig(initialProvider, parseStoredAnalyticsConfig(
-      (ANALYTICS_PROVIDER_IDS as readonly string[]).includes(initialProvider)
-        ? (initialProvider as AnalyticsProviderId)
-        : "ga4",
-      configRaw,
-    )),
-  );
-  const [pending, setPending] = React.useState(false);
-  const [saved, setSaved] = React.useState(false);
-  const [error, setError] = React.useState<string | null>(null);
-
-  const configJson = buildConfigJson(provider, fields);
-
-  const handleSubmit = (e: React.FormEvent<HTMLFormElement>) => {
-    e.preventDefault();
-    const fd = new FormData(e.currentTarget);
-    setPending(true);
-    void savedAction
-      .run(updateSettings, fd)
-      .then((res) => {
-        if (res && res.success === false) {
-          setError(localizeActionError(tErr, res.error));
-          setSaved(false);
-        } else {
-          setError(null);
-          setSaved(true);
-          window.setTimeout(() => setSaved(false), 2000);
-        }
-      })
-      .finally(() => setPending(false));
-  };
-
-  return (
-    <Card>
-      <CardHeader>
-        <CardTitle className="flex items-center gap-2">
-          <Activity className="size-5" />
-          {t("analyticsDefaultTitle")}
-        </CardTitle>
-        <CardDescription>{t("analyticsDefaultDesc")}</CardDescription>
-      </CardHeader>
-      <form onSubmit={handleSubmit}>
-        <input type="hidden" name="slug" value={slug} />
-        <input type="hidden" name="analyticsDefaultProvider" value={provider} />
-        <input type="hidden" name="analyticsDefaultConfig" value={configJson} />
-        <CardContent className="flex flex-col gap-4">
-          <FormField label={t("analyticsProviderLabel")} htmlFor="analyticsDefaultProvider" hint={t("analyticsDefaultHint")}>
-            <ProviderSelect
-              id="analyticsDefaultProvider"
-              value={provider}
-              onChange={(v) => {
-                setProvider(v);
-                setFields(fieldsFromConfig(v, null));
-              }}
-            />
-          </FormField>
-          <ProviderFields
-            provider={provider}
-            fields={fields}
-            onChange={(key, value) => setFields((f) => ({ ...f, [key]: value }))}
-          />
-          {error ? (
-            <p role="alert" className="text-xs text-destructive">
-              {error}
-            </p>
-          ) : null}
-        </CardContent>
-        <CardFooter className="gap-3">
-          <button
-            type="submit"
-            disabled={pending}
-            className="inline-flex h-9 items-center justify-center rounded-lg bg-primary px-4 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90 disabled:pointer-events-none disabled:opacity-50"
-          >
-            {t("analyticsDefaultSave")}
-          </button>
-          <span className="text-sm text-muted-foreground" aria-live="polite">
-            {pending ? t("saving") : saved ? t("analyticsSaved") : null}
-          </span>
-        </CardFooter>
-      </form>
+      {/* Instance-wide default, folded inside the same card as a collapsed
+          section — pages inherit it when their own selection is empty. Its
+          form is a SIBLING of the autosaved form above (no nested forms). */}
+      <CardContent className="pt-0">
+        <details className="rounded-lg border border-border">
+          <summary className="cursor-pointer select-none px-3 py-2 text-sm font-medium text-muted-foreground transition-colors hover:text-foreground">
+            {t("analyticsDefaultSection")}
+          </summary>
+          <div className="flex flex-col gap-4 px-3 pb-3 pt-1">
+            <p className="text-xs text-muted-foreground">{t("analyticsDefaultDesc")}</p>
+            <form onSubmit={handleDefaultSubmit} className="flex flex-col gap-4">
+              <input type="hidden" name="slug" value={slug} />
+              <input type="hidden" name="analyticsDefaultProvider" value={defaultSel} />
+              <input type="hidden" name="analyticsDefaultConfig" value={defaultConfigJson} />
+              <FormField label={t("analyticsProviderLabel")} htmlFor="analyticsDefaultProvider" hint={t("analyticsDefaultHint")}>
+                <ProviderSelect
+                  id="analyticsDefaultProvider"
+                  value={defaultSel}
+                  onChange={(v) => {
+                    setDefaultSel(v);
+                    setDefaultFields(fieldsFromConfig(v, null));
+                  }}
+                />
+              </FormField>
+              <ProviderFields
+                provider={defaultSel}
+                fields={defaultFields}
+                onChange={(key, value) => {
+                  setDefaultFields((f) => clearCustomSibling(f, key, value));
+                }}
+              />
+              {defaultError ? (
+                <p role="alert" className="text-xs text-destructive">
+                  {defaultError}
+                </p>
+              ) : null}
+              <div className="flex items-center gap-3">
+                <button
+                  type="submit"
+                  disabled={pending}
+                  className="inline-flex h-9 items-center justify-center rounded-lg bg-primary px-4 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90 disabled:pointer-events-none disabled:opacity-50"
+                >
+                  {t("analyticsDefaultSave")}
+                </button>
+                <span className="text-sm text-muted-foreground" aria-live="polite">
+                  {pending ? t("saving") : saved ? t("analyticsSaved") : null}
+                </span>
+              </div>
+            </form>
+          </div>
+        </details>
+      </CardContent>
     </Card>
   );
 }

@@ -30,7 +30,7 @@ import {
 } from "@/server/queries/notifications";
 import { maybeEmitWeeklyDigest } from "@/server/notifications/instance-events";
 import { QrCard } from "./qr-card";
-import { AnalyticsProviderCard, AnalyticsDefaultCard } from "./analytics-card";
+import { AnalyticsCard } from "./analytics-card";
 import { ApiKeyCard } from "./api-key-card";
 import { GeneralTab, IntegrationTab, AppearanceTab, CustomCssCard } from "./settings-tab-forms";
 import { OgImageCard } from "./og-image-card";
@@ -226,28 +226,25 @@ export default async function SettingsPage({
               <IntegrationTab
                 pageId={activePage?.id}
                 slug={slug}
-                analyticsScript={activePage?.analyticsScript || ""}
                 consentText={consentText}
                 emailCapture={activePage?.emailCapture ?? false}
                 shareEnabled={activePage?.shareEnabled ?? false}
               />
-              {/* Structured analytics (v1.7): per-page provider + config.
-                  Instance-admin gated — provider scripts are page-injected. */}
+              {/* Structured analytics (v1.7, wave 2): ONE analytics card per
+                  page — per-page provider + config, with the instance-wide
+                  default folded inside as a collapsed section. Instance-admin
+                  gated — provider scripts are page-injected. The legacy
+                  analytics_script textarea is gone; its values migrated to
+                  the 'custom' provider by migration 0051 and the field stays
+                  writable server-side only. */}
               {canManageInstance && activePage ? (
-                <AnalyticsProviderCard
+                <AnalyticsCard
                   pageId={activePage.id}
                   slug={activePage.slug}
                   provider={activePage.analyticsProvider || ""}
                   configRaw={activePage.analyticsProviderConfig ?? null}
-                />
-              ) : null}
-              {/* Structured analytics (v1.7): instance-wide default that
-                  pages inherit when their own selection is empty. */}
-              {canManageInstance ? (
-                <AnalyticsDefaultCard
-                  slug={slug}
-                  provider={analyticsDefaultProvider || ""}
-                  configRaw={analyticsDefaultConfig || null}
+                  defaultProvider={analyticsDefaultProvider || ""}
+                  defaultConfigRaw={analyticsDefaultConfig || null}
                 />
               ) : null}
               {/* Webhook notifications (#13) — per-page milestone webhooks */}

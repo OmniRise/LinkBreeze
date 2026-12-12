@@ -36,7 +36,8 @@ const settingsSchema = z.object({
   // Structured analytics (v1.7): instance-wide default provider + JSON
   // config (settings KV). Per-page selections override these.
   analyticsDefaultProvider: z.enum(["", "off", ...ANALYTICS_PROVIDER_IDS]).optional().default(""),
-  analyticsDefaultConfig: z.string().max(500).optional().default(""),
+  // 8000: custom snippet mode stores up to 2000 raw chars JSON-escaped.
+  analyticsDefaultConfig: z.string().max(8000).optional().default(""),
 });
 
 export async function updateSettings(formData: FormData): Promise<ActionResult> {

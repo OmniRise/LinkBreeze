@@ -357,6 +357,13 @@
       "when": 1966777762800,
       "tag": "0050_structured_analytics",
       "breakpoints": true
+    },
+    {
+      "idx": 51,
+      "version": "6",
+      "when": 1966777762900,
+      "tag": "0051_analytics_legacy_script_absorption",
+      "breakpoints": true
     }
   ]
 }

@@ -16,7 +16,9 @@
  * - CSP sources are derived ONLY from this registry (fixed vendor hosts) or
  *   from a parsed http(s) URL's hostname (self-hosted Matomo/Umami/custom).
  *   Hostnames are re-checked against a strict host charset before they are
- *   concatenated into the header value.
+ *   concatenated into the header value. The custom provider's raw-snippet
+ *   mode adds NO sources at all — it inherits the legacy analyticsScript
+ *   trust model (operator-managed EXTRA_SCRIPT_SRC), never a wider header.
  * - Injection happens exclusively for real pageviews: bots and the owner's
  *   authenticated views are skipped (same gating as recordPageview).
  */
@@ -56,7 +58,20 @@ export interface PlausibleConfig { domain: string }
 export interface UmamiConfig { websiteId: string; baseUrl: string }
 export interface FathomConfig { siteId: string }
 export interface MatomoConfig { siteId: string; baseUrl: string }
-export interface CustomScriptConfig { scriptUrl: string }
+/**
+ * Custom provider, two modes (v1.7 wave 2 — legacy free-script absorption):
+ * - URL mode `{ scriptUrl }`: the shipped behavior — LinkBreeze emits
+ *   `<script defer src="…">` and the URL's host rides the CSP allowlist.
+ * - Snippet mode `{ script }`: a raw script/HTML snippet stored verbatim
+ *   and injected server-side exactly the way the legacy `analyticsScript`
+ *   field was (raw render, no CSP additions — the operator's EXTRA_SCRIPT_SRC
+ *   covers the snippet's own hosts, same trust model as before).
+ */
+export interface CustomScriptUrlConfig { scriptUrl: string }
+export interface CustomScriptSnippetConfig { script: string }
+export type CustomScriptConfig =
+  | CustomScriptUrlConfig
+  | CustomScriptSnippetConfig;
 
 export type AnalyticsProviderConfig =
   | Ga4Config
@@ -216,6 +231,22 @@ export function validateAnalyticsProviderConfig(
       return { siteId, baseUrl };
     }
     case "custom": {
+      // Two mutually exclusive modes: a raw snippet (script) or a URL
+      // (scriptUrl). The snippet keeps the legacy field's 2000-char cap and
+      // is stored verbatim (only whitespace-only values rejected); the URL
+      // goes through the strict validator. Both present = config error, so
+      // an ambiguous payload can never reach the injection path.
+      const snippet = typeof obj.script === "string" ? obj.script : "";
+      const urlRaw = typeof obj.scriptUrl === "string" ? obj.scriptUrl.trim() : "";
+      if (snippet.trim() !== "" && urlRaw !== "") {
+        throw new AnalyticsConfigError("Use either a script snippet or a script URL — not both");
+      }
+      if (snippet.trim() !== "") {
+        if (snippet.length > 2000) {
+          throw new AnalyticsConfigError("Script snippet must be 2000 characters or less");
+        }
+        return { script: snippet };
+      }
       const scriptUrl = validateScriptUrl(requireString(obj, "scriptUrl", "Script URL"));
       return { scriptUrl };
     }
@@ -286,7 +317,12 @@ export function buildAnalyticsSnippet(
       );
     }
     case "custom": {
-      const { scriptUrl } = config as CustomScriptConfig;
+      const custom = config as CustomScriptConfig;
+      // Snippet mode: inject the raw snippet verbatim — byte-identical to how
+      // the legacy analyticsScript field was rendered (see the public page's
+      // legacy block and 0051 for the migration semantics).
+      if ("script" in custom) return custom.script;
+      const { scriptUrl } = custom;
       return `<script defer src="${scriptUrl}"></script>`;
     }
   }
@@ -321,7 +357,12 @@ export function analyticsCspSources(
       return { script: [host], connect: [host] };
     }
     case "custom": {
-      const url = (config as CustomScriptConfig).scriptUrl;
+      const custom = config as CustomScriptConfig;
+      // Snippet mode adds NOTHING to the CSP — the legacy analyticsScript
+      // field never loosened the header either (the operator's
+      // EXTRA_SCRIPT_SRC covers the snippet's own hosts). Do not change this.
+      if ("script" in custom) return { script: [], connect: [] };
+      const url = custom.scriptUrl;
       return { script: [cspHostForUrl(url)], connect: [] };
     }
   }

@@ -486,7 +486,6 @@ function SearchVisibilityCard({
 interface IntegrationTabProps {
   pageId?: number;
   slug: string;
-  analyticsScript: string | null;
   consentText: string | null;
   emailCapture: boolean;
   shareEnabled: boolean;
@@ -495,7 +494,6 @@ interface IntegrationTabProps {
 export function IntegrationTab({
   pageId,
   slug,
-  analyticsScript,
   consentText,
   emailCapture,
   shareEnabled,
@@ -565,22 +563,11 @@ export function IntegrationTab({
             <input type="hidden" name="slug" value={slug} />
           )}
 
-          <FormField
-            label={t("analyticsScript")}
-            htmlFor="analyticsScript"
-            hint={tInt.rich("analyticsHintRich", { code: (chunk) => <code>{chunk}</code> })}
-          >
-            <textarea
-              id="analyticsScript"
-              name="analyticsScript"
-              defaultValue={analyticsScript || ""}
-              maxLength={2000}
-              placeholder={'<script defer data-domain="example.com" src="https://plausible.io/js/script.js"></script>'}
-              onChange={() => schedule()}
-              className="min-h-[80px] w-full rounded-lg border border-input bg-transparent px-2.5 py-2 font-mono text-sm transition-colors outline-none placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 md:text-sm dark:bg-input/30"
-              spellCheck={false}
-            />
-          </FormField>
+          {/* Legacy analytics_script textarea removed (v1.7 wave 2): the
+              free-script field moved into the per-page Analytics card as the
+              'custom' provider's snippet mode (see analytics-card.tsx and
+              migration 0051). No UI writes analyticsScript anymore; the
+              field's server-side handling stays for safety. */}
 
           <FormField
             label={t("emailCapture")}

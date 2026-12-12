@@ -1,10 +1,11 @@
 import * as React from "react";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import { getPageBySlug, getActiveLinks, getAnalyticsRetentionDays } from "@/server/queries";
+import { getPageBySlug, getActiveLinks, getAnalyticsRetentionDays, getSetting } from "@/server/queries";
 import { getThemeById, getActiveTheme, getCustomFontById } from "@/server/queries";
 import { getFormsForPageWithFields } from "@/server/queries/forms";
 import { generatePrivacyPolicy } from "@/lib/privacy-template";
+import { parseStoredAnalyticsConfig } from "@/lib/analytics-providers";
 import { MarkdownLite } from "@/components/public/MarkdownLite";
 import { AuroraBackground } from "@/components/aurora/AuroraBackground";
 import { truthy } from "@/lib/utils";
@@ -54,6 +55,17 @@ function hasEmbedLink(links: { url: string }[]): boolean {
       return false;
     }
   });
+}
+
+/** True when a stored analytics selection resolves to the custom provider in
+ * raw-snippet mode (third-party script injected on the page). */
+function isCustomSnippetProvider(
+  provider: string | null | undefined,
+  configRaw: string | null | undefined,
+): boolean {
+  if (provider !== "custom") return false;
+  const config = parseStoredAnalyticsConfig("custom", configRaw);
+  return config !== null && "script" in config;
 }
 
 export default async function PrivacyPage({
@@ -122,7 +134,17 @@ export default async function PrivacyPage({
         f.fields.some((field) => field.type === "file"),
       ),
       hasEmbeds: hasEmbedLink(links),
-      hasExternalAnalytics: Boolean(page.analyticsScript?.trim()),
+      // External analytics disclosure: the legacy free-script field OR a
+      // structured provider that injects third-party script. Migrated rows
+      // (0051) carry their old snippet in the custom provider's config, so
+      // the flag follows it instead of going dark with the legacy column.
+      hasExternalAnalytics:
+        Boolean(page.analyticsScript?.trim()) ||
+        isCustomSnippetProvider(page.analyticsProvider, page.analyticsProviderConfig) ||
+        isCustomSnippetProvider(
+          (await getSetting("analyticsDefaultProvider")) ?? "",
+          await getSetting("analyticsDefaultConfig"),
+        ),
       analyticsRetentionDays: retentionDays,
     });
   }
