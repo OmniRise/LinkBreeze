@@ -261,6 +261,14 @@ const en = {
   },
 
   linksPage: {
+  filtersSave: "Save filters",
+  filtersSaveAria: "Save current filters",
+  filtersSavedTitle: "Saved filters",
+  filtersRestoreAria: "Apply saved filter {name}",
+  filtersDeleteAria: "Delete saved filter {name}",
+  filtersSavedToast: "Filter saved",
+  filtersDeletedToast: "Filter deleted",
+  filtersSaveFailed: "Couldn't save the filter.",
   tagsTitle: "Tags",
   tagsHint: "Free-form labels to organize links. A tag is created the first time you use it.",
   tagsPlaceholder: "Add a tag…",

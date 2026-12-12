@@ -13,6 +13,9 @@ export const MAX_TAGS_PER_LINK = 20;
 /** Per-tag length cap; longer input is truncated, not rejected. */
 export const MAX_TAG_LENGTH = 40;
 
+/** Per-account cap on saved link filters (one small JSON row each). */
+export const MAX_SAVED_FILTERS = 50;
+
 /**
  * Canonical form of a tag list: trimmed, lowercased, deduped (first
  * occurrence wins), empties dropped, per-tag and per-link caps applied.
@@ -32,6 +35,33 @@ export function normalizeTags(input: Iterable<unknown>): string[] {
 export type TagsParseResult =
   | { ok: true; tags: string[] }
   | { ok: false; error: string };
+
+/** Shape of the saved-filter query payload (v1.7). */
+export interface SavedFilterQuery {
+  tags: string[];
+}
+
+/**
+ * Parse a saved filter's stored query payload. A malformed or wrong-shaped
+ * value degrades to "no tags" — an old or damaged row must never crash the
+ * toolbar.
+ */
+export function parseSavedFilterQuery(value: string | null | undefined): SavedFilterQuery {
+  if (!value) return { tags: [] };
+  try {
+    const parsed: unknown = JSON.parse(value);
+    if (
+      parsed &&
+      typeof parsed === "object" &&
+      Array.isArray((parsed as { tags?: unknown }).tags)
+    ) {
+      return { tags: normalizeTags((parsed as { tags: unknown[] }).tags) };
+    }
+  } catch {
+    // fall through
+  }
+  return { tags: [] };
+}
 
 /**
  * Parse the link dialog's hidden `tags` form field (JSON array of strings).

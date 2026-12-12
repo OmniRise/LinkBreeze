@@ -571,6 +571,21 @@ export const linkTags = sqliteTable(
   (t) => [unique("link_tags_link_id_tag").on(t.linkId, t.tag)],
 );
 
+// ─── Saved link filters (v1.7) ────────────────────────
+// Saved links-page filter queries, PRIVATE per admin account (user_id FK,
+// cascade on account delete). `query` is JSON ({ tags: string[] } — the
+// tag-chip selection; shape extends if more filters land on the page).
+// Never shared between accounts.
+export const savedLinkFilters = sqliteTable("saved_link_filters", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  userId: integer("user_id")
+    .notNull()
+    .references(() => users.id, { onDelete: "cascade" }),
+  name: text("name").notNull(),
+  query: text("query").notNull(), // JSON
+  createdAt: text("created_at").notNull().default(sql`(datetime('now'))`),
+});
+
 // ─── Meta (internal) ──────────────────────────────────
 export const meta = sqliteTable("_meta", {
   key: text("key").primaryKey(),

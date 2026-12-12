@@ -1,8 +1,10 @@
 import { describe, it, expect } from "vitest";
 import {
+  MAX_SAVED_FILTERS,
   MAX_TAG_LENGTH,
   MAX_TAGS_PER_LINK,
   normalizeTags,
+  parseSavedFilterQuery,
   parseTagsFieldValue,
 } from "@/lib/link-tags";
 
@@ -72,5 +74,25 @@ describe("parseTagsFieldValue (tri-state carrier)", () => {
     expect(parseTagsFieldValue(null).ok).toBe(false);
     const fileLike = new File(["[]"], "tags.json");
     expect(parseTagsFieldValue(fileLike).ok).toBe(false);
+  });
+});
+
+describe("parseSavedFilterQuery (stored query payload)", () => {
+  it("parses the tags array and canonicalizes it", () => {
+    expect(parseSavedFilterQuery('{"tags":[" A ","a","B"]}')).toEqual({
+      tags: ["a", "b"],
+    });
+  });
+
+  it("the saved-filter cap constant stays in the pure lib (use-server files cannot export values)", () => {
+    expect(MAX_SAVED_FILTERS).toBeGreaterThan(0);
+  });
+
+  it("degrades malformed or wrong-shaped payloads to no tags", () => {
+    expect(parseSavedFilterQuery("{bad")).toEqual({ tags: [] });
+    expect(parseSavedFilterQuery('"x"')).toEqual({ tags: [] });
+    expect(parseSavedFilterQuery('{"tags":"nope"}')).toEqual({ tags: [] });
+    expect(parseSavedFilterQuery(null)).toEqual({ tags: [] });
+    expect(parseSavedFilterQuery(undefined)).toEqual({ tags: [] });
   });
 });

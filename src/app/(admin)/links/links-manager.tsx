@@ -18,11 +18,12 @@ import {
   verticalListSortingStrategy,
 } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
-import { Plus, DownloadCloud, FolderOpen, GripVertical, Pencil, Trash2, Minus, Tag, X } from "lucide-react";
+import { Plus, DownloadCloud, FolderOpen, GripVertical, Pencil, Trash2, Minus, Tag, X, Bookmark, BookmarkPlus } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { reorderContent } from "@/server/actions/sections";
 import { setFormPositionAction } from "@/server/actions/forms";
 import { createDivider } from "@/server/actions/links";
+import { saveCurrentFilter, deleteSavedFilterAction } from "@/server/actions/saved-filters";
 import type { LinkRow, LinkSectionRow, ThemeRow } from "@/server/queries";
 import { groupLinksBySection } from "@/lib/link-sections";
 import { LucideIcon, isLucideIconName } from "@/components/public/LucideIcon";
@@ -164,6 +165,7 @@ export function LinksManager({
   pageSlug,
   forms,
   tagsByLink = {},
+  savedFilters = [],
 }: {
   initialLinks: LinkRow[];
   sections: LinkSectionRow[];
@@ -181,8 +183,11 @@ export function LinksManager({
   }>;
   /** v1.7 link tags: linkId (as string) -> canonical tag list. */
   tagsByLink?: Record<string, string[]>;
+  /** v1.7 saved filters for the CURRENT admin account (private per user). */
+  savedFilters?: Array<{ id: number; name: string; tags: string[] }>;
 }) {
   const t = useTranslations("linksPage");
+  const tCommon = useTranslations("common");
   const { reload: reloadPreview } = usePreview();
   const [items, setItems] = React.useState<LinkRow[]>(initialLinks);
   const [sectionList, setSectionList] = React.useState<LinkSectionRow[]>(sections);
@@ -251,6 +256,7 @@ export function LinksManager({
   const visibleItems = filterActive
     ? items.filter((l) => tagsOf(l.id).some((tag) => selectedTags.includes(tag)))
     : items;
+
 
   // Current visual order, flattened across groups in render order.
   // dropEmpty=false keeps empty sections visible as drop targets.
@@ -416,6 +422,58 @@ export function LinksManager({
   // picks up the new item and the preview reloads like any link save.
   const [dividerPending, setDividerPending] = React.useState(false);
   const router = useRouter();
+
+  // ─── Saved filters (v1.7) — PRIVATE per admin account ─────────────────
+  // One-click "save current filters" derives the name from the selection;
+  // restore applies the stored tag list to the chips; delete removes the
+  // row (ownership checked server-side). Feedback via SuccessToast.
+  const [savingFilter, setSavingFilter] = React.useState(false);
+  const [filterError, setFilterError] = React.useState<string | null>(null);
+  const [filterToast, setFilterToast] = React.useState<string | null>(null);
+  const saveCurrentSelection = async () => {
+    setSavingFilter(true);
+    setFilterError(null);
+    try {
+      const fd = new FormData();
+      fd.set("name", selectedTags.join(", ").slice(0, 80) || t("filtersSavedTitle"));
+      fd.set("query", JSON.stringify({ tags: selectedTags }));
+      const result = await saveCurrentFilter(fd);
+      if (result.success) {
+        setFilterToast(t("filtersSavedToast"));
+        router.refresh();
+      } else {
+        setFilterError(result.error ?? t("filtersSaveFailed"));
+      }
+    } finally {
+      setSavingFilter(false);
+    }
+  };
+  const restoreSavedFilter = (tags: string[]) => {
+    setSelectedTags(tags);
+  };
+  const [deletingFilterId, setDeletingFilterId] = React.useState<number | null>(null);
+  const removeSavedFilter = async (id: number) => {
+    setDeletingFilterId(id);
+    setFilterError(null);
+    try {
+      const fd = new FormData();
+      fd.set("id", String(id));
+      const result = await deleteSavedFilterAction(fd);
+      if (result.success) {
+        // Drop the selection if it belonged to the deleted filter.
+        const removed = savedFilters.find((f) => f.id === id);
+        if (removed && removed.tags.join("|") === selectedTags.join("|")) {
+          setSelectedTags([]);
+        }
+        setFilterToast(t("filtersDeletedToast"));
+        router.refresh();
+      } else {
+        setFilterError(result.error ?? t("filtersSaveFailed"));
+      }
+    } finally {
+      setDeletingFilterId(null);
+    }
+  };
   const addDivider = async () => {
     setDividerPending(true);
     try {
@@ -508,7 +566,65 @@ export function LinksManager({
               {t("filterClear")}
             </button>
           ) : null}
+          {/* One-click save of the CURRENT selection (private per account).
+              Disabled with no selection — saving "no filter" is noise. */}
+          {filterActive ? (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              className="ml-1"
+              onClick={saveCurrentSelection}
+              disabled={savingFilter}
+              aria-label={t("filtersSaveAria")}
+            >
+              <BookmarkPlus aria-hidden className="size-3.5" />
+              {savingFilter ? tCommon("saving") : t("filtersSave")}
+            </Button>
+          ) : null}
         </div>
+      ) : null}
+
+      {/* Saved filters (v1.7): listed/restorable/deletable in the toolbar
+          area. Click a chip to apply it; the × deletes it (ownership is
+          enforced server-side). Hidden when the account has none. */}
+      {savedFilters.length > 0 ? (
+        <div className="flex flex-wrap items-center gap-1.5">
+          <Bookmark aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />
+          <span className="text-xs font-medium text-muted-foreground">
+            {t("filtersSavedTitle")}
+          </span>
+          {savedFilters.map((f) => (
+            <span key={f.id} className="inline-flex items-center gap-0.5">
+              <button
+                type="button"
+                aria-label={t("filtersRestoreAria", { name: f.name })}
+                onClick={() => restoreSavedFilter(f.tags)}
+                className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-xs font-medium transition-colors ${
+                  selectedTags.join("|") === f.tags.join("|") && f.tags.length > 0
+                    ? "border-violet-bright/60 bg-violet/15 text-foreground"
+                    : "border-border bg-accent/50 text-muted-foreground hover:text-foreground"
+                }`}
+              >
+                {f.name}
+              </button>
+              <button
+                type="button"
+                aria-label={t("filtersDeleteAria", { name: f.name })}
+                onClick={() => removeSavedFilter(f.id)}
+                disabled={deletingFilterId === f.id}
+                className="flex size-5 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-accent hover:text-destructive"
+              >
+                <X aria-hidden className="size-3" />
+              </button>
+            </span>
+          ))}
+        </div>
+      ) : null}
+      {filterError ? (
+        <p role="alert" className="text-xs text-destructive">
+          {filterError}
+        </p>
       ) : null}
 
       {!hasAnyContent ? (
@@ -648,6 +764,9 @@ export function LinksManager({
       />
       {toastMsg ? (
         <SuccessToast message={toastMsg} onDismiss={() => setToastMsg(null)} />
+      ) : null}
+      {filterToast ? (
+        <SuccessToast message={filterToast} onDismiss={() => setFilterToast(null)} />
       ) : null}
     </div>
   );

@@ -7,6 +7,9 @@ import {
   getActiveTheme,
 } from "@/server/queries";
 import { getTagsForLinks } from "@/server/queries/tags";
+import { getSavedFilters } from "@/server/queries/saved-filters";
+import { parseSavedFilterQuery } from "@/lib/link-tags";
+import { getSession } from "@/lib/auth";
 import { getFormsForPageWithFields } from "@/server/queries/forms";
 import { getSubmissionCount } from "@/server/queries/forms";
 import { LinksManager } from "./links-manager";
@@ -58,12 +61,24 @@ export default async function LinksPage({
   const tagsByLink: Record<string, string[]> = {};
   for (const [linkId, tags] of tagsMap) tagsByLink[String(linkId)] = tags;
 
+  // v1.7 saved filters: PRIVATE per admin account — only the session
+  // user's rows are read, and their query JSON degrades safely.
+  const session = await getSession();
+  const savedFilters = session
+    ? (await getSavedFilters(session.userId)).map((row) => ({
+        id: row.id,
+        name: row.name,
+        tags: parseSavedFilterQuery(row.query).tags,
+      }))
+    : [];
+
   return (
     <LinksManager
       initialLinks={links}
       sections={sections}
       forms={forms}
       tagsByLink={tagsByLink}
+      savedFilters={savedFilters}
       pageId={activePage.id}
       pageTheme={pageTheme}
       pageSlug={activePage.slug}
