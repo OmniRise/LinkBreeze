@@ -120,6 +120,7 @@ export async function emitNotification(
       admin: "admin",
       update: "updates",
       digest: "digest",
+      guardian: "guardian",
     };
     const isInstanceEvent = event.type in instanceKind;
 

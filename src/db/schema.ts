@@ -299,6 +299,27 @@ export const links = sqliteTable("links", {
   // zod schema). NULL = the page's default contact card (Settings → Contact
   // card); set = a full-replace custom card served by /api/vcard/<slug>?link=<id>.
   vcardConfig: text("vcard_config"),
+  // ─── Link guardian (v1.7): scheduled health checks ───
+  // 'ok' | 'broken' | 'unknown' | 'cert_expired'; NULL = never checked.
+  // Bot-wall responses (403/429/captcha) classify as 'unknown', NEVER
+  // 'broken'. An expired TLS certificate is its own state.
+  healthStatus: text("health_status"),
+  // Last completed check (ISO). NULL = never checked.
+  healthCheckedAt: text("health_checked_at"),
+  // Destination change detection: the last snapshot differed from the one
+  // before it (final URL, title, or og:image). old-vs-new lives in
+  // guardian_prev_snapshot vs guardian_snapshot.
+  healthChanged: integer("health_changed", { mode: "boolean" }).notNull().default(false),
+  // Per-link opt-in SAFE FALLBACK: when true AND health_status is
+  // 'broken' (confirmed dead), /go and the public card serve a themed
+  // "temporarily unavailable" state instead of the redirect.
+  guardianFallback: integer("guardian_fallback", { mode: "boolean" }).notNull().default(false),
+  // Latest destination snapshot JSON (see lib/guardian-schedule.ts).
+  guardianSnapshot: text("guardian_snapshot"),
+  // Previous snapshot JSON — kept for the old-vs-new display in the dialog.
+  guardianPrevSnapshot: text("guardian_prev_snapshot"),
+  // HTTPS check fact: peer certificate notAfter (ISO). NULL = unknown/not https.
+  certExpiresAt: text("cert_expires_at"),
   createdAt: text("created_at").notNull().default(sql`(datetime('now'))`),
 });
 

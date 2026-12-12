@@ -20,7 +20,8 @@ export type NotificationEventType =
   | "subscriber"
   | "admin"
   | "update"
-  | "digest";
+  | "digest"
+  | "guardian";
 
 export type NotificationMetric = "clicks" | "views" | "form_submissions";
 
@@ -37,6 +38,7 @@ export const INSTANCE_EVENT_KINDS = [
   "admin",
   "updates",
   "digest",
+  "guardian",
 ] as const;
 
 export type InstanceEventKind = (typeof INSTANCE_EVENT_KINDS)[number];
@@ -116,6 +118,20 @@ export function instanceDedupeKey(
   return `${kind}:${unique}`;
 }
 
+/**
+ * Dedupe key for guardian events. `kind` is the health fact (broken /
+ * changed / cert-expiring), `linkId` pins the link, `occurrence` must differ
+ * per real-world occurrence (the check timestamp for a transition, or the
+ * certificate expiry date for cert-expiring so it fires once per cert).
+ */
+export function guardianDedupeKey(
+  kind: "broken" | "changed" | "cert-expiring",
+  linkId: number,
+  occurrence: string | number,
+): string {
+  return `guardian:${kind}:${linkId}:${occurrence}`;
+}
+
 /** Human label for a metric, used inside delivery messages. */
 export function metricLabel(metric: NotificationMetric): string {
   switch (metric) {
@@ -145,6 +161,8 @@ export function eventTitle(event: NotificationEvent): string {
       return event.title ?? "LinkBreeze update available";
     case "digest":
       return event.title ?? "LinkBreeze weekly digest";
+    case "guardian":
+      return event.title ?? "LinkBreeze link guardian";
   }
 }
 

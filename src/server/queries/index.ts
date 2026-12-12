@@ -375,6 +375,7 @@ export async function createLink(
         | "ctaLabel"
         | "redirectSlug"
         | "vcardConfig"
+        | "guardianFallback"
       >
     >,
 ): Promise<LinkRow> {
@@ -409,6 +410,7 @@ export async function createLink(
       ctaLabel: data.ctaLabel ?? null,
       redirectSlug: data.redirectSlug ?? null,
       vcardConfig: data.vcardConfig ?? null,
+      guardianFallback: data.guardianFallback ?? false,
       orderIndex: nextOrder,
     })
     .returning();
@@ -441,10 +443,46 @@ export async function updateLink(
       | "redirectSlug"
       | "abConfig"
       | "vcardConfig"
+      | "guardianFallback"
     >
   >,
 ): Promise<void> {
   await db.update(links).set(data).where(eq(links.id, id));
+}
+
+/**
+ * Guardian state write (v1.7) — used ONLY by the guardian engine, never the
+ * user-facing updateLink action, so a link edit can never clobber health
+ * facts (or vice versa). Omitted keys stay untouched.
+ */
+export async function updateLinkGuardianState(
+  id: number,
+  data: {
+    healthStatus?: LinkRow["healthStatus"];
+    healthCheckedAt?: LinkRow["healthCheckedAt"];
+    healthChanged?: LinkRow["healthChanged"];
+    guardianSnapshot?: LinkRow["guardianSnapshot"];
+    guardianPrevSnapshot?: LinkRow["guardianPrevSnapshot"];
+    certExpiresAt?: LinkRow["certExpiresAt"];
+  },
+): Promise<void> {
+  await db
+    .update(links)
+    .set({
+      ...(data.healthStatus !== undefined ? { healthStatus: data.healthStatus } : {}),
+      ...(data.healthCheckedAt !== undefined
+        ? { healthCheckedAt: data.healthCheckedAt }
+        : {}),
+      ...(data.healthChanged !== undefined ? { healthChanged: data.healthChanged } : {}),
+      ...(data.guardianSnapshot !== undefined
+        ? { guardianSnapshot: data.guardianSnapshot }
+        : {}),
+      ...(data.guardianPrevSnapshot !== undefined
+        ? { guardianPrevSnapshot: data.guardianPrevSnapshot }
+        : {}),
+      ...(data.certExpiresAt !== undefined ? { certExpiresAt: data.certExpiresAt } : {}),
+    })
+    .where(eq(links.id, id));
 }
 
 export async function deleteLink(id: number): Promise<void> {
