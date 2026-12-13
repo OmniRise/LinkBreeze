@@ -508,10 +508,15 @@ export async function submitFormAction(formData: FormData): Promise<void> {
   // Duplicates are swallowed — the list dedupes exactly like public subscribe.
   // The form is recorded as the signup's source ("Title (#id)") and the form
   // description (the consent line) rides along as consent evidence.
+  // v1 parity: subscribe-kind forms must carry the consent checkbox — a
+  // spoofed or checkbox-less POST still records the submission but is NOT
+  // added to the subscriber list (explicit opt-in is the point of capture).
+  const consentGiven = form.kind === "subscribe" ? formData.get("consent") === "on" : true;
   for (const def of defs) {
     if (def.type !== "email" || !def.subscribeOptin) continue;
     const email = values[String(def.id)];
     if (typeof email !== "string" || !email) continue;
+    if (!consentGiven) continue;
     try {
       await addSubscriber(
         email,

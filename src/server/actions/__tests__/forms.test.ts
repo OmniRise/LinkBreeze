@@ -397,3 +397,32 @@ describe("submitFormAction opt-in source tagging", () => {
     expect(mocks.insertSubmission).toHaveBeenCalledTimes(1);
   });
 });
+
+// (appended to the same file; new describe for the v1-parity consent gate)
+describe("submitFormAction subscribe-kind consent gate (v1 parity)", () => {
+  beforeEach(() => {
+    mocks.getPageById.mockResolvedValue({ id: 1, slug: "home", userId: 1, title: "Home" });
+  });
+
+  it("adds the subscriber when the consent checkbox is checked", async () => {
+    mocks.getForm.mockResolvedValue({
+      id: 2, pageId: 1, title: "Subscribe", description: "Join the newsletter.", kind: "subscribe",
+    });
+    mocks.getFormFields.mockResolvedValue([emailFieldRow(1)]);
+    const fd = submitFd("me@example.com");
+    fd.set("consent", "on");
+    await submitFormAction(fd);
+    expect(mocks.addSubscriber).toHaveBeenCalledWith("me@example.com", "Join the newsletter.", "Subscribe (#2)");
+  });
+
+  it("records the submission but refuses the subscriber add without consent", async () => {
+    mocks.getForm.mockResolvedValue({
+      id: 2, pageId: 1, title: "Subscribe", description: "Join the newsletter.", kind: "subscribe",
+    });
+    mocks.getFormFields.mockResolvedValue([emailFieldRow(1)]);
+    await submitFormAction(submitFd("me@example.com"));
+    expect(mocks.addSubscriber).not.toHaveBeenCalled();
+    expect(mocks.insertSubmission).toHaveBeenCalledTimes(1);
+    expect(mocks.emitNotification).toHaveBeenCalledTimes(1);
+  });
+});

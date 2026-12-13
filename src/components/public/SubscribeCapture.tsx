@@ -98,9 +98,23 @@ export function SubscribeCapture({
           {form.submitLabel || "Subscribe"}
         </button>
       </div>
-      <p className="text-xs" style={{ color: "var(--lb-text-muted)" }}>
-        {consentLine}
-      </p>
+      {/* Consent checkbox — restored from legacy EmailCapture (v1 parity):
+          the visitor must explicitly opt in; checked state + the consent
+          line are stored as evidence. The action refuses the subscriber add
+          without this field (server-side gate mirrors native `required`). */}
+      <label
+        className="flex items-start gap-2 text-xs"
+        style={{ color: "var(--lb-text-muted)" }}
+      >
+        <input
+          type="checkbox"
+          name="consent"
+          required
+          className="mt-0.5 size-3.5 shrink-0"
+          style={{ accentColor: "var(--lb-accent)" }}
+        />
+        <span>{consentLine}</span>
+      </label>
     </form>
   );
 }
