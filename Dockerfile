@@ -28,12 +28,12 @@ ENV DATABASE_PATH=/tmp/build-dummy.db
 
 RUN bun --bun next build
 
-# Strip dev dependencies and build-time bulk before the runner copies the
-# tree: prod-only node_modules, no .next/cache (turbopack build cache), no
-# .next/standalone (Node-shaped duplicate of the app + its own node_modules —
-# dead weight under `bun --bun next start`).
-RUN rm -rf node_modules bun.lockb && bun install --production --frozen-lockfile \
- && rm -rf .next/cache .next/standalone node_modules/.cache
+# Build stage leftovers stop here: the runner copies ONLY the traced
+# standalone output (same shape as the node Dockerfile in ../app-elements).
+# The standalone tree is Node-shaped (server.js + traced node_modules) but
+# boots fine under plain `bun` — verified locally: /api/health, /login,
+# setup, /go 404, static chunks, migrations, 360 concurrent requests all
+# clean under Bun 1.4.5.
 
 # ─── Runner Stage ──────────────────────────────────────
 FROM oven/bun:1-alpine AS runner
@@ -49,10 +49,12 @@ ENV DATABASE_PATH=/app/data/linkbreeze.db
 # Create data directory as root BEFORE switching to the non-root user
 RUN mkdir -p /app/data && chown -R 1000:1000 /app/data
 
-# The standalone output is a Node-shaped bundle (server.js targets the Node
-# HTTP server). A Bun-native image runs the Next server directly instead:
-# full install + `bun --bun next start`.
-COPY --from=builder --chown=1000:1000 /app ./
+# Copy the traced standalone server (server.js + traced node_modules), then
+# the client assets the tracer leaves out of the bundle, exactly like the
+# node image does.
+COPY --from=builder --chown=1000:1000 /app/.next/standalone ./
+COPY --from=builder --chown=1000:1000 /app/.next/static ./.next/static
+COPY --from=builder --chown=1000:1000 /app/public ./public
 
 USER bun
 
@@ -61,4 +63,4 @@ EXPOSE 3000
 HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
   CMD wget --spider -q http://127.0.0.1:3000/api/health || exit 1
 
-CMD ["bun", "--bun", "next", "start"]
+CMD ["bun", "server.js"]
