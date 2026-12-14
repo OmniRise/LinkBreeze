@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **TOTP login failed with "Invalid authentication code." whenever "Trust this device" was left unticked** — the login step's Zod schema declared the `trust` field as `.optional()`, but an UNCHECKED checkbox is omitted from the submitted FormData entirely, so `formData.get("trust")` returns `null` and `z.string().optional()` (undefined-only) rejected the whole payload before the TOTP/recovery code was ever checked. Every no-trust login — the default — died at validation with the generic invalid-code message. The field is now `.nullish()`, so an absent checkbox parses as "no trust requested" (same result as an unchecked box: no trust cookie is set). Found by the live browser E2E for the recovery-code Argon2id migration, which reproduces it exactly; the fix is covered by that pass and the schema now accepts null explicitly.
+
+### Security
+
+- **2FA recovery codes are now hashed with Argon2id** (same OWASP parameters as password hashing: m=19456 KiB, t=2, p=1) instead of bcryptjs at cost 12. Stored hashes are dispatched on their prefix exactly like passwords, so existing bcrypt recovery codes keep verifying unchanged, and a code that verifies against a legacy bcrypt hash is transparently re-hashed with Argon2id during the login write that consumes it (failure-tolerant — an upgrade error never blocks the login). Beyond the stronger scheme, the native `@node-rs/argon2` binding removes the old cost: a full set of 8 recovery codes now hashes in ~0.2s (measured ~25ms per hash) versus ~5.3s for pure-JS bcryptjs cost 12 (~650ms per hash), which retires the 30s test timeouts those hashes forced onto the suite. No schema change; arrays may mix `$argon2id$` and `$2*$` hashes during migration. Verified by new dispatch unit tests, a DB-level migration integration test, and a live end-to-end pass (fresh enroll, legacy-hash login with lazy upgrade confirmed in the database, wrong code rejected).
+
 ## [1.6.5] - 2026-12-12
 
 ### Added

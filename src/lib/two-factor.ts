@@ -1,7 +1,9 @@
 import "server-only";
 import * as crypto from "crypto";
 import { TOTP, Secret } from "otpauth";
+import { hash as argon2Hash, verify as argon2Verify } from "@node-rs/argon2";
 import * as bcrypt from "bcryptjs";
+import { ARGON2_OPTIONS, isLegacyBcryptHash } from "@/lib/password";
 
 /**
  * TOTP 2FA core — pure functions, NO next/headers imports (testable in vitest
@@ -11,8 +13,15 @@ import * as bcrypt from "bcryptjs";
  *  - Library: otpauth (maintained, zero-dep)
  *  - Secret encrypted at rest with a key derived (HKDF-SHA256) from SECRET_KEY
  *    (the same env var that signs sessions — boot auto-generates it).
- *  - Recovery codes: bcrypt hashes (12 rounds) — same family as password
- *    hashes in src/lib/auth.ts, so failure modes and tooling stay uniform.
+ *  - Recovery codes: Argon2id via @node-rs/argon2 with the same OWASP
+ *    parameters as password hashing (ARGON2_OPTIONS in src/lib/password.ts,
+ *    m=19456/t=2/p=1) — uniform failure modes and tooling across auth hashes.
+ *    Legacy bcrypt (cost 12) hashes still verify (prefix dispatch, like
+ *    verifyPassword) and are lazily upgraded on successful use by
+ *    verifyLoginTotp. bcrypt cost 12 in pure JS cost ~650ms per hash (~5.3s
+ *    for a full set of 8, the historical cause of the suite's timeout
+ *    budgets); Argon2id at OWASP params runs ~25ms per hash via the native
+ *    binding.
  *  - Backups never include the users table → totp_secret structurally excluded.
  */
 
@@ -116,15 +125,32 @@ export function generateRecoveryCodes(count = 8): string[] {
   return codes;
 }
 
-export function hashRecoveryCode(code: string): Promise<string> {
-  return bcrypt.hash(code, 12);
+/**
+ * Hash a recovery code with Argon2id — the same scheme and OWASP parameters
+ * as password hashing (ARGON2_OPTIONS from the pure src/lib/password.ts).
+ */
+export async function hashRecoveryCode(code: string): Promise<string> {
+  return argon2Hash(code, ARGON2_OPTIONS);
 }
 
-export function verifyRecoveryCode(
+/**
+ * Verify a recovery code against a stored hash, dispatching on the hash's
+ * prefix (identical contract to verifyPassword in @/lib/password):
+ *   - `$argon2*` → Argon2id (current scheme)
+ *   - `$2a$` / `$2b$` / `$2y$` → bcrypt (legacy, still verifies)
+ *   - anything else → not a hash we produced; reject.
+ */
+export async function verifyRecoveryCode(
   code: string,
   hash: string,
 ): Promise<boolean> {
-  return bcrypt.compare(code, hash);
+  if (hash.startsWith("$argon2")) {
+    return argon2Verify(hash, code);
+  }
+  if (isLegacyBcryptHash(hash)) {
+    return bcrypt.compare(code, hash);
+  }
+  return false;
 }
 
 // ─── Trust-this-device token ─────────────────────────────────────────────
