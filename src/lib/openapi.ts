@@ -173,10 +173,22 @@ export function buildOpenApiDocument(): Json {
             isActive: { type: "boolean" },
             scheduleStart: { type: ["string", "null"] },
             scheduleEnd: { type: ["string", "null"] },
+            ctaScheduleStart: { type: ["string", "null"] },
+            ctaScheduleEnd: { type: ["string", "null"] },
+            ctaConfig: {
+              type: ["string", "null"],
+              maxLength: 20000,
+              description:
+                "Multi-CTA buttons as JSON: [{id, label, url, row, scheduleStart, scheduleEnd, slug}]. " +
+                "Index 0 falls back to the link url; equal row values share one visual row; ids are stable " +
+                "for /go?b=<id> and analytics; slugs alias /go/<slug>. Writes also accept the array itself.",
+            },
             clicksCount: { type: "integer" },
             cardStyle: { type: "string", enum: ["compact", "rich"] },
             popupText: { type: ["string", "null"], maxLength: 5000 },
             ctaLabel: { type: ["string", "null"], maxLength: 80 },
+            popupFooterSource: { type: ["string", "null"], enum: ["page", "custom", null] },
+            popupFooterText: { type: ["string", "null"], maxLength: 300 },
             redirectSlug: { type: ["string", "null"] },
             createdAt: { type: "string" },
           },
@@ -198,10 +210,22 @@ export function buildOpenApiDocument(): Json {
             type: { type: "string" },
             popupText: { type: ["string", "null"], maxLength: 5000 },
             ctaLabel: { type: ["string", "null"], maxLength: 80 },
+            popupFooterSource: { type: ["string", "null"], enum: ["page", "custom", null] },
+            popupFooterText: { type: ["string", "null"], maxLength: 300 },
             isHighlighted: { type: "boolean" },
             isActive: { type: "boolean" },
             scheduleStart: { type: ["string", "null"] },
             scheduleEnd: { type: ["string", "null"] },
+            ctaScheduleStart: { type: ["string", "null"] },
+            ctaScheduleEnd: { type: ["string", "null"] },
+            ctaConfig: {
+              type: ["string", "null"],
+              maxLength: 20000,
+              description:
+                "Multi-CTA buttons as JSON: [{id, label, url, row, scheduleStart, scheduleEnd, slug}]. " +
+                "Index 0 falls back to the link url; equal row values share one visual row; ids are stable " +
+                "for /go?b=<id> and analytics; slugs alias /go/<slug>. Writes also accept the array itself.",
+            },
             autoIcon: { type: "boolean" },
             iconMode: { type: "string", enum: ["auto", "lucide"] },
             icon: { type: ["string", "null"] },
@@ -224,10 +248,22 @@ export function buildOpenApiDocument(): Json {
             type: { type: "string" },
             popupText: { type: ["string", "null"], maxLength: 5000 },
             ctaLabel: { type: ["string", "null"], maxLength: 80 },
+            popupFooterSource: { type: ["string", "null"], enum: ["page", "custom", null] },
+            popupFooterText: { type: ["string", "null"], maxLength: 300 },
             isHighlighted: { type: "boolean" },
             isActive: { type: "boolean" },
             scheduleStart: { type: ["string", "null"] },
             scheduleEnd: { type: ["string", "null"] },
+            ctaScheduleStart: { type: ["string", "null"] },
+            ctaScheduleEnd: { type: ["string", "null"] },
+            ctaConfig: {
+              type: ["string", "null"],
+              maxLength: 20000,
+              description:
+                "Multi-CTA buttons as JSON: [{id, label, url, row, scheduleStart, scheduleEnd, slug}]. " +
+                "Index 0 falls back to the link url; equal row values share one visual row; ids are stable " +
+                "for /go?b=<id> and analytics; slugs alias /go/<slug>. Writes also accept the array itself.",
+            },
             autoIcon: { type: "boolean" },
             iconMode: { type: "string", enum: ["auto", "lucide"] },
             icon: { type: ["string", "null"] },

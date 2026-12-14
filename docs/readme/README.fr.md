@@ -194,6 +194,7 @@ Installation en un clic depuis la boutique d'apps de votre plateforme. Les mises
 - **Unraid**: Onglet **Apps** → cherchez **LinkBreeze** → **Installer**
 - **CasaOS / ZimaOS**: en cours de revue, PR App Store [#1112](https://github.com/IceWhaleTech/CasaOS-AppStore/pull/1112)
 - **TrueNAS** (24.10+) : Onglet **Apps** → **Discover Apps** → cherchez **LinkBreeze** → **Installer**
+- **TerraMaster TOS** (communauté) : paquet maintenu par [LuYifei-TOS-Apps](https://github.com/LuYifei-TOS-Apps/tos-linkbreeze) — installez-le depuis le TOS App Center
 
 </details>
 

@@ -20,11 +20,12 @@
  * JSON-serializable; the JSON-able scalars beside them (url, title, ids,
  * kind) are the fields wave 2 stores in `blocks.content_json`.
  */
-import type { links, linkSections, forms, formFields } from "@/db/schema";
+import type { links, linkSections, forms, formFields, pages } from "@/db/schema";
 import type { ThemeInput } from "@/lib/theme-tokens";
 import type { ReactNode } from "react";
 
 export type LinkRow = typeof links.$inferSelect;
+export type PageRow = typeof pages.$inferSelect;
 export type SectionRow = typeof linkSections.$inferSelect;
 export type FormRow = typeof forms.$inferSelect;
 export type FormFieldRow = typeof formFields.$inferSelect;
@@ -159,6 +160,11 @@ export interface ElementRenderContext {
   requestHost?: string;
   /** Public slug of the page being rendered. */
   pageSlug: string;
+  /** Page row + origin — build the vCard contact-card modal (link cards). */
+  page?: PageRow | null;
+  origin?: string;
+  /** Page footerText — source for 'page' popup footers (link cards). */
+  pageFooterText?: string | null;
   /** Social-proof badge policy for cards. */
   socialProof: { showLinks: boolean; min: number };
   /** `?fs=` form id (string) whose bar should auto-open, if any. */

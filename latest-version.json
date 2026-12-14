@@ -1,6 +1,6 @@
 {
-  "version": "1.6.4",
-  "releasedAt": "2026-12-07",
-  "url": "https://github.com/OmniRise/LinkBreeze/releases/tag/v1.6.4",
-  "notes": "A markdown formatting toolbar lands on both markdown surfaces - popup text cards in the link dialog and the privacy policy in Settings - with bold, italic, code, links, headings, lists and a divider, Ctrl/Cmd+B/I/K shortcuts, tooltips that glide across the toolbar and collapse under reduced-motion, and native undo preserved (reported by @stuff-by-rene). The UX workflow pass adds save-feedback toasts, a themed empty state on fresh public pages, thumbnail file uploads and unnamed-page fallbacks. Theme contrast gets real fixes: the Glassmorphism preset cards become dark frosted glass and Frutiger Aero muted text darkens one step, both lifting text above WCAG contrast bars through migration 0041, while migration 0042 backfills the missing Powered-by footer on existing pages. minimatch is updated to 11.0.10 for a low-severity advisory (GHSA-3924-r96c-gp9w)."
+  "version": "1.6.5",
+  "releasedAt": "2026-12-12",
+  "url": "https://github.com/OmniRise/LinkBreeze/releases/tag/v1.6.5",
+  "notes": "Popup CTAs grow up: multi-button popups with rows, per-button vanity slugs and click stats, and optional per-button time windows. Plus interactive vCard contact cards, live markdown formatting in the editor, a protected popup footer, and a show/hide toggle on every password field."
 }

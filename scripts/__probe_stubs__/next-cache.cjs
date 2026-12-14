@@ -9,7 +9,6 @@
 globalThis.__LB_PROBE_REAL_CACHE = true;
 let real;
 try {
-  // eslint-disable-next-line @typescript-eslint/no-require-imports -- probe stub: CJS require of the real module is the point
   real = require("next/cache");
 } finally {
   globalThis.__LB_PROBE_REAL_CACHE = false;

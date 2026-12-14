@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import type { NextRequest } from "next/server";
+import { timingSafeEqual } from "node:crypto";
 
 /**
  * GHSA-5gx8-3hch-6m2f regression tests — OIDC callback account-linking CSRF.
@@ -36,6 +37,10 @@ const mocks = vi.hoisted(() => ({
   getOidcClientSecret: vi.fn((): string | null => "secret-1"),
 }));
 
+vi.mock("node:crypto", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("node:crypto")>();
+  return { ...actual, timingSafeEqual: vi.fn(actual.timingSafeEqual) };
+});
 vi.mock("@/lib/auth", () => ({
   getSession: mocks.getSession,
   buildSessionCookie: vi.fn(async () => ({
@@ -157,6 +162,23 @@ describe("OIDC callback — account-linking CSRF (GHSA-5gx8-3hch-6m2f)", () => {
 
     expect(mocks.linkOidcIdentity).not.toHaveBeenCalled();
     expect(res.headers.get("location")).toContain("/login?sso=invalid");
+  });
+
+  it("compares the flow nonce in constant time, and a different-length cookie fails closed", async () => {
+    mocks.getSession.mockResolvedValue(VICTIM);
+    mocks.consumeOidcState.mockImplementation(async () => ({ ...ATTACKER_STATE, flowNonce: "nonce-aaaa" }));
+
+    // Same length, different value: reaches the constant-time compare and is rejected.
+    mocks.cookies.mockResolvedValue(jar({ lb_oidc_flow: { value: "nonce-bbbb" } }));
+    const same = await GET(callbackRequest("code=c&state=attacker-state-000"));
+    expect(vi.mocked(timingSafeEqual)).toHaveBeenCalledTimes(1);
+    expect(same.headers.get("location")).toContain("/login?sso=invalid");
+
+    // Different length: must not throw (timingSafeEqual throws on unequal lengths) and is rejected.
+    mocks.cookies.mockResolvedValue(jar({ lb_oidc_flow: { value: "short" } }));
+    const diff = await GET(callbackRequest("code=c&state=attacker-state-000"));
+    expect(diff.headers.get("location")).toContain("/login?sso=invalid");
+    expect(mocks.linkOidcIdentity).not.toHaveBeenCalled();
   });
 
   it("still links when the flow nonce matches the cookie (legitimate Connect-SSO flow)", async () => {

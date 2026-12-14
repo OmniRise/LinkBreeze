@@ -4,10 +4,15 @@
 #
 # Requires secret: PACKAGING_SYNC_TOKEN
 #   A token (classic PAT with repo scope, or fine-grained with Contents:read/write)
-#   scoped to exactly these three repos:
+#   scoped to exactly these four repos:
 #     - OmniRise/LinkBreeze-Runtipi-Store
 #     - OmniRise/LinkBreeze-Unraid-Templates
 #     - OmniRise/LinkBreeze-CasaOS-AppStore
+#     - OmniRise/LinkBreeze-TrueNAS-App
+#   The TOS bump-issue step also posts on the third-party repo
+#   LuYifei-TOS-Apps/tos-linkbreeze. A classic PAT covers that; a fine-grained
+#   token cannot (issues outside the scoped repos). That step is best-effort:
+#   it warns into the step summary and NEVER fails the release.
 #
 # Test without a release: run this workflow from Actions with dry_run = true
 # (plans and prints, publishes nothing). Per repo policy, a dry-run dispatch
@@ -40,6 +45,7 @@ env:
   CASAOS_BRANCH: add-linkbreeze
   TRUENAS_REPO: OmniRise/LinkBreeze-TrueNAS-App
   TRUENAS_BRANCH: feat/linkbreeze-app
+  TOS_REPO: LuYifei-TOS-Apps/tos-linkbreeze
 
 jobs:
   sync:
@@ -76,6 +82,7 @@ jobs:
             echo "- ${{ env.UNRAID_REPO }} (main)"
             echo "- ${{ env.CASAOS_REPO }} (${{ env.CASAOS_BRANCH }})"
             echo "- ${{ env.TRUENAS_REPO }} (${{ env.TRUENAS_BRANCH }})"
+            echo "- ${{ env.TOS_REPO }} (issues only: version-bump reminder)"
             echo "Publishing skipped (dry_run)."
           } >> "$GITHUB_STEP_SUMMARY"
 
@@ -166,3 +173,56 @@ jobs:
           git commit -m "chore: sync LinkBreeze ${{ steps.ver.outputs.version }}"
           git push origin "$TRUENAS_BRANCH"
           echo "TrueNAS branch: pushed (upstream PR updates automatically)." >> "$GITHUB_STEP_SUMMARY"
+
+      # ---- TOS community package: open a version-bump issue (third-party repo) ----
+      # LuYifei-TOS-Apps/tos-linkbreeze ships the TerraMaster TOS 7 package and
+      # tracks our releases in its app.json. We hold no write access there, so
+      # each release this opens ONE reminder issue — skipped when their
+      # app.json already matches this release or a bump issue for this exact
+      # version is already open. Best-effort: any failure here warns into the
+      # step summary and never fails the release.
+      - name: TOS package — open bump issue
+        if: ${{ !inputs.dry_run }}
+        env:
+          GH_TOKEN: ${{ secrets.PACKAGING_SYNC_TOKEN }}
+          VERSION: ${{ steps.ver.outputs.version }}
+          VVERSION: ${{ steps.ver.outputs.vversion }}
+          RELEASE_URL: https://github.com/OmniRise/LinkBreeze/releases/tag/${{ steps.ver.outputs.vversion }}
+        run: |
+          set -euo pipefail
+          THEIR="$(gh api "repos/$TOS_REPO/contents/app.json" \
+                    -H "Accept: application/vnd.github.raw" --jq ".version" 2>/dev/null)" || THEIR=""
+          if [ -z "$THEIR" ]; then
+            echo "TOS: repo unreachable or app.json missing — skipped." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          # Their scheme appends a package revision (1.6.2.1 tracks 1.6.2)
+          case "$THEIR" in
+            "$VERSION"|"$VERSION".*)
+              echo "TOS: package already on ${THEIR} (v${VERSION}) — no issue needed." >> "$GITHUB_STEP_SUMMARY"
+              exit 0 ;;
+          esac
+          if gh api "repos/$TOS_REPO/issues?state=open&per_page=100" \
+               --jq ".[] | select(.pull_request == null) | .title" | grep -qF "$VVERSION"; then
+            echo "TOS: an open bump issue for ${VVERSION} already exists — skipped." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          BODY="$(mktemp)"
+          {
+            echo "LinkBreeze [${VVERSION}](${RELEASE_URL}) is out. The \`app.json\` in this repo currently pins \`${THEIR}\`."
+            echo
+            echo "Bump reminder for the TOS package:"
+            echo "- Update \`app.json\` \`version\` and the release note to ${VVERSION}"
+            echo "- Image on Docker Hub: omnirise/linkbreeze:${VVERSION}"
+            echo "- Changelog: https://linkbreeze.omnirise.dev/changelog"
+            echo
+            echo "Filed automatically on every LinkBreeze release — a reminder only, no rush. Thanks for maintaining the package."
+          } > "$BODY"
+          if gh issue create -R "$TOS_REPO" \
+              --title "LinkBreeze ${VVERSION} released — TOS package tracks ${THEIR}" \
+              --body-file "$BODY" >> "$GITHUB_STEP_SUMMARY" 2>&1; then
+            echo "TOS: bump issue created for ${VVERSION} (package at ${THEIR})." >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "TOS: could not create the issue (token may lack public issue access) — skipped." >> "$GITHUB_STEP_SUMMARY"
+          fi
+          rm -f "$BODY"

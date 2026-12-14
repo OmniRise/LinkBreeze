@@ -1,4 +1,5 @@
 import { sanitizeThemeFields } from "@/lib/theme-schema";
+import { encodeCtaConfig } from "@/lib/cta-config";
 import { z } from "zod";
 import { db } from "@/db";
 import {
@@ -18,7 +19,9 @@ import {
 import { normalizeSlug, slugError } from "@/lib/link-slug";
 import { isAllowedLinkUrl } from "@/lib/link-url";
 import { parseAbConfig, serializeAbConfig } from "@/lib/ab-test";
+import { rebuildCtaSlugMap } from "@/server/cta-slug-map";
 import { parseCustomFontId } from "@/lib/custom-fonts";
+import { normalizeScheduleValue } from "@/lib/schedule";
 import {
   type ProfileRow,
   type LinkRow,
@@ -58,8 +61,15 @@ const linkRowSchema = z.object({
   icon: z.string().nullable().optional(),
   isHighlighted: z.boolean().optional(),
   isActive: z.boolean().optional(),
-  scheduleStart: z.string().nullable().optional(),
-  scheduleEnd: z.string().nullable().optional(),
+  // Canonicalized on restore: pre-0046 backups may carry datetime-local
+  // values ('...T...'), which SQL string comparison would misread.
+  scheduleStart: z.string().nullable().optional().transform((v) => (v === undefined ? undefined : normalizeScheduleValue(v))),
+  scheduleEnd: z.string().nullable().optional().transform((v) => (v === undefined ? undefined : normalizeScheduleValue(v))),
+  ctaScheduleStart: z.string().nullable().optional().transform((v) => (v === undefined ? undefined : normalizeScheduleValue(v))),
+  ctaScheduleEnd: z.string().nullable().optional().transform((v) => (v === undefined ? undefined : normalizeScheduleValue(v))),
+  // Multi-CTA list: canonicalized (bad JSON/entries drop to null) so a
+  // hand-edited or old backup can never inject a malformed config.
+  ctaConfig: z.string().nullable().optional().transform((v) => (v === undefined ? undefined : encodeCtaConfig(v))),
   clicksCount: z.number().optional(),
   sectionId: z.number().nullable().optional(),
   // #96: optional so pre-slug backups restore cleanly. Sanitized below —
@@ -349,6 +359,9 @@ export async function applyBackupPayload(
       if (parsed.themes.length) tx.insert(themes).values(parsed.themes).run();
       if (fonts.length) tx.insert(customFonts).values(fonts).run();
     });
+    // Restore arrives in bulk — rebuild the /go slug map from the restored
+    // rows (migration 0049), outside the payload transaction.
+    await rebuildCtaSlugMap();
   } catch (err) {
     console.error("[applyBackupPayload]", err);
     return { success: false, error: "Restore failed — backup may be incompatible", errorCode: ErrorCode.INTERNAL };

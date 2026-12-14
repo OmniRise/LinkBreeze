@@ -30,6 +30,7 @@ import { useSavedAction, createAutosaver, sameFormData, cloneFormData } from "@/
 import type { CustomFontMeta } from "@/lib/custom-fonts";
 
 interface ThemeManagerProps {
+  canManageInstance: boolean;
   themes: ThemeRow[];
   activeId: number | null;
   active: ThemeRow | null;
@@ -41,6 +42,7 @@ interface ThemeManagerProps {
 }
 
 export function ThemeManager({
+  canManageInstance,
   themes,
   activeId,
   active,
@@ -66,10 +68,10 @@ export function ThemeManager({
   const handleSelect = async (id: number) => {
     setSelecting(id);
     try {
-      if (pageId) {
-        await setPageThemeAction(pageId, id);
-      } else {
-        await activateTheme(id);
+      const result = pageId ? await setPageThemeAction(pageId, id) : await activateTheme(id);
+      if (!result.success) {
+        setCustomError(localizeActionError(tErr, result.error));
+        return;
       }
       router.refresh();
       reloadPreview();
@@ -222,7 +224,7 @@ export function ThemeManager({
           <h1 className="font-heading text-2xl font-semibold tracking-tight">{t("title")}</h1>
           <p className="text-sm text-muted-foreground">{t("chooseAPresetOrFullyCustomiseYourPage")}</p>
         </div>
-        <ThemeActions themes={themes} active={active} />
+        {canManageInstance && <ThemeActions themes={themes} active={active} />}
       </div>
 
       <PresetGallery
@@ -231,10 +233,11 @@ export function ThemeManager({
         selecting={selecting}
         delPending={delPending}
         onSelect={handleSelect}
-        onDeleteClick={setDeleteTarget}
+        onDeleteClick={canManageInstance ? setDeleteTarget : undefined}
       />
 
-      {active ? (
+      {customError && !canManageInstance && <p role="alert">{customError}</p>}
+      {active && canManageInstance ? (
         <ThemeCustomizer
           active={active}
           onCustomize={handleCustom}

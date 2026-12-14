@@ -4,9 +4,9 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
 /**
- * Migration 0052 (email capture V2) semantics, exercised on a real SQLite
+ * Migration 0059 (email capture V2) semantics, exercised on a real SQLite
  * database: the full journal chain 0000..0051 is applied to an in-memory DB,
- * the pre-migration state is seeded, then 0052's actual SQL file runs and the
+ * the pre-migration state is seeded, then 0059's actual SQL file runs and the
  * effects are asserted.
  *
  * Pinned behavior (locked owner decisions):
@@ -24,7 +24,7 @@ const journal = JSON.parse(
   readFileSync(join(migrationsFolder, "meta", "_journal.json"), "utf8"),
 ) as { entries: { idx: number; tag: string; when: number }[] };
 
-const UNDER_TEST = "0052_email_capture_v2";
+const UNDER_TEST = "0059_email_capture_v2";
 const PRIOR_TAGS = journal.entries.map((e) => e.tag).filter((t) => t !== UNDER_TEST);
 
 function applyTag(db: Database.Database, tag: string): void {
@@ -35,7 +35,7 @@ function applyTag(db: Database.Database, tag: string): void {
   }
 }
 
-/** Fresh DB at the pre-0052 schema state. */
+/** Fresh DB at the pre-0059 schema state. */
 function buildPreMigrationDb(): Database.Database {
   const db = new Database(":memory:");
   for (const tag of PRIOR_TAGS) applyTag(db, tag);
@@ -53,7 +53,7 @@ function seedSetting(db: Database.Database, key: string, value: string): void {
   db.prepare("INSERT INTO settings (key, value) VALUES (?, ?)").run(key, value);
 }
 
-describe("0052 email capture V2 semantics", () => {
+describe("0059 email capture V2 semantics", () => {
   it("auto-creates one inline footer subscribe form with a required opt-in email field per capture-enabled page", () => {
     const db = buildPreMigrationDb();
     seedSetting(db, "consentText", "I agree to receive emails.");
@@ -151,7 +151,7 @@ describe("0052 email capture V2 semantics", () => {
     const db = buildPreMigrationDb();
     seedSetting(db, "consentText", "consent");
     const captured = seedPage(db, "captured", true);
-    // A footer intake form created before 0052 (no kind concept yet).
+    // A footer intake form created before 0059 (no kind concept yet).
     const legacyForm = db
       .prepare(
         "INSERT INTO forms (page_id, title, placement, display_mode) VALUES (?, 'Contact', 'footer', 'popup')",

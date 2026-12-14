@@ -20,10 +20,32 @@ describe("toggleWrap", () => {
     expect(r.selEnd).toBe(9);
   });
 
-  it("wraps mid-word positions", () => {
+  it("wraps mid-word positions and pads the markers with spaces", () => {
     const text = "abcdef";
     const r = toggleWrap(text, 2, 4, "*", "em");
-    expect(r.replacement).toBe("*cd*");
+    expect(r.replacement).toBe(" *cd* ");
+    // assembled: "ab *cd* ef"
+    expect(text.slice(0, 2) + r.replacement + text.slice(4)).toBe("ab *cd* ef");
+  });
+
+  it("does not pad when whitespace already borders the selection", () => {
+    const r = toggleWrap("a zwei b", 2, 6, "**", "bold text");
+    expect(r.replacement).toBe("**zwei**");
+  });
+
+  it("does not pad at line edges", () => {
+    const r = toggleWrap("zwei\ndrei", 0, 4, "**", "bold text");
+    expect(r.replacement).toBe("**zwei**");
+  });
+
+  it("unwrap keeps the surrounding spaces as ordinary text", () => {
+    const text = "a **zwei** b";
+    const r = toggleWrap(text, 4, 8, "**", "bold text");
+    expect(r.replacement).toBe("zwei");
+    expect(r.replaceStart).toBe(2);
+    expect(r.replaceEnd).toBe(10);
+    // assembled: spaces around the old markers survive as plain text
+    expect(text.slice(0, r.replaceStart) + r.replacement + text.slice(r.replaceEnd)).toBe("a zwei b");
   });
 
   it("empty selection inserts placeholder and selects it", () => {
@@ -31,15 +53,15 @@ describe("toggleWrap", () => {
     const r = toggleWrap(text, 1, 1, "`", "code");
     expect(r.replaceStart).toBe(1);
     expect(r.replaceEnd).toBe(1);
-    expect(r.replacement).toBe("`code`");
-    expect(r.selStart).toBe(2);
-    expect(r.selEnd).toBe(6);
+    expect(r.replacement).toBe(" `code` ");
+    expect(r.selStart).toBe(3);
+    expect(r.selEnd).toBe(7);
   });
 
   it("toggle uses the provided placeholder only for empty selections", () => {
     const text = "x";
     const empty = toggleWrap(text, 1, 1, "**", "bold text");
-    expect(empty.replacement).toBe("**bold text**");
+    expect(empty.replacement).toBe(" **bold text**");
     const wrapped = toggleWrap(text, 0, 1, "**", "bold text");
     expect(wrapped.replacement).toBe("**x**");
   });
@@ -47,7 +69,7 @@ describe("toggleWrap", () => {
   it("does not unwrap when only one side is marked", () => {
     const text = "**hello";
     const r = toggleWrap(text, 2, 7, "**", "bold text");
-    expect(r.replacement).toBe("**hello**");
+    expect(r.replacement).toBe(" **hello**");
   });
 });
 
@@ -77,6 +99,55 @@ describe("insertLink", () => {
     expect(r.replacement).toBe("[yyy](https://)");
     expect(r.replaceStart).toBe(3);
     expect(r.replaceEnd).toBe(6);
+  });
+
+  it("pads a fresh link when it would glue to neighbouring words", () => {
+    const text = "einszwei";
+    const r = insertLink(text, 4, 8);
+    expect(r.replacement).toBe(" [zwei](https://)"); // text ends here: no trailing pad
+    expect(r.selStart).toBe(12); // " [zwei](" = start + 1 + 4 + 3
+    expect(r.selEnd).toBe(20);
+    expect(text.slice(0, 4) + r.replacement).toBe("eins [zwei](https://)");
+  });
+
+  it("does not pad when whitespace already borders", () => {
+    const r = insertLink("a b c", 2, 3);
+    expect(r.replacement).toBe("[b](https://)");
+  });
+
+  it("toggles a link off when the selection covers the whole token", () => {
+    const text = "[Wort](https://x.de)";
+    const r = insertLink(text, 0, text.length);
+    expect(r.replacement).toBe("Wort");
+    expect(r.replaceStart).toBe(0);
+    expect(r.replaceEnd).toBe(text.length);
+    expect(r.selStart).toBe(0);
+    expect(r.selEnd).toBe(4);
+  });
+
+  it("toggles a link off when only the label is selected", () => {
+    const text = "[Wort](https://x.de) rest";
+    const r = insertLink(text, 1, 5);
+    expect(r.replacement).toBe("Wort");
+    expect(r.replaceStart).toBe(0);
+    expect(r.replaceEnd).toBe(20);
+    expect(r.selStart).toBe(0);
+    expect(r.selEnd).toBe(4);
+  });
+
+  it("strips every link token the selection touches", () => {
+    const text = "[a](https://x) mitte [b](https://y)";
+    const r = insertLink(text, 5, 25);
+    expect(r.replacement).toBe("a mitte b");
+    expect(r.replaceStart).toBe(0);
+    expect(r.replaceEnd).toBe(text.length);
+  });
+
+  it("inserts normally when the selection touches no link", () => {
+    const text = "[a](https://x) und b";
+    const r = insertLink(text, 19, 20); // just the "b"
+    expect(r.replacement).toBe("[b](https://)");
+    expect(r.replaceStart).toBe(19);
   });
 });
 

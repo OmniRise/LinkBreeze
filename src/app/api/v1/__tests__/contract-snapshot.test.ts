@@ -51,9 +51,10 @@ const keysOf = (o: unknown): string[] => Object.keys(o as object).sort();
 const LINK_ROW_KEYS = [
   "id", "pageId", "sectionId", "orderIndex", "type", "title", "description",
   "url", "icon", "iconUrl", "customIconUrl", "iconMode", "autoIcon", "imageUrl",
-  "isHighlighted", "isActive", "scheduleStart", "scheduleEnd", "clicksCount",
-  "cardStyle", "popupText", "ctaLabel", "redirectSlug", "abConfig", "vcardConfig",
-  "calendarConfig",
+  "isHighlighted", "isActive", "scheduleStart", "scheduleEnd", "ctaScheduleStart",
+  "ctaScheduleEnd", "clicksCount", "cardStyle", "popupText",
+  "ctaLabel", "ctaConfig", "popupFooterSource", "popupFooterText",
+  "redirectSlug", "abConfig", "vcardConfig", "calendarConfig",
   "healthStatus", "healthCheckedAt", "healthChanged", "guardianFallback",
   "guardianSnapshot", "guardianPrevSnapshot", "certExpiresAt",
   "createdAt",

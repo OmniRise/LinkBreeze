@@ -1,3 +1,4 @@
+import { timingSafeEqual } from "node:crypto";
 import { NextResponse, type NextRequest } from "next/server";
 
 import { getSession } from "@/lib/auth";
@@ -16,6 +17,13 @@ import {
 } from "@/server/oidc-flow";
 import { pickRequestHost } from "@/lib/host-routing";
 import { clientIp } from "@/lib/rate-limit-ip";
+
+/** Constant-time equality for the flow-nonce cookie vs the stored nonce. */
+function nonceMatches(a: string, b: string): boolean {
+  const left = Buffer.from(a);
+  const right = Buffer.from(b);
+  return left.length === right.length && timingSafeEqual(left, right);
+}
 
 export const dynamic = "force-dynamic";
 
@@ -80,7 +88,7 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
   // exchange so a rejected callback never touches the IdP.
   const { cookies } = await import("next/headers");
   const flowCookie = (await cookies()).get(OIDC_FLOW_COOKIE)?.value;
-  if (!stored.flowNonce || !flowCookie || flowCookie !== stored.flowNonce) {
+  if (!stored.flowNonce || !flowCookie || !nonceMatches(flowCookie, stored.flowNonce)) {
     await recordAudit("sso.flow_mismatch", undefined, { issuer: config.issuer });
     return fail("invalid");
   }

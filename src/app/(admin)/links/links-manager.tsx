@@ -166,6 +166,7 @@ export function LinksManager({
   forms,
   tagsByLink = {},
   savedFilters = [],
+  pageFooterText,
 }: {
   initialLinks: LinkRow[];
   sections: LinkSectionRow[];
@@ -185,6 +186,8 @@ export function LinksManager({
   tagsByLink?: Record<string, string[]>;
   /** v1.7 saved filters for the CURRENT admin account (private per user). */
   savedFilters?: Array<{ id: number; name: string; tags: string[] }>;
+  /** Page footerText — the source for 'page' popup footers (live preview). */
+  pageFooterText?: string | null;
 }) {
   const t = useTranslations("linksPage");
   const tCommon = useTranslations("common");
@@ -736,6 +739,7 @@ export function LinksManager({
         sections={sectionList}
         pageTheme={pageTheme}
         pageSlug={pageSlug}
+        pageFooterText={pageFooterText}
       />
       <DeleteLinkDialog
         link={deleting}

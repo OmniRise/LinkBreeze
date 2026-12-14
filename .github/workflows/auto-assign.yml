@@ -9,6 +9,9 @@ on:
 jobs:
   run:
     runs-on: ubuntu-latest
+    # Fork PRs get a read-only GITHUB_TOKEN — the assignees API 403s on every
+    # fork-triggered run, so the job only runs for in-repo PRs and issues.
+    if: github.event_name == 'issues' || github.event.pull_request.head.repo.fork == false
     permissions:
       issues: write
       pull-requests: write

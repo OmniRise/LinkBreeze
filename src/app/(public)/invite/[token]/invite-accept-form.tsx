@@ -10,6 +10,7 @@ import { acceptInviteAction } from "@/server/actions/invites";
 import { Button } from "@/components/ui/button";
 import { FormField } from "@/components/ui/form-field";
 import { Input } from "@/components/ui/input";
+import { PasswordInput } from "@/components/ui/password-input";
 
 /**
  * Accept form for invitation links (#124 follow-up, stage 1). The (public)
@@ -56,10 +57,10 @@ export function InviteAcceptForm({ token }: { token: string }) {
         />
       </FormField>
       <FormField label={en.invite.password} htmlFor="invite-password" hint={en.invite.passwordHint}>
-        <Input
+        <PasswordInput
           id="invite-password"
           name="password"
-          type="password"
+          
           required
           minLength={8}
           autoComplete="new-password"

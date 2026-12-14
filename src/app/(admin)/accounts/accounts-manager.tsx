@@ -40,6 +40,13 @@ import {
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import {
   Card,
   CardContent,
   CardDescription,
@@ -57,6 +64,7 @@ import {
 import { ErrorBanner } from "@/components/ui/error-banner";
 import { FormField } from "@/components/ui/form-field";
 import { Input } from "@/components/ui/input";
+import { PasswordInput } from "@/components/ui/password-input";
 
 /**
  * Accounts manager (#124 2B): the admin list of sign-in accounts, a create
@@ -112,6 +120,7 @@ export function AccountsManager({
   const [deleteTarget, setDeleteTarget] = React.useState<DeleteTarget | null>(null);
   const [releaseSlug, setReleaseSlug] = React.useState(false);
   const [roleDialog, setRoleDialog] = React.useState<RoleDialogState | null>(null);
+  const [newRoleId, setNewRoleId] = React.useState("");
   const [roleDeleteTarget, setRoleDeleteTarget] = React.useState<RoleRowLite | null>(null);
   const [deletePassword, setDeletePassword] = React.useState("");
   const [sessionTarget, setSessionTarget] = React.useState<AccountSummary | null>(null);
@@ -261,28 +270,41 @@ export function AccountsManager({
               htmlFor="new-password"
               hint={t("createPasswordHint")}
             >
-              <Input
+              <PasswordInput
+                labels={{
+                  show: tCommon("showPassword"),
+                  hide: tCommon("hidePassword"),
+                }}
                 id="new-password"
                 name="password"
-                type="password"
                 autoComplete="new-password"
                 required
                 className="w-56"
               />
             </FormField>
             <FormField label={t("createRole")} htmlFor="new-role">
-              <select
-                id="new-role"
-                name="roleId"
-                defaultValue={memberRole?.id ?? ""}
-                className={SELECT_CLASSES}
+              {/* Radix Select for visual consistency with the rest of the
+                  app (link dialog, theme controls); a hidden input carries
+                  the value so the FormData-driven server action is unchanged. */}
+              <input type="hidden" name="roleId" value={newRoleId || String(memberRole?.id ?? "")} />
+              <Select
+                value={newRoleId || String(memberRole?.id ?? "")}
+                onValueChange={(v) => setNewRoleId(v ?? "")}
               >
-                {roles.map((r) => (
-                  <option key={r.id} value={r.id} className="bg-background text-foreground">
-                    {r.name}
-                  </option>
-                ))}
-              </select>
+                <SelectTrigger id="new-role" className="w-44">
+                  <SelectValue>
+                    {roles.find((r) => String(r.id) === (newRoleId || String(memberRole?.id ?? "")))
+                      ?.name ?? t("createRole")}
+                  </SelectValue>
+                </SelectTrigger>
+                <SelectContent>
+                  {roles.map((r) => (
+                    <SelectItem key={r.id} value={String(r.id)}>
+                      {r.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
             </FormField>
             <Button type="submit" size="sm" disabled={pending}>
               {pending ? (
@@ -576,9 +598,12 @@ export function AccountsManager({
             htmlFor="delete-confirm-password"
             hint={t("confirmPasswordHint")}
           >
-            <Input
+            <PasswordInput
+                  labels={{
+            show: tCommon("showPassword"),
+            hide: tCommon("hidePassword"),
+          }}
               id="delete-confirm-password"
-              type="password"
               value={deletePassword}
               onChange={(e) => setDeletePassword(e.target.value)}
               autoComplete="current-password"

@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import { useTranslations } from "next-intl";
-import { icons } from "lucide-react";
+import { icons, Plus } from "lucide-react";
 import { ICON_CATEGORIES, keyToIconName, resolveIcon } from "@/lib/icon-registry";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -17,6 +17,12 @@ export interface IconPickerProps {
   label?: string;
   /** Hint text under the field (optional). */
   hint?: string;
+  /**
+   * Compact mode (vCard row icons): a square chip showing only the current
+   * icon (or a plus) — for embedding inside dense table rows where the
+   * full-width trigger would blow the layout.
+   */
+  compact?: boolean;
 }
 
 /** PascalCase key → dashed name. Acronym-aware (shared with public render). */
@@ -129,7 +135,7 @@ function IconPreview({ Comp }: { Comp: React.ComponentType<{ size?: number; clas
  * first PAGE_SIZE matches, "show more" grows it) so the DOM stays light.
  * Client component — admin only, never imported by the public page.
  */
-export function IconPicker({ value, onChange, label, hint }: IconPickerProps) {
+export function IconPicker({ value, onChange, label, hint, compact = false }: IconPickerProps) {
   const t = useTranslations("linksPage");
   const [open, setOpen] = React.useState(false);
   const [query, setQuery] = React.useState("");
@@ -155,23 +161,55 @@ export function IconPicker({ value, onChange, label, hint }: IconPickerProps) {
         <span className="text-sm font-medium leading-none">{label}</span>
       ) : null}
       <div className="flex items-center gap-2">
-        <Button
-          variant="outline"
-          type="button"
-          className="h-9 flex-1 justify-start gap-2 font-normal"
-          aria-expanded={open}
-          onClick={() => setOpen((o) => !o)}
-        >
-          {Selected ? (
-            <>
+        {compact ? (
+          <Button
+            variant="outline"
+            type="button"
+            size="icon"
+            className={value ? "size-7 rounded-lg" : "size-7 rounded-lg text-muted-foreground/60"}
+            aria-expanded={open}
+            aria-label={t("chooseIcon")}
+            title={t("chooseIcon")}
+            onClick={() => setOpen((o) => !o)}
+          >
+            {Selected ? (
               <IconPreview Comp={Selected} />
-              <span className="truncate">{value}</span>
-            </>
-          ) : (
-            <span className="text-muted-foreground">{t("chooseIcon")}</span>
-          )}
-        </Button>
-        {value ? (
+            ) : (
+              <Plus size={13} />
+            )}
+          </Button>
+        ) : (
+          <Button
+            variant="outline"
+            type="button"
+            className="h-9 flex-1 justify-start gap-2 font-normal"
+            aria-expanded={open}
+            onClick={() => setOpen((o) => !o)}
+          >
+            {Selected ? (
+              <>
+                <IconPreview Comp={Selected} />
+                <span className="truncate">{value}</span>
+              </>
+            ) : (
+              <span className="text-muted-foreground">{t("chooseIcon")}</span>
+            )}
+          </Button>
+        )}
+        {compact && value ? (
+          <Button
+            variant="ghost"
+            size="icon"
+            type="button"
+            className="size-6 shrink-0 rounded-md text-muted-foreground hover:text-destructive"
+            aria-label={t("removeIcon")}
+            title={t("removeIcon")}
+            onClick={() => { onChange(""); setOpen(false); }}
+          >
+            <X size={11} />
+          </Button>
+        ) : null}
+        {!compact && value ? (
           <Button
             variant="outline"
             size="icon"

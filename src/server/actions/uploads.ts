@@ -256,6 +256,44 @@ export async function uploadLinkImage(formData: FormData): Promise<UploadResult>
   return { success: true, url: `/api/uploads/${filename}` };
 }
 
+/**
+ * Upload a per-row icon for vCard layout rows (2.2): small square image,
+ * stored like the other uploads, referenced as icon_url on layout entries.
+ * Mirrors uploadLinkImage's validation (session, size, image check).
+ */
+export async function uploadVcardRowIcon(formData: FormData): Promise<UploadResult> {
+  const blocked = demoGuard();
+  if (blocked) return { success: false, error: blocked.error, errorCode: blocked.errorCode };
+  if (!(await getSession())) return unauthorizedError();
+
+  const file = formData.get("file");
+  if (!(file instanceof File)) {
+    return validationError("No file provided");
+  }
+  if (file.size === 0) return validationError("File is empty");
+  if (file.size > 512 * 1024) {
+    return validationError("File too large (max 512 KB)");
+  }
+  if (file.type && !file.type.startsWith("image/")) {
+    return validationError("File must be an image");
+  }
+  const ext = path.extname(file.name).toLowerCase();
+  if (![".png", ".jpg", ".jpeg", ".webp", ".gif", ".svg"].includes(ext)) {
+    return validationError("Unsupported file type");
+  }
+
+  await ensureUploadsDir();
+  const id = crypto.randomBytes(12).toString("hex");
+  const filename = `vrow-${id}${ext}`;
+  const dest = path.join(UPLOADS_DIR, filename);
+
+  const buffer = Buffer.from(await file.arrayBuffer());
+  await writeFile(dest, buffer);
+
+  revalidatePath("/links");
+  return { success: true, url: `/api/uploads/${filename}` };
+}
+
 export type CustomFontUploadResult =
   | {
       success: true;

@@ -1,0 +1,4 @@
+UPDATE `links` SET `schedule_start` = strftime('%Y-%m-%d %H:%M:%S', `schedule_start`) WHERE `schedule_start` IS NOT NULL AND `schedule_start` <> '' AND strftime('%Y-%m-%d %H:%M:%S', `schedule_start`) IS NOT NULL;--> statement-breakpoint
+UPDATE `links` SET `schedule_end` = strftime('%Y-%m-%d %H:%M:%S', `schedule_end`) WHERE `schedule_end` IS NOT NULL AND `schedule_end` <> '' AND strftime('%Y-%m-%d %H:%M:%S', `schedule_end`) IS NOT NULL;--> statement-breakpoint
+UPDATE `links` SET `cta_schedule_start` = strftime('%Y-%m-%d %H:%M:%S', `cta_schedule_start`) WHERE `cta_schedule_start` IS NOT NULL AND `cta_schedule_start` <> '' AND strftime('%Y-%m-%d %H:%M:%S', `cta_schedule_start`) IS NOT NULL;--> statement-breakpoint
+UPDATE `links` SET `cta_schedule_end` = strftime('%Y-%m-%d %H:%M:%S', `cta_schedule_end`) WHERE `cta_schedule_end` IS NOT NULL AND `cta_schedule_end` <> '' AND strftime('%Y-%m-%d %H:%M:%S', `cta_schedule_end`) IS NOT NULL;

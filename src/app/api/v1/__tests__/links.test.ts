@@ -126,6 +126,51 @@ describe("POST /api/v1/links", () => {
     expect(body.error.details?.[0]?.path).toBe("url");
   });
 
+  it("rejects a CTA list the admin form would refuse (row cap)", async () => {
+    const ctaConfig = Array.from({ length: 6 }, (_, i) => ({
+      label: `B${i}`,
+      url: `https://b${i}.example`,
+      row: 0,
+    }));
+    const res = await createLinkRoute(
+      req("/api/v1/links", {
+        method: "POST",
+        body: {
+          title: "CTA crowded",
+          type: "text",
+          popupText: "Text",
+          url: "https://example.com/a",
+          ctaConfig,
+        },
+      }),
+    );
+    expect(res.status).toBe(400);
+    const body = await res.json();
+    expect(body.error.code).toBe("validation");
+    expect(body.error.details?.[0]?.path).toBe("ctaConfig");
+  });
+
+  it("stores a valid multi-CTA list on a popup link", async () => {
+    const res = await createLinkRoute(
+      req("/api/v1/links", {
+        method: "POST",
+        body: {
+          title: "CTA ok",
+          type: "text",
+          popupText: "Text",
+          url: "https://example.com/a",
+          ctaConfig: [
+            { label: "A", row: 0 },
+            { label: "B", url: "https://example.org/b", row: 0 },
+          ],
+        },
+      }),
+    );
+    expect(res.status).toBe(201);
+    const body = await res.json();
+    expect(JSON.parse(body.data.ctaConfig).map((b: { label: string }) => b.label)).toEqual(["A", "B"]);
+  });
+
   it("strips mass-assignment fields (id/userId/createdAt/clicksCount)", async () => {
     const res = await createLinkRoute(
       req("/api/v1/links", {
@@ -241,6 +286,25 @@ describe("PUT /api/v1/links/:id", () => {
       idParams(link.id),
     );
     // divider forbids any URL — the stored url now violates the schema
+    expect(res.status).toBe(400);
+    expect((await res.json()).error.code).toBe("validation");
+  });
+
+  it("rejects an invalid CTA button target on update", async () => {
+    const link = seedLink({
+      title: "Popup",
+      url: "https://example.com/a",
+      type: "text",
+      popupText: "Text",
+      pageId,
+    });
+    const res = await updateLinkRoute(
+      req(`/api/v1/links/${link.id}`, {
+        method: "PUT",
+        body: { ctaConfig: [{ label: "Evil", url: "javascript:alert(1)", row: 0 }] },
+      }),
+      idParams(link.id),
+    );
     expect(res.status).toBe(400);
     expect((await res.json()).error.code).toBe("validation");
   });

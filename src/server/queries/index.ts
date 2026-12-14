@@ -11,6 +11,7 @@ import {
   customFonts,
   analyticsPageviews,
   analyticsClicks,
+  ctaSlugMap,
   subscribers,
   roles,
   oidcIdentities,
@@ -18,12 +19,15 @@ import {
   invites,
 } from "@/db/schema";
 import { resolveCapabilities, type RoleCapabilities } from "@/lib/ownership";
+import { parseCtaConfig } from "@/lib/cta-config";
+import { normalizeSlug } from "@/lib/link-slug";
 import { PRESETS } from "@/lib/theme-presets";
 import { emitPageMilestones } from "@/server/notifications/emit";
 import {
   emitSubscriberPing,
   maybeEmitWeeklyDigest,
 } from "@/server/notifications/instance-events";
+import { syncCtaSlugMap, syncCtaSlugMapTx } from "@/server/cta-slug-map";
 import {
   eq,
   and,
@@ -35,6 +39,7 @@ import {
   isNull,
   isNotNull,
   inArray,
+  ne,
   sql,
 } from "drizzle-orm";
 
@@ -393,10 +398,15 @@ export async function createLink(
         | "isActive"
         | "scheduleStart"
         | "scheduleEnd"
+        | "ctaScheduleStart"
+        | "ctaScheduleEnd"
+        | "ctaConfig"
         | "cardStyle"
         | "sectionId"
         | "popupText"
         | "ctaLabel"
+        | "popupFooterSource"
+        | "popupFooterText"
         | "redirectSlug"
         | "vcardConfig"
         | "calendarConfig"
@@ -429,10 +439,15 @@ export async function createLink(
       isActive: data.isActive ?? true,
       scheduleStart: data.scheduleStart ?? null,
       scheduleEnd: data.scheduleEnd ?? null,
+      ctaScheduleStart: data.ctaScheduleStart ?? null,
+      ctaScheduleEnd: data.ctaScheduleEnd ?? null,
+      ctaConfig: data.ctaConfig ?? null,
       cardStyle: data.cardStyle ?? "compact",
       sectionId: data.sectionId ?? null,
       popupText: data.popupText ?? null,
       ctaLabel: data.ctaLabel ?? null,
+      popupFooterSource: data.popupFooterSource ?? null,
+      popupFooterText: data.popupFooterText ?? null,
       redirectSlug: data.redirectSlug ?? null,
       vcardConfig: data.vcardConfig ?? null,
       calendarConfig: data.calendarConfig ?? null,
@@ -440,6 +455,8 @@ export async function createLink(
       orderIndex: nextOrder,
     })
     .returning();
+  // Register the new link's button slugs in the /go map (migration 0049).
+  await syncCtaSlugMap(created[0].id, data.ctaConfig ?? null);
   return created[0];
 }
 
@@ -462,10 +479,15 @@ export async function updateLink(
       | "isActive"
       | "scheduleStart"
       | "scheduleEnd"
+      | "ctaScheduleStart"
+      | "ctaScheduleEnd"
+      | "ctaConfig"
       | "cardStyle"
       | "sectionId"
       | "popupText"
       | "ctaLabel"
+      | "popupFooterSource"
+      | "popupFooterText"
       | "redirectSlug"
       | "abConfig"
       | "vcardConfig"
@@ -473,7 +495,19 @@ export async function updateLink(
     >
   >,
 ): Promise<void> {
-  await db.update(links).set(data).where(eq(links.id, id));
+  // Single transaction: the link update and the /go slug-map sync commit or
+  // roll back together (migration 0049). If the UNIQUE backstop on
+  // cta_slug_map.slug fires (a concurrent save claimed the same slug between
+  // the caller's pre-check and this write), the link update rolls back too
+  // and the error surfaces to the caller like any other failure.
+  await db.transaction(async (tx) => {
+    await tx.update(links).set(data).where(eq(links.id, id));
+    // /go slug-map sync, atomic with the update (migration 0049). Only
+    // ctaConfig write paths carry the key; A/B and activation toggles skip.
+    if (data.ctaConfig !== undefined) {
+      await syncCtaSlugMapTx(tx, id, data.ctaConfig ?? null);
+    }
+  });
 }
 
 /**
@@ -515,7 +549,7 @@ export async function deleteLink(id: number): Promise<void> {
   // Delete analytics clicks first so orphaned rows don't linger on
   // databases created before the FK constraint was added to the schema.
   await db.delete(analyticsClicks).where(eq(analyticsClicks.linkId, id));
-  await db.delete(links).where(eq(links.id, id));
+  await db.delete(links).where(eq(links.id, id)); // cta_slug_map cascades
 }
 
 export async function reorderLinks(orderedIds: number[]): Promise<void> {
@@ -1444,6 +1478,7 @@ export async function recordClick(
   referrer: string | null,
   eventType: "click" | "open" = "click",
   variant: "A" | "B" | null = null,
+  ctaId: number | null = null,
 ): Promise<void> {
   // Wrap in a transaction so the analytics insert and the denormalized
   // clicksCount increment can't drift apart if one fails.
@@ -1454,6 +1489,7 @@ export async function recordClick(
       referrer: referrer ?? null,
       eventType,
       variant,
+      ctaId,
     }).run();
     // Popup opens are analytics-only: the denormalized counter stays a pure
     // outbound-click count (#93) so the links table never inflates CTR.
@@ -1502,6 +1538,10 @@ export interface LinkStats {
   /** #81: range-scoped per-variant click counts. NULL variant rows (links
    *  without a test, popup opens, pre-#81 history) are not represented. */
   variants: { a: number; b: number };
+  /** Multi-CTA: range-scoped clicks per button id (label resolved from the
+   *  current config), plus clicks that carry no button id. */
+  ctaClicks: { id: number; label: string; slug: string | null; count: number }[];
+  directClicks: number;
 }
 
 /** Number of day-buckets to render for a range. */
@@ -1779,7 +1819,31 @@ export async function getLinkStats(linkId: number, range: AnalyticsRange = "30d"
     else if (r.variant === "B") variants.b = Number(r.count);
   }
 
-  return { link, totalClicks, clicksPerDay, topReferrers, variants };
+  // Multi-CTA: clicks per button id. The label comes from the CURRENT config
+  // (ids are stable across reorders); a deleted button shows as removed.
+  // Only paid when the link actually carries buttons - plain links keep their
+  // exact query count (pinned by the E.14 query-count test).
+  const hasButtons = !!link.ctaConfig || !!link.ctaLabel;
+  const ctaRows = hasButtons
+    ? await db
+        .select({ ctaId: analyticsClicks.ctaId, count: sql<number>`count(*)` })
+        .from(analyticsClicks)
+        .where(and(eq(analyticsClicks.linkId, linkId), gt(analyticsClicks.createdAt, since), eq(analyticsClicks.eventType, "click"), isNotNull(analyticsClicks.ctaId)))
+        .groupBy(analyticsClicks.ctaId)
+    : [];
+  const buttonLabels = new Map(parseCtaConfig(link.ctaConfig).map((b) => [b.id, b.label]));
+  const buttonSlugs = new Map(parseCtaConfig(link.ctaConfig).map((b) => [b.id, b.slug]));
+  const ctaClicks = ctaRows
+    .map((r) => ({
+      id: Number(r.ctaId),
+      label: buttonLabels.get(Number(r.ctaId)) ?? `#${r.ctaId}`,
+      slug: buttonSlugs.get(Number(r.ctaId)) ?? null,
+      count: Number(r.count),
+    }))
+    .sort((x, y) => y.count - x.count);
+  const directClicks = totalClicks - ctaClicks.reduce((sum, r) => sum + r.count, 0);
+
+  return { link, totalClicks, clicksPerDay, topReferrers, variants, ctaClicks, directClicks };
 }
 
 export async function getLink(id: number): Promise<LinkRow | null> {
@@ -1821,11 +1885,79 @@ export async function isSlugTaken(
   slug: string,
   excludeLinkId?: number,
 ): Promise<boolean> {
+  // ONE /go namespace: link slugs AND button slugs must not collide. Only
+  // the edited link's OWN redirect slug is excluded - its button slugs still
+  // conflict (a button can never shadow the ref it lives under).
   const rows = await db
+    .select({ id: links.id, redirectSlug: links.redirectSlug, ctaConfig: links.ctaConfig })
+    .from(links);
+  for (const row of rows) {
+    if (row.id !== excludeLinkId && row.redirectSlug === slug) return true;
+    if (row.ctaConfig && parseCtaConfig(row.ctaConfig).some((b) => b.slug === slug)) return true;
+  }
+  return false;
+}
+
+/**
+ * Button-slug namespace check. Excludes one (link, button index) pair when
+ * re-saving a config, and the link's OWN slug (a button can never shadow the
+ * link ref it lives under).
+ */
+export async function isCtaSlugTaken(
+  slug: string,
+  own?: { linkId: number; index: number },
+): Promise<boolean> {
+  const wanted = normalizeSlug(slug);
+  if (!wanted) return false;
+  // Link slugs: indexed single-row check on links.redirect_slug. Not excluded
+  // for the own link — a button slug must not equal its own link's
+  // redirect_slug either (unchanged behavior).
+  const linkHit = await db
     .select({ id: links.id })
     .from(links)
-    .where(eq(links.redirectSlug, slug));
-  return rows.some((r) => r.id !== excludeLinkId);
+    .where(eq(links.redirectSlug, wanted))
+    .limit(1);
+  if (linkHit.length) return true;
+  // Button slugs: indexed map lookup, excluding the caller's own rows — a
+  // button re-keeping its existing slug must stay allowed. Duplicate slugs
+  // WITHIN one button list are already rejected by validateCtaButtons.
+  const ownCond =
+    own?.linkId !== undefined ? ne(ctaSlugMap.linkId, own.linkId) : undefined;
+  const mapHit = await db
+    .select({ linkId: ctaSlugMap.linkId })
+    .from(ctaSlugMap)
+    .where(ownCond ? and(eq(ctaSlugMap.slug, wanted), ownCond) : eq(ctaSlugMap.slug, wanted))
+    .limit(1);
+  return mapHit.length > 0;
+}
+
+/**
+ * Resolve a button vanity slug to its link + position. Indexed lookup on
+ * cta_slug_map (migration 0049), then the owning link's config is parsed to
+ * locate the button's current index.
+ */
+export async function findCtaButtonBySlug(
+  slug: string,
+): Promise<{ link: LinkRow; index: number } | null> {
+  const wanted = normalizeSlug(slug);
+  if (!wanted) return null;
+  const hit = await db
+    .select({ linkId: ctaSlugMap.linkId, buttonId: ctaSlugMap.buttonId })
+    .from(ctaSlugMap)
+    .where(eq(ctaSlugMap.slug, wanted))
+    .limit(1);
+  if (!hit.length) return null;
+  const { linkId, buttonId } = hit[0];
+  const rows = await db.select().from(links).where(eq(links.id, linkId)).limit(1);
+  if (!rows.length) return null;
+  const buttons = parseCtaConfig(rows[0].ctaConfig!);
+  const index = buttons.findIndex((b) => b.id === buttonId);
+  if (index === -1) {
+    // Map row points at a button id that no longer exists in the config
+    // (hand-edited blob). Fail closed like any other unknown slug.
+    return null;
+  }
+  return { link: rows[0], index };
 }
 
 // ─── Subscribers (email capture) ──────────────────────────────────────────────

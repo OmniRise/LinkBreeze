@@ -12,7 +12,7 @@ interface PresetGalleryProps {
   selecting: number | null;
   delPending: number | null;
   onSelect: (id: number) => void;
-  onDeleteClick: (id: number) => void;
+  onDeleteClick?: (id: number) => void;
 }
 
 /**
@@ -127,7 +127,7 @@ export function PresetGallery({
               </div>
             </button>
             {/* Delete button for non-preset, non-active custom themes */}
-            {!theme.isPreset && !isActive ? (
+            {onDeleteClick && !theme.isPreset && !isActive ? (
               <button
                 onClick={() => onDeleteClick(theme.id)}
                 disabled={delPending === theme.id}

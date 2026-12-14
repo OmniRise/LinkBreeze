@@ -1,5 +1,5 @@
 {
-  "version": "6",
+  "version": "7",
   "entries": [
     {
       "idx": 0,
@@ -298,78 +298,127 @@
     {
       "idx": 42,
       "version": "6",
-      "when": 1966777762050,
-      "tag": "0039_notification_webhooks",
+      "when": 1966950000000,
+      "tag": "0043_popup_footer",
       "breakpoints": true
     },
     {
       "idx": 43,
       "version": "6",
-      "when": 1966777762100,
-      "tag": "0043_intake_forms",
+      "when": 1972140000000,
+      "tag": "0044_vcard_blocks",
       "breakpoints": true
     },
     {
       "idx": 44,
       "version": "6",
-      "when": 1966777762200,
-      "tag": "0044_form_notify_config",
+      "when": 1972400000000,
+      "tag": "0045_cta_schedule",
       "breakpoints": true
     },
     {
       "idx": 45,
       "version": "6",
-      "when": 1966777762300,
-      "tag": "0045_form_placement_email_optin",
+      "when": 1972500000000,
+      "tag": "0046_normalize_schedule",
       "breakpoints": true
     },
     {
       "idx": 46,
       "version": "6",
-      "when": 1966777762400,
-      "tag": "0046_link_guardian",
+      "when": 1972600000000,
+      "tag": "0047_cta_config",
       "breakpoints": true
     },
     {
       "idx": 47,
       "version": "6",
-      "when": 1966777762500,
-      "tag": "0047_link_tags",
+      "when": 1972700000000,
+      "tag": "0048_analytics_cta_id",
       "breakpoints": true
     },
     {
       "idx": 48,
       "version": "6",
-      "when": 1966777762600,
-      "tag": "0048_saved_link_filters",
+      "when": 1972800000000,
+      "tag": "0049_cta_slug_map",
       "breakpoints": true
     },
     {
       "idx": 49,
       "version": "6",
-      "when": 1966777762700,
-      "tag": "0049_calendar_links",
+      "when": 1972800000050,
+      "tag": "0039_notification_webhooks",
       "breakpoints": true
     },
     {
       "idx": 50,
       "version": "6",
-      "when": 1966777762800,
-      "tag": "0050_structured_analytics",
+      "when": 1972800000100,
+      "tag": "0050_intake_forms",
       "breakpoints": true
     },
     {
       "idx": 51,
       "version": "6",
-      "when": 1966777762900,
-      "tag": "0051_analytics_legacy_script_absorption",
+      "when": 1972800000150,
+      "tag": "0051_form_notify_config",
       "breakpoints": true
     },
     {
       "idx": 52,
       "version": "6",
-      "when": 1966777763000,
-      "tag": "0052_email_capture_v2",
+      "when": 1972800000200,
+      "tag": "0052_form_placement_email_optin",
+      "breakpoints": true
+    },
+    {
+      "idx": 53,
+      "version": "6",
+      "when": 1972800000250,
+      "tag": "0053_link_guardian",
+      "breakpoints": true
+    },
+    {
+      "idx": 54,
+      "version": "6",
+      "when": 1972800000300,
+      "tag": "0054_link_tags",
+      "breakpoints": true
+    },
+    {
+      "idx": 55,
+      "version": "6",
+      "when": 1972800000350,
+      "tag": "0055_saved_link_filters",
+      "breakpoints": true
+    },
+    {
+      "idx": 56,
+      "version": "6",
+      "when": 1972800000400,
+      "tag": "0056_calendar_links",
+      "breakpoints": true
+    },
+    {
+      "idx": 57,
+      "version": "6",
+      "when": 1972800000450,
+      "tag": "0057_structured_analytics",
+      "breakpoints": true
+    },
+    {
+      "idx": 58,
+      "version": "6",
+      "when": 1972800000500,
+      "tag": "0058_analytics_legacy_script_absorption",
+      "breakpoints": true
+    },
+    {
+      "idx": 59,
+      "version": "6",
+      "when": 1972800000550,
+      "tag": "0059_email_capture_v2",
       "breakpoints": true
     }
   ]

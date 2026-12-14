@@ -2,9 +2,18 @@
 
 /**
  * Shared markdown editor for the admin: a toolbar of dialect-honest buttons
- * above a plain textarea. Used by the link dialog (#93 popup text cards) and
- * the privacy policy field — both render through the MarkdownLite subset
- * (**bold**, *italic*, `code`, [link](url), # h1, ## h2, - list, 1. list, ---).
+ * above a textarea with a live formatting mirror (markdown-mirror.tsx): the
+ * field shows bold/italic/code/link styling as it will render, with the
+ * markdown punctuation dimmed — only when the MarkdownLite subset (**bold**,
+ * *italic*, `code`, [link](url), # h1, ## h2, - list, 1. list, ---) actually
+ * consumes it. Used by the link dialog (#93 popup text cards) and the privacy
+ * policy field.
+ *
+ * The textarea's own glyphs are hidden with -webkit-text-fill-color (NOT
+ * color) so the class-declared color stays honest for the mirror to copy as
+ * its base ink, and ::placeholder keeps painting (lb-md-source rule in
+ * globals.css). Hiding via color made the mirror copy its own transparency
+ * back as ink — every plain segment turned invisible.
  *
  * Editing keeps the browser's native undo stack: every button applies through
  * execCommand('insertText') against a computed selection region, falling back
@@ -30,6 +39,7 @@ import {
 } from "lucide-react";
 
 import { insertLink, toggleLinePrefix, toggleWrap, type MarkdownEdit } from "@/lib/markdown-toolbar";
+import { MarkdownMirror } from "@/components/admin/markdown-mirror";
 import { WarmTooltip, WarmTooltipGroup } from "@/components/ui/warm-tooltip";
 
 type ToolbarLabelKey = "toolbarLabel" | "bold" | "italic" | "code" | "link" | "h1" | "h2" | "ul" | "ol" | "hr";
@@ -125,6 +135,13 @@ export function MarkdownEditor({
     () => typeof window !== "undefined" && window.navigator.platform.toLowerCase().includes("mac")
   );
   const [len, setLen] = React.useState((value ?? defaultValue ?? "").length);
+  // What the formatting mirror renders. Controlled usage renders straight
+  // from `value` — the parent's truth, even when a change is rejected or set
+  // programmatically; uncontrolled usage tracks input events, which typing,
+  // native undo and execCommand all fire. (A form.reset() fires no input
+  // event — the same staleness the char counter always had.)
+  const [inputText, setInputText] = React.useState(defaultValue ?? "");
+  const mirrorText = value !== undefined ? value : inputText;
 
   const syncLen = () => {
     if (ref.current) setLen(ref.current.value.length);
@@ -212,28 +229,34 @@ export function MarkdownEditor({
           {block.map(renderButton)}
         </div>
       </WarmTooltipGroup>
-      <textarea
-        ref={ref}
-        id={id}
-        name={name}
-        value={value}
-        defaultValue={defaultValue}
-        onChange={(e) => {
-          setLen(e.target.value.length);
-          onChange?.(e);
-        }}
-        onKeyDown={onKeyDown}
-        rows={rows}
-        maxLength={maxLength}
-        placeholder={placeholder}
-        aria-label={ariaLabel}
-        spellCheck={spellCheck}
-        disabled={disabled}
-        className={
-          textareaClassName ??
-          "flex min-h-[120px] w-full rounded-md border border-border bg-background px-3 py-2 text-sm shadow-sm outline-none transition-colors placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/20 disabled:cursor-not-allowed disabled:opacity-50"
-        }
-      />
+      <div className="relative">
+        <textarea
+          ref={ref}
+          id={id}
+          name={name}
+          value={value}
+          defaultValue={defaultValue}
+          onChange={(e) => {
+            setLen(e.target.value.length);
+            if (value === undefined) setInputText(e.target.value);
+            onChange?.(e);
+          }}
+          onKeyDown={onKeyDown}
+          rows={rows}
+          maxLength={maxLength}
+          placeholder={placeholder}
+          aria-label={ariaLabel}
+          spellCheck={spellCheck}
+          disabled={disabled}
+          style={{ WebkitTextFillColor: "transparent", caretColor: "currentColor" }}
+          className={
+            textareaClassName
+              ? `lb-md-source ${textareaClassName}`
+              : "lb-md-source flex min-h-[120px] w-full rounded-md border border-border bg-background px-3 py-2 text-sm shadow-sm outline-none transition-colors placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/20 disabled:cursor-not-allowed disabled:opacity-50"
+          }
+        />
+        <MarkdownMirror text={mirrorText} textareaRef={ref} disabled={disabled} />
+      </div>
       {footer ? (
         <div className="mt-1.5 flex items-center justify-between gap-3 text-[11px] text-muted-foreground">
           <span className="truncate font-mono">{HINT_TOKENS}</span>

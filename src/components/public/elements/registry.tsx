@@ -35,6 +35,9 @@ const renderLinkElement: ElementRenderer = (element, context) => {
       baseDelayMs={context.delayFor(element)}
       theme={context.theme}
       pageSlug={context.pageSlug}
+      page={context.page}
+      origin={context.origin}
+      pageFooterText={context.pageFooterText}
       socialProof={context.socialProof}
     />
   );

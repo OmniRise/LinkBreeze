@@ -19,6 +19,7 @@ import {
 import type { ThemeRow } from "@/server/queries";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { PasswordInput } from "@/components/ui/password-input";
 import { FormField } from "@/components/ui/form-field";
 import {
   Card,
@@ -244,10 +245,14 @@ export function SetupWizard({
                   hint={t("passwordHint")}
                   className="mb-4"
                 >
-                  <Input
+                  <PasswordInput
+                  labels={{
+            show: tCommon("showPassword"),
+            hide: tCommon("hidePassword"),
+          }}
                     id="password"
                     name="password"
-                    type="password"
+                    
                     autoComplete="new-password"
                     required
                     minLength={8}

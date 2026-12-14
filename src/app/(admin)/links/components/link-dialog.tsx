@@ -35,9 +35,27 @@ import {
   prefixLinkUrl,
 } from "../link-helpers";
 import { LucideIcon, isLucideIconName } from "@/components/public/LucideIcon";
-import { ChevronDownIcon, EyeIcon, ImagePlus, Sparkles } from "lucide-react";
+import { ChevronDownIcon, EyeIcon, GripVertical, ImagePlus, Sparkles, UserRound, Upload, X } from "lucide-react";
 import { IconPicker } from "./icon-picker";
 import type { IconMode } from "@/lib/link-icons";
+import { CTA_MAX_BUTTONS, parseCtaConfig, type CtaButton } from "@/lib/cta-config";
+import {
+  DndContext,
+  KeyboardSensor,
+  PointerSensor,
+  closestCenter,
+  useSensor,
+  useSensors,
+  type DragEndEvent,
+} from "@dnd-kit/core";
+import {
+  SortableContext,
+  arrayMove,
+  sortableKeyboardCoordinates,
+  useSortable,
+  verticalListSortingStrategy,
+} from "@dnd-kit/sortable";
+import { CSS } from "@dnd-kit/utilities";
 import {
   normalizeSlug,
   slugError,
@@ -45,6 +63,13 @@ import {
 } from "@/lib/link-slug";
 import { parseVCardLinkConfig } from "@/lib/vcard-link";
 import { parseCalendarLinkConfig } from "@/lib/calendar-ics";
+import {
+  VcardLayoutEditor,
+  VcardLayoutPreview,
+  withUids,
+  stripUids,
+  type VcNode,
+} from "./vcard-layout-editor";
 import {
   checkSlugAvailability,
   setAbTest,
@@ -56,6 +81,7 @@ import { AbTestEditor } from "./ab-test-editor";
 import { GuardianPanel } from "./guardian-panel";
 import { TagsPanel } from "./tags-panel";
 import { CardPreview, PopupBodyPreview } from "./card-preview";
+import { POPUP_FOOTER_TEXT_MAX, resolvePopupFooter } from "@/lib/popup-footer";
 import {
   loadLinkDraft,
   saveLinkDraft,
@@ -90,6 +116,8 @@ export interface LinkDialogProps {
   /** Page's resolved theme row — drives the 1:1 live card preview. */
   pageTheme?: ThemeRow | null;
   pageSlug?: string | null;
+  /** Page footerText — the source for 'page' popup footers (live preview). */
+  pageFooterText?: string | null;
   /**
    * Called once after a successful save, BEFORE the dialog closes —
    * the parent shows the success toast (created vs updated wording,
@@ -236,7 +264,178 @@ function SlugField({
   );
 }
 
-export function LinkDialog({ open, onOpenChange, editing, editingTags = [], pageId, sections = [], pageTheme, pageSlug, onSaved }: LinkDialogProps) {
+/** One additional CTA button in the admin editor (index 0 stays the
+ *  existing label/window/url fields so a single-button link is unchanged). */
+type CtaExtraDraft = {
+  /** Stable per-link button id (null = new, the server assigns one). */
+  id: number | null;
+  label: string;
+  url: string;
+  row: number;
+  scheduled: boolean;
+  scheduleStart: string;
+  scheduleEnd: string;
+  /** Optional vanity alias (/go/<slug>), shares the /go namespace. */
+  slug: string;
+};
+
+/** Stored canonical UTC string -> the datetime-local value the input wants. */
+function toDatetimeInput(value: string | null | undefined): string {
+  return value ? value.replace(" ", "T").slice(0, 16) : "";
+}
+
+function toCtaDraft(button: CtaButton): CtaExtraDraft {
+  return {
+    id: button.id,
+    label: button.label,
+    url: button.url ?? "",
+    row: button.row,
+    scheduled: !!(button.scheduleStart || button.scheduleEnd),
+    scheduleStart: toDatetimeInput(button.scheduleStart),
+    scheduleEnd: toDatetimeInput(button.scheduleEnd),
+    slug: button.slug ?? "",
+  };
+}
+
+/** One draggable extra-CTA card (dnd-kit, same pattern as the vCard editor). */
+function SortableCtaCard({
+  id,
+  btn,
+  position,
+  canMoveLeft,
+  canMoveRight,
+  onMoveLeft,
+  onMoveRight,
+  update,
+  remove,
+}: {
+  id: string;
+  btn: CtaExtraDraft;
+  position: number;
+  canMoveLeft: boolean;
+  canMoveRight: boolean;
+  onMoveLeft: () => void;
+  onMoveRight: () => void;
+  update: (patch: Partial<CtaExtraDraft>) => void;
+  remove: () => void;
+}) {
+  const t = useTranslations("linksPage");
+  const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id });
+  const style: React.CSSProperties = {
+    transform: CSS.Translate.toString(transform),
+    transition,
+    opacity: isDragging ? 0.5 : 1,
+  };
+
+  return (
+    <div ref={setNodeRef} style={style} className="rounded-md border border-border/60 p-2">
+      <div className="flex items-center justify-between gap-2">
+        <div className="flex items-center gap-1">
+          <button
+            type="button"
+            className="cursor-grab touch-none rounded p-1 text-muted-foreground hover:bg-muted"
+            aria-label={t("ctaDrag")}
+            {...attributes}
+            {...listeners}
+          >
+            <GripVertical className="h-4 w-4" />
+          </button>
+          <span className="text-xs text-muted-foreground">
+            {t("ctaRow")} {btn.row + 1} · {t("ctaPosition")} {position}
+          </span>
+        </div>
+        <details className="relative" data-cta-menu>
+          <summary className="cursor-pointer list-none rounded px-1.5 py-0.5 text-base leading-none hover:bg-muted">
+            &#8942;
+          </summary>
+          <div className="absolute right-0 z-20 mt-1 flex w-48 flex-col rounded-md border bg-background p-1 text-sm shadow-md">
+            <button
+              type="button"
+              className="rounded px-2 py-1 text-left hover:bg-muted disabled:opacity-40"
+              disabled={!canMoveLeft}
+              onClick={onMoveLeft}
+            >
+              &#8592; {t("ctaMoveLeft")}
+            </button>
+            <button
+              type="button"
+              className="rounded px-2 py-1 text-left hover:bg-muted disabled:opacity-40"
+              disabled={!canMoveRight}
+              onClick={onMoveRight}
+            >
+              {t("ctaMoveRight")} &#8594;
+            </button>
+            <button
+              type="button"
+              className="rounded px-2 py-1 text-left hover:bg-muted"
+              onClick={() => update({ row: Math.max(0, btn.row - 1) })}
+            >
+              {t("ctaRow")} &#8722;
+            </button>
+            <button
+              type="button"
+              className="rounded px-2 py-1 text-left hover:bg-muted"
+              onClick={() => update({ row: btn.row + 1 })}
+            >
+              {t("ctaRow")} +
+            </button>
+            <button
+              type="button"
+              className="rounded px-2 py-1 text-left text-destructive hover:bg-muted"
+              onClick={remove}
+            >
+              {t("ctaRemove")}
+            </button>
+          </div>
+        </details>
+      </div>
+      <Input
+        value={btn.url}
+        onChange={(e) => update({ url: e.target.value })}
+        maxLength={2048}
+        placeholder="https://"
+        className="mt-2"
+      />
+      <Input
+        value={btn.label}
+        onChange={(e) => update({ label: e.target.value })}
+        maxLength={80}
+        placeholder={t("ctaLabel")}
+        className="mt-2"
+      />
+      <label className="mt-2 flex items-center gap-2 text-sm">
+        <Switch checked={btn.scheduled} onCheckedChange={(checked) => update({ scheduled: checked })} />
+        {t("ctaSchedule")}
+      </label>
+      {btn.scheduled ? (
+        <div className="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-2">
+          <Input
+            type="datetime-local"
+            value={btn.scheduleStart}
+            onChange={(e) => update({ scheduleStart: e.target.value })}
+          />
+          <Input
+            type="datetime-local"
+            value={btn.scheduleEnd}
+            onChange={(e) => update({ scheduleEnd: e.target.value })}
+          />
+        </div>
+      ) : null}
+      <div className="mt-2 flex flex-col gap-1">
+        <span className="text-xs text-muted-foreground">{t("ctaSlug")}</span>
+        <Input
+          value={btn.slug}
+          onChange={(e) => update({ slug: e.target.value })}
+          maxLength={200}
+          placeholder="/go/my-button"
+        />
+      </div>
+    </div>
+  );
+}
+
+
+export function LinkDialog({ open, onOpenChange, editing, editingTags = [], pageId, sections = [], pageTheme, pageSlug, pageFooterText, onSaved }: LinkDialogProps) {
   const t = useTranslations("linksPage");
   const tCommon = useTranslations("common");
   const [pending, startTransition] = React.useTransition();
@@ -312,6 +511,76 @@ export function LinkDialog({ open, onOpenChange, editing, editingTags = [], page
   // section choice (lifted from SectionSelect) and the slug mirror — all
   // included in the sessionStorage draft (see link-drafts.ts).
   const [ctaLabelValue, setCtaLabelValue] = React.useState(editing?.ctaLabel ?? "");
+  // CTA time window (popup cards): the button hides outside it, while the
+  // card and the popup text stay visible. Off by default (inputs only render
+  // when on), independent of the link's own schedule in Advanced.
+  const [ctaScheduled, setCtaScheduled] = React.useState(
+    !!editing?.ctaScheduleStart || !!editing?.ctaScheduleEnd,
+  );
+  // Multi-CTA: index 0 is the block above; these are the extra buttons plus
+  // the row each button lives in. Default = no extras (one button, unchanged).
+  const storedCtas = React.useMemo(
+    () => parseCtaConfig(editing?.ctaConfig ?? null),
+    [editing],
+  );
+  const [firstCtaRow, setFirstCtaRow] = React.useState(storedCtas[0]?.row ?? 0);
+  const [firstCtaSlug, setFirstCtaSlug] = React.useState(storedCtas[0]?.slug ?? "");
+  const [extraCtas, setExtraCtas] = React.useState<CtaExtraDraft[]>(() =>
+    storedCtas.slice(1).map(toCtaDraft),
+  );
+  const ctaSensors = useSensors(
+    useSensor(PointerSensor, { activationConstraint: { distance: 4 } }),
+    useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
+  );
+  // The CTA menus are native <details>: they stay open until toggled. Close
+  // any open one on an outside pointerdown or Escape, like a real popover.
+  React.useEffect(() => {
+    const closeMenus = (event: Event) => {
+      if (event.type === "keydown" && (event as KeyboardEvent).key !== "Escape") return;
+      const target = event.target instanceof Node ? event.target : null;
+      document
+        .querySelectorAll<HTMLDetailsElement>("details[data-cta-menu][open]")
+        .forEach((menu) => {
+          // Escape always closes (even with focus inside); outside clicks close.
+          if (event.type === "keydown" || !target || !menu.contains(target)) menu.open = false;
+        });
+    };
+    document.addEventListener("pointerdown", closeMenus);
+    document.addEventListener("keydown", closeMenus);
+    return () => {
+      document.removeEventListener("pointerdown", closeMenus);
+      document.removeEventListener("keydown", closeMenus);
+    };
+  }, []);
+
+  // Drag reorder (like the vCard editor). The dropped button inherits the row
+  // of its new neighbour, so dragging across a row boundary moves it there.
+  const onCtaDragEnd = (event: DragEndEvent) => {
+    const { active, over } = event;
+    if (!over || active.id === over.id) return;
+    const oldIndex = Number(String(active.id).replace("cta-", ""));
+    const newIndex = Number(String(over.id).replace("cta-", ""));
+    if (!Number.isInteger(oldIndex) || !Number.isInteger(newIndex)) return;
+    setExtraCtas((prev) => {
+      const next = arrayMove(prev, oldIndex, newIndex);
+      const moved = next[newIndex];
+      const neighbour = next[newIndex - 1] ?? next[newIndex + 1];
+      if (neighbour && neighbour.row !== moved.row) {
+        next[newIndex] = { ...moved, row: neighbour.row };
+      }
+      return next;
+    });
+  };
+  // Protected popup footer: off by default; 'page' reuses the page's
+  // footerText, 'custom' carries a per-link string (kept OUT of popupText so
+  // it can't be deleted by editing the body).
+  const [popupFooterEnabled, setPopupFooterEnabled] = React.useState(
+    !!editing?.popupFooterSource,
+  );
+  const [popupFooterSource, setPopupFooterSource] = React.useState<"page" | "custom">(
+    editing?.popupFooterSource === "page" ? "page" : "custom",
+  );
+  const [popupFooterText, setPopupFooterText] = React.useState(editing?.popupFooterText ?? "");
   const [sectionValue, setSectionValue] = React.useState(
     editing?.sectionId ? String(editing.sectionId) : "none",
   );
@@ -326,9 +595,6 @@ export function LinkDialog({ open, onOpenChange, editing, editingTags = [], page
   );
   const [vcardOrg, setVcardOrg] = React.useState(storedVCard?.organization ?? "");
   const [vcardJob, setVcardJob] = React.useState(storedVCard?.jobTitle ?? "");
-  const [vcardEmail, setVcardEmail] = React.useState(storedVCard?.email ?? "");
-  const [vcardPhone, setVcardPhone] = React.useState(storedVCard?.phone ?? "");
-  const [vcardAddress, setVcardAddress] = React.useState(storedVCard?.address ?? "");
   // Calendar (v1.7): event fields + the owner's display/click toggles.
   // Editing pre-fills from the stored config; a fresh link starts on UTC
   // with the card style and the calendar-page click behavior.
@@ -343,6 +609,10 @@ export function LinkDialog({ open, onOpenChange, editing, editingTags = [], page
   const [calendarClick, setCalendarClick] = React.useState<"download" | "page">(
     storedCalendar?.click ?? "page",
   );
+  const [vcardLayout, setVcardLayout] = React.useState<VcNode[]>(() =>
+    withUids((storedVCard?.layout ?? []) as Array<Record<string, unknown>>),
+  );
+  const [vcardPhoto, setVcardPhoto] = React.useState(storedVCard?.photoUrl ?? "");
   // True when this dialog session restored a saved draft (drives the chip).
   const [draftRestored, setDraftRestored] = React.useState(false);
 
@@ -375,21 +645,32 @@ export function LinkDialog({ open, onOpenChange, editing, editingTags = [], page
     );
     setDescValue(editing?.description ?? "");
     setImageValue(editing?.imageUrl ?? "");
-    setCtaLabelValue(editing?.ctaLabel ?? "");
+    const ctas = parseCtaConfig(editing?.ctaConfig ?? null);
+    setCtaLabelValue(ctas[0]?.label ?? editing?.ctaLabel ?? "");
+    setCtaScheduled(
+      !!(ctas[0]?.scheduleStart || ctas[0]?.scheduleEnd) ||
+        !!editing?.ctaScheduleStart ||
+        !!editing?.ctaScheduleEnd,
+    );
+    setFirstCtaRow(ctas[0]?.row ?? 0);
+    setFirstCtaSlug(ctas[0]?.slug ?? "");
+    setExtraCtas(ctas.slice(1).map(toCtaDraft));
+    setPopupFooterEnabled(!!editing?.popupFooterSource);
+    setPopupFooterSource(editing?.popupFooterSource === "page" ? "page" : "custom");
+    setPopupFooterText(editing?.popupFooterText ?? "");
     setSectionValue(editing?.sectionId ? String(editing.sectionId) : "none");
     setSlugValue("");
     setVcardMode(storedVCard ? "custom" : "page");
     setVcardOrg(storedVCard?.organization ?? "");
     setVcardJob(storedVCard?.jobTitle ?? "");
-    setVcardEmail(storedVCard?.email ?? "");
-    setVcardPhone(storedVCard?.phone ?? "");
-    setVcardAddress(storedVCard?.address ?? "");
     setCalendarStart(storedCalendar?.start ?? "");
     setCalendarEnd(storedCalendar?.end ?? "");
     setCalendarTimezone(storedCalendar?.timezone ?? "UTC");
     setCalendarLocation(storedCalendar?.location ?? "");
     setCalendarDisplay(storedCalendar?.display ?? "card");
     setCalendarClick(storedCalendar?.click ?? "page");
+    setVcardLayout(withUids((storedVCard?.layout ?? []) as Array<Record<string, unknown>>));
+    setVcardPhoto(storedVCard?.photoUrl ?? "");
     setDraftRestored(false);
 
     const had = editing?.type === "url" && hasUTM(editing?.url ?? "");
@@ -412,15 +693,14 @@ export function LinkDialog({ open, onOpenChange, editing, editingTags = [], page
         if (draft.vcardMode === "custom" || draft.vcardMode === "page") setVcardMode(draft.vcardMode);
         if (typeof draft.vcardOrg === "string") setVcardOrg(draft.vcardOrg);
         if (typeof draft.vcardJob === "string") setVcardJob(draft.vcardJob);
-        if (typeof draft.vcardEmail === "string") setVcardEmail(draft.vcardEmail);
-        if (typeof draft.vcardPhone === "string") setVcardPhone(draft.vcardPhone);
-        if (typeof draft.vcardAddress === "string") setVcardAddress(draft.vcardAddress);
         if (typeof draft.calendarStart === "string") setCalendarStart(draft.calendarStart);
         if (typeof draft.calendarEnd === "string") setCalendarEnd(draft.calendarEnd);
         if (typeof draft.calendarTimezone === "string") setCalendarTimezone(draft.calendarTimezone);
         if (typeof draft.calendarLocation === "string") setCalendarLocation(draft.calendarLocation);
         if (draft.calendarDisplay === "card" || draft.calendarDisplay === "icon") setCalendarDisplay(draft.calendarDisplay);
         if (draft.calendarClick === "download" || draft.calendarClick === "page") setCalendarClick(draft.calendarClick);
+        if (Array.isArray(draft.vcardLayout)) setVcardLayout(withUids(draft.vcardLayout as Array<Record<string, unknown>>));
+        if (typeof draft.vcardPhoto === "string") setVcardPhoto(draft.vcardPhoto);
         if (typeof draft.advancedOpen === "boolean") setAdvancedOpen(draft.advancedOpen);
         if (typeof draft.titleValue === "string") setTitleValue(draft.titleValue);
         if (typeof draft.urlValue === "string") setUrlValue(draft.urlValue);
@@ -429,6 +709,12 @@ export function LinkDialog({ open, onOpenChange, editing, editingTags = [], page
         if (typeof draft.showUTM === "boolean") setShowUTM(draft.showUTM);
         if (typeof draft.popupText === "string") setPopupText(draft.popupText);
         if (typeof draft.ctaLabel === "string") setCtaLabelValue(draft.ctaLabel);
+        if (Array.isArray(draft.ctaExtra)) setExtraCtas(draft.ctaExtra as CtaExtraDraft[]);
+        if (typeof draft.ctaFirstRow === "number") setFirstCtaRow(draft.ctaFirstRow);
+        if (typeof draft.ctaFirstSlug === "string") setFirstCtaSlug(draft.ctaFirstSlug);
+        if (typeof draft.popupFooterEnabled === "boolean") setPopupFooterEnabled(draft.popupFooterEnabled);
+        if (draft.popupFooterSource === "page" || draft.popupFooterSource === "custom") setPopupFooterSource(draft.popupFooterSource);
+        if (typeof draft.popupFooterText === "string") setPopupFooterText(draft.popupFooterText);
         if (draft.sectionValue) setSectionValue(draft.sectionValue);
         if (typeof draft.slug === "string") setSlugValue(draft.slug);
         setDraftRestored(true);
@@ -465,20 +751,25 @@ export function LinkDialog({ open, onOpenChange, editing, editingTags = [], page
       showUTM,
       popupText,
       ctaLabel: ctaLabelValue,
+      ctaExtra: extraCtas,
+      ctaFirstRow: firstCtaRow,
+      ctaFirstSlug: firstCtaSlug,
+      popupFooterEnabled,
+      popupFooterSource,
+      popupFooterText,
       sectionValue,
       slug: slugValue,
       vcardMode,
       vcardOrg,
       vcardJob,
-      vcardEmail,
-      vcardPhone,
-      vcardAddress,
       calendarStart,
       calendarEnd,
       calendarTimezone,
       calendarLocation,
       calendarDisplay,
       calendarClick,
+      vcardLayout,
+      vcardPhoto,
     };
     const timer = setTimeout(() => {
       if (linkDraftHasContent(snapshot)) {
@@ -490,10 +781,10 @@ export function LinkDialog({ open, onOpenChange, editing, editingTags = [], page
     return () => clearTimeout(timer);
   }, [open, pageId, editing, type, highlighted, active, scheduled, iconMode,
       lucidePick, customIconUrl, cardStyle, advancedOpen, titleValue, urlValue,
-      descValue, imageValue, showUTM, popupText, ctaLabelValue, sectionValue,
-      slugValue, vcardMode, vcardOrg, vcardJob, vcardEmail, vcardPhone,
-      vcardAddress, calendarStart, calendarEnd, calendarTimezone,
-      calendarLocation, calendarDisplay, calendarClick]);
+      descValue, imageValue, showUTM, popupText, ctaLabelValue, extraCtas, firstCtaRow, firstCtaSlug,
+      popupFooterEnabled, popupFooterSource, popupFooterText, sectionValue,
+      slugValue, vcardMode, vcardOrg, vcardJob, vcardLayout, vcardPhoto, calendarStart, calendarEnd,
+      calendarTimezone, calendarLocation, calendarDisplay, calendarClick]);
 
   // If user switches away from "url" type, collapse UTM (values preserved).
   const utmVisible = isUrlType && showUTM;
@@ -563,6 +854,22 @@ export function LinkDialog({ open, onOpenChange, editing, editingTags = [], page
 
     formData.set("isHighlighted", highlighted ? "on" : "off");
     formData.set("isActive", active ? "on" : "off");
+    // Protected popup footer: the dialog always submits the trio on popup
+    // saves (unchecking persists the OFF pair server-side); non-popup types
+    // drop the fields entirely (the action nulls them anyway).
+    if (isPopupType) {
+      formData.set("popupFooterEnabled", popupFooterEnabled ? "on" : "off");
+      formData.set("popupFooterSource", popupFooterSource);
+      if (popupFooterEnabled && popupFooterSource === "custom") {
+        formData.set("popupFooterText", popupFooterText);
+      } else {
+        formData.delete("popupFooterText");
+      }
+    } else {
+      formData.delete("popupFooterEnabled");
+      formData.delete("popupFooterSource");
+      formData.delete("popupFooterText");
+    }
     formData.set("autoIcon", autoIcon ? "on" : "off");
     formData.set("cardStyle", cardStyle);
 
@@ -584,6 +891,39 @@ export function LinkDialog({ open, onOpenChange, editing, editingTags = [], page
       formData.delete("scheduleStart");
       formData.delete("scheduleEnd");
     }
+    // Same for the CTA window: off = both fields cleared.
+    if (!ctaScheduled) {
+      formData.delete("ctaScheduleStart");
+      formData.delete("ctaScheduleEnd");
+    }
+    // Multi-CTA: index 0's target is the link's own url (kept OUT of the
+    // JSON), so one button stays on the legacy columns. The list is ALWAYS
+    // submitted: the action collapses a single button (or none) back to
+    // cta_config = NULL, so shrinking 3 -> 1 actually clears the stored list
+    // instead of leaving it stale, and classic types always clear it.
+    const ctaEntries = isPopupType
+      ? [
+          {
+            id: storedCtas[0]?.id ?? null,
+            label: ctaLabelValue.trim(),
+            url: null,
+            row: firstCtaRow,
+            scheduleStart: ctaScheduled ? (String(formData.get("ctaScheduleStart") ?? "") || null) : null,
+            scheduleEnd: ctaScheduled ? (String(formData.get("ctaScheduleEnd") ?? "") || null) : null,
+            slug: firstCtaSlug.trim() || null,
+          },
+          ...extraCtas.map((btn) => ({
+            id: btn.id,
+            label: btn.label.trim(),
+            url: btn.url.trim() || null,
+            row: btn.row,
+            scheduleStart: btn.scheduled ? btn.scheduleStart || null : null,
+            scheduleEnd: btn.scheduled ? btn.scheduleEnd || null : null,
+            slug: btn.slug.trim() || null,
+          })),
+        ].filter((entry) => entry.label)
+      : [];
+    formData.set("ctaConfig", JSON.stringify(ctaEntries));
 
     startTransition(async () => {
       const result = editing
@@ -723,17 +1063,25 @@ export function LinkDialog({ open, onOpenChange, editing, editingTags = [], page
       isActive: active,
       scheduleStart: editing?.scheduleStart ?? null,
       scheduleEnd: editing?.scheduleEnd ?? null,
+      ctaScheduleStart: editing?.ctaScheduleStart ?? null,
+      ctaScheduleEnd: editing?.ctaScheduleEnd ?? null,
       clicksCount: editing?.clicksCount ?? 0,
       cardStyle,
       popupText: popupText || null,
       ctaLabel: ctaLabelValue || null,
       guardianFallback: false,
-          healthStatus: null,
-          healthCheckedAt: null,
-          healthChanged: false,
-          guardianSnapshot: null,
-          guardianPrevSnapshot: null,
-          certExpiresAt: null,
+      healthStatus: null,
+      healthCheckedAt: null,
+      healthChanged: false,
+      guardianSnapshot: null,
+      guardianPrevSnapshot: null,
+      certExpiresAt: null,
+      ctaConfig: editing?.ctaConfig ?? null,
+      popupFooterSource: isPopupType && popupFooterEnabled ? popupFooterSource : null,
+      popupFooterText:
+        isPopupType && popupFooterEnabled && popupFooterSource === "custom"
+          ? popupFooterText || null
+          : null,
       redirectSlug: editing?.redirectSlug ?? null,
       abConfig: editing?.abConfig ?? null,
       vcardConfig: editing?.vcardConfig ?? null,
@@ -743,7 +1091,8 @@ export function LinkDialog({ open, onOpenChange, editing, editingTags = [], page
     }),
     [editing, pageId, type, titleValue, urlValue, descValue, iconMode, lucidePick,
       customIconUrl, hasNewIconFile, imageValue, active, cardStyle, popupText, highlighted,
-      autoIconUrl, ctaLabelValue, ogPreview],
+      autoIconUrl, ctaLabelValue, popupFooterEnabled, popupFooterSource, popupFooterText,
+      isPopupType, ogPreview],
   );
 
   // Timezone options (v1.7 calendar): the runtime's full IANA list — the
@@ -987,6 +1336,64 @@ export function LinkDialog({ open, onOpenChange, editing, editingTags = [], page
                   </FormField>
                   {vcardMode === "custom" && (
                     <>
+                      {/* Card avatar — the face of the contact. Deliberately
+                          at the TOP of the custom section, not buried in
+                          Advanced; per-card photo overrides the page avatar
+                          and is embedded (base64) in the downloaded .vcf. */}
+                      <div>
+                        <p className="mb-1.5 text-xs font-medium text-muted-foreground">
+                          {t("vcardPhotoLabel")}
+                        </p>
+                        <div className="flex items-center gap-3">
+                          {vcardPhoto ? (
+                            // eslint-disable-next-line @next/next/no-img-element
+                            <img
+                              src={vcardPhoto}
+                              alt={t("vcardPhotoLabel")}
+                              className="size-16 shrink-0 rounded-full border border-border object-cover"
+                            />
+                          ) : (
+                            <div className="flex size-16 shrink-0 items-center justify-center rounded-full border border-dashed border-border text-muted-foreground">
+                              <UserRound className="size-6" />
+                            </div>
+                          )}
+                          <div className="flex flex-wrap items-center gap-2">
+                            <label className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-md border border-border bg-background px-3 text-sm font-medium shadow-sm transition-colors hover:bg-accent hover:text-accent-foreground">
+                              <Upload className="size-3.5" />
+                              {t("vcardPhotoUpload")}
+                              <input
+                                type="file"
+                                accept="image/*"
+                                className="sr-only"
+                                onChange={async (e) => {
+                                  const file = e.target.files?.[0];
+                                  e.target.value = "";
+                                  if (!file) return;
+                                  const fd = new FormData();
+                                  fd.set("file", file);
+                                  const res = await uploadLinkImage(fd);
+                                  if (res.success && res.url) setVcardPhoto(res.url);
+                                }}
+                              />
+                            </label>
+                            {vcardPhoto ? (
+                              <Button
+                                type="button"
+                                variant="ghost"
+                                size="sm"
+                                className="h-8 text-muted-foreground hover:text-destructive"
+                                onClick={() => setVcardPhoto("")}
+                              >
+                                <X className="size-3.5" />
+                                {t("vcardPhotoRemove")}
+                              </Button>
+                            ) : null}
+                          </div>
+                        </div>
+                        <p className="mt-1 text-xs text-muted-foreground">
+                          {t("vcardPhotoHint")}
+                        </p>
+                      </div>
                       <FormField label={t("vcardFieldOrg")} htmlFor="vcardOrganization">
                         <Input
                           id="vcardOrganization"
@@ -1007,38 +1414,23 @@ export function LinkDialog({ open, onOpenChange, editing, editingTags = [], page
                           placeholder={t("vcardFieldBlank")}
                         />
                       </FormField>
-                      <FormField label={t("vcardFieldEmail")} htmlFor="vcardEmail">
-                        <Input
-                          id="vcardEmail"
-                          name="vcardEmail"
-                          type="email"
-                          value={vcardEmail}
-                          onChange={(e) => setVcardEmail(e.target.value)}
-                          maxLength={200}
-                          placeholder={t("vcardFieldBlank")}
-                        />
-                      </FormField>
-                      <FormField label={t("vcardFieldPhone")} htmlFor="vcardPhone">
-                        <Input
-                          id="vcardPhone"
-                          name="vcardPhone"
-                          type="tel"
-                          value={vcardPhone}
-                          onChange={(e) => setVcardPhone(e.target.value)}
-                          maxLength={60}
-                          placeholder={t("vcardFieldBlank")}
-                        />
-                      </FormField>
-                      <FormField label={t("vcardFieldAddress")} htmlFor="vcardAddress">
-                        <Input
-                          id="vcardAddress"
-                          name="vcardAddress"
-                          value={vcardAddress}
-                          onChange={(e) => setVcardAddress(e.target.value)}
-                          maxLength={300}
-                          placeholder={t("vcardFieldBlank")}
-                        />
-                      </FormField>
+                      <input
+                        type="hidden"
+                        name="vcardData"
+                        value={JSON.stringify({
+                          v: 4,
+                          organization: vcardOrg.trim() || null,
+                          jobTitle: vcardJob.trim() || null,
+                          photoUrl: vcardPhoto.trim() || null,
+                          layout: stripUids(vcardLayout),
+                        })}
+                      />
+                      <div>
+                        <p className="mb-2 text-xs font-medium text-muted-foreground">
+                          {t("vcardLayoutTitle")}
+                        </p>
+                        <VcardLayoutEditor layout={vcardLayout} onChange={setVcardLayout} />
+                      </div>
                     </>
                   )}
                 </>
@@ -1164,7 +1556,7 @@ export function LinkDialog({ open, onOpenChange, editing, editingTags = [], page
                     </div>
                   </FormField>
                 </>
-              ) : (
+              ) : isPopupType ? null : (
               <FormField
                 label={urlLabel}
                 htmlFor="url"
@@ -1183,38 +1575,303 @@ export function LinkDialog({ open, onOpenChange, editing, editingTags = [], page
               </FormField>
               )}
 
-              {/* #93 popup cards: body text (markdown subset) + optional CTA
-                  label. The URL field above doubles as CTA target (text) or
-                  place/address input (location) — labels swap per type. The
-                  live popup-body rendering lives in the preview pane. The
-                  shared MarkdownEditor adds the formatting toolbar. */}
+              {/* #93 popup cards: ONE merged block — the body (with the #145
+                  formatting toolbar) and, attached below a hairline, the
+                  protected footer. The footer renders SEPARATELY from the
+                  editable body, so it survives body edits (consent notices,
+                  small print); the merged layout mirrors the live preview
+                  (body / hairline / muted footer). Off by default. */}
               {isPopupType ? (
                 <FormField label={t("popupTextLabel")} htmlFor="popupText" required={isTextPopup}>
-                  <MarkdownEditor
-                    id="popupText"
-                    name="popupText"
-                    value={isTextPopup ? popupText : undefined}
-                    defaultValue={isTextPopup ? undefined : editing?.popupText ?? ""}
-                    onChange={isTextPopup ? (e) => setPopupText(e.target.value) : undefined}
-                    rows={isTextPopup ? 8 : 6}
-                    maxLength={5000}
-                    placeholder={t("phPopupText")}
-                    footer={isTextPopup}
-                    textareaClassName="flex min-h-[120px] w-full rounded-md border border-border bg-background px-3 py-2 text-sm shadow-sm outline-none transition-colors placeholder:text-muted-foreground focus-visible:border-violet focus-visible:ring-2 focus-visible:ring-violet/20 disabled:cursor-not-allowed disabled:opacity-50"
-                  />
+                  <div className="overflow-hidden rounded-lg border border-border bg-background transition-colors focus-within:border-violet">
+                    <MarkdownEditor
+                      id="popupText"
+                      name="popupText"
+                      value={isTextPopup ? popupText : undefined}
+                      defaultValue={isTextPopup ? undefined : editing?.popupText ?? ""}
+                      onChange={isTextPopup ? (e) => setPopupText(e.target.value) : undefined}
+                      rows={isTextPopup ? 8 : 6}
+                      maxLength={5000}
+                      placeholder={t("phPopupText")}
+                      footer={isTextPopup}
+                      textareaClassName="flex min-h-[120px] w-full border-0 bg-background px-3 py-2 text-sm shadow-none outline-none placeholder:text-muted-foreground focus-visible:ring-0 disabled:cursor-not-allowed disabled:opacity-50"
+                    />
+                    <div className="border-t border-border bg-muted/40 px-3 py-2.5">
+                      <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+                        <label className="flex items-center gap-2 text-sm text-muted-foreground">
+                          <Switch checked={popupFooterEnabled} onCheckedChange={setPopupFooterEnabled} />
+                          {t("popupFooterLabel")}
+                        </label>
+                        {popupFooterEnabled ? (
+                          <div role="radiogroup" aria-label={t("popupFooterSourceLabel")} className="ml-auto flex gap-1.5">
+                            <button
+                              type="button"
+                              role="radio"
+                              aria-checked={popupFooterSource === "page"}
+                              onClick={() => setPopupFooterSource("page")}
+                              className={`rounded-full border px-2.5 py-1 text-xs transition-colors ${
+                                popupFooterSource === "page"
+                                  ? "border-violet bg-violet/5 text-foreground"
+                                  : "border-border text-muted-foreground hover:border-muted-foreground/50 hover:text-foreground"
+                              }`}
+                            >
+                              {t("popupFooterSourcePage")}
+                            </button>
+                            <button
+                              type="button"
+                              role="radio"
+                              aria-checked={popupFooterSource === "custom"}
+                              onClick={() => setPopupFooterSource("custom")}
+                              className={`rounded-full border px-2.5 py-1 text-xs transition-colors ${
+                                popupFooterSource === "custom"
+                                  ? "border-violet bg-violet/5 text-foreground"
+                                  : "border-border text-muted-foreground hover:border-muted-foreground/50 hover:text-foreground"
+                              }`}
+                            >
+                              {t("popupFooterSourceCustom")}
+                            </button>
+                          </div>
+                        ) : null}
+                      </div>
+                      {popupFooterEnabled ? (
+                        popupFooterSource === "page" ? (
+                          <p className="mt-2 text-xs text-muted-foreground">
+                            {pageFooterText?.trim()
+                              ? t("popupFooterPageHint")
+                              : t("popupFooterPageEmpty")}
+                          </p>
+                        ) : (
+                          <div className="mt-2">
+                            {/* Same shared editor as the body (#145): the
+                                toolbar offers exactly what the footer renderer
+                                supports (markdown-lite), so nothing silently
+                                renders as literal text. footer={false}: the
+                                protected footer is deliberately quiet. */}
+                            <MarkdownEditor
+                              id="popupFooterText"
+                              name="popupFooterText"
+                              value={popupFooterText}
+                              onChange={(e) => setPopupFooterText(e.target.value)}
+                              rows={3}
+                              maxLength={POPUP_FOOTER_TEXT_MAX}
+                              placeholder={t("phPopupFooter")}
+                              footer={false}
+                              ariaLabel={t("popupFooterTextLabel")}
+                              textareaClassName="flex min-h-[64px] w-full border-0 bg-transparent px-0 py-1 text-sm text-muted-foreground shadow-none outline-none placeholder:text-muted-foreground/70 focus-visible:ring-0"
+                            />
+                          </div>
+                        )
+                      ) : null}
+                    </div>
+                  </div>
                 </FormField>
               ) : null}
+
+              {/* CTA: target URL + button label as ONE unit — the button is
+                  the only thing that uses the URL, so they live together. */}
               {isPopupType ? (
-                <FormField label={t("ctaLabel")} htmlFor="ctaLabel">
-                  <Input
-                    id="ctaLabel"
-                    name="ctaLabel"
-                    value={ctaLabelValue}
-                    onChange={(e) => setCtaLabelValue(e.target.value)}
-                    maxLength={80}
-                    placeholder={isTextPopup ? t("phCtaLabel") : t("phCtaLabelLocation")}
-                  />
-                </FormField>
+                <div className="flex flex-col gap-3 rounded-lg border border-border/60 p-3">
+                  <FormField label={urlLabel} htmlFor="url" required={!isTextPopup}>
+                    <Input
+                      id="url"
+                      name="url"
+                      value={urlValue}
+                      onChange={(e) => setUrlValue(e.target.value)}
+                      required={!isTextPopup}
+                      maxLength={2048}
+                      placeholder={urlPlaceholder}
+                    />
+                  </FormField>
+                  <FormField label={t("ctaLabel")} htmlFor="ctaLabel">
+                    <Input
+                      id="ctaLabel"
+                      name="ctaLabel"
+                      value={ctaLabelValue}
+                      onChange={(e) => setCtaLabelValue(e.target.value)}
+                      maxLength={80}
+                      placeholder={isTextPopup ? t("phCtaLabel") : t("phCtaLabelLocation")}
+                    />
+                  </FormField>
+                  {/* CTA time window: optional, nested inside the link's own
+                      schedule. Only the button hides; text and card stay. */}
+                  <div className="border-t border-border/60 pt-3">
+                    <label className="flex items-center gap-2 text-sm">
+                      <Switch checked={ctaScheduled} onCheckedChange={setCtaScheduled} />
+                      {t("ctaSchedule")}
+                    </label>
+                    {ctaScheduled ? (
+                      <div className="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-2">
+                        <div className="flex flex-col gap-1">
+                          <span className="text-xs text-muted-foreground">{t("showFrom")}</span>
+                          <Input
+                            type="datetime-local"
+                            name="ctaScheduleStart"
+                            defaultValue={toDatetimeInput(
+                              storedCtas[0]?.scheduleStart ?? editing?.ctaScheduleStart,
+                            )}
+                          />
+                        </div>
+                        <div className="flex flex-col gap-1">
+                          <span className="text-xs text-muted-foreground">{t("hideAfter")}</span>
+                          <Input
+                            type="datetime-local"
+                            name="ctaScheduleEnd"
+                            defaultValue={toDatetimeInput(
+                              storedCtas[0]?.scheduleEnd ?? editing?.ctaScheduleEnd,
+                            )}
+                          />
+                        </div>
+                      </div>
+                    ) : null}
+                    <div className="mt-2 flex flex-col gap-1">
+                      <span className="text-xs text-muted-foreground">{t("ctaSlug")}</span>
+                      <Input
+                        value={firstCtaSlug}
+                        onChange={(e) => setFirstCtaSlug(e.target.value)}
+                        maxLength={200}
+                        placeholder="/go/my-button"
+                      />
+                    </div>
+                    <p className="mt-1.5 text-xs text-muted-foreground">{t("ctaScheduleHint")}</p>
+                  </div>
+                  {/* Multi-CTA: extra buttons + row layout. Index 0 stays the
+                      block above; everything here appears only after "+". */}
+                  <div className="border-t border-border/60 pt-3">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-sm font-medium">{t("ctaButtons")}</span>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        disabled={1 + extraCtas.length >= CTA_MAX_BUTTONS}
+                        onClick={() =>
+                          setExtraCtas((prev) => [
+                            ...prev,
+                            {
+                              id: null,
+                              label: "",
+                              url: "",
+                              row: prev.length ? Math.max(...prev.map((b) => b.row)) : firstCtaRow,
+                              scheduled: false,
+                              scheduleStart: "",
+                              scheduleEnd: "",
+                              slug: "",
+                            },
+                          ])
+                        }
+                      >
+                        + {t("ctaAdd")}
+                      </Button>
+                    </div>
+                    {extraCtas.length ? (
+                      <>
+                        <div className="mt-2 rounded-md border border-border/60 p-2">
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="text-xs text-muted-foreground">
+                              {t("ctaRow")} {firstCtaRow + 1} · {t("ctaPosition")} 1 · {ctaLabelValue || "1"}
+                            </span>
+                            <details className="relative" data-cta-menu>
+                              <summary className="cursor-pointer list-none rounded px-1.5 py-0.5 text-base leading-none hover:bg-muted">
+                                &#8942;
+                              </summary>
+                              <div className="absolute right-0 z-20 mt-1 flex w-44 flex-col rounded-md border bg-background p-1 text-sm shadow-md">
+                                <button
+                                  type="button"
+                                  className="rounded px-2 py-1 text-left hover:bg-muted"
+                                  onClick={() => setFirstCtaRow(Math.max(0, firstCtaRow - 1))}
+                                >
+                                  {t("ctaRow")} &#8722;
+                                </button>
+                                <button
+                                  type="button"
+                                  className="rounded px-2 py-1 text-left hover:bg-muted"
+                                  onClick={() => setFirstCtaRow(firstCtaRow + 1)}
+                                >
+                                  {t("ctaRow")} +
+                                </button>
+                              </div>
+                            </details>
+                          </div>
+                        </div>
+                        <DndContext
+                          sensors={ctaSensors}
+                          collisionDetection={closestCenter}
+                          onDragEnd={onCtaDragEnd}
+                        >
+                          <SortableContext
+                            items={extraCtas.map((_, i) => `cta-${i}`)}
+                            strategy={verticalListSortingStrategy}
+                          >
+                            <div className="mt-2 flex flex-col gap-2">
+                              {extraCtas.map((btn, index) => (
+                                <SortableCtaCard
+                                  key={index}
+                                  id={`cta-${index}`}
+                                  btn={btn}
+                                  position={
+                                    extraCtas
+                                      .slice(0, index)
+                                      .filter((b) => b.row === btn.row).length +
+                                    (firstCtaRow === btn.row ? 1 : 0) +
+                                    1
+                                  }
+                                  canMoveLeft={extraCtas
+                                    .slice(0, index)
+                                    .some((b) => b.row === btn.row)}
+                                  canMoveRight={extraCtas
+                                    .slice(index + 1)
+                                    .some((b) => b.row === btn.row)}
+                                  onMoveLeft={() =>
+                                    setExtraCtas((prev) => {
+                                      const target = prev
+                                        .map((b, i) => ({ b, i }))
+                                        .filter(({ b, i }) => i < index && b.row === prev[index].row)
+                                        .pop()?.i;
+                                      if (target === undefined) return prev;
+                                      const next = [...prev];
+                                      [next[target], next[index]] = [next[index], next[target]];
+                                      return next;
+                                    })
+                                  }
+                                  onMoveRight={() =>
+                                    setExtraCtas((prev) => {
+                                      const target = prev.findIndex(
+                                        (b, i) => i > index && b.row === prev[index].row,
+                                      );
+                                      if (target === -1) return prev;
+                                      const next = [...prev];
+                                      [next[target], next[index]] = [next[index], next[target]];
+                                      return next;
+                                    })
+                                  }
+                                  update={(patch) =>
+                                    setExtraCtas((prev) => {
+                                      const next = prev.map((b, i) =>
+                                        i === index ? { ...b, ...patch } : b,
+                                      );
+                                      // Row changes re-sort into contiguous blocks: the
+                                      // renderer groups buttons by row, the editor list
+                                      // must show the same order.
+                                      if (patch.row === undefined) return next;
+                                      return next
+                                        .map((b, i) => ({ b, i }))
+                                        .sort((x, y) => x.b.row - y.b.row || x.i - y.i)
+                                        .map(({ b }) => b);
+                                    })
+                                  }
+                                  remove={() =>
+                                    setExtraCtas((prev) => prev.filter((_, i) => i !== index))
+                                  }
+                                />
+                              ))}
+                            </div>
+                          </SortableContext>
+                        </DndContext>
+                        <p className="mt-2 text-xs text-muted-foreground">{t("ctaLayoutHint")}</p>
+                      </>
+                    ) : null}
+                  </div>
+                </div>
               ) : null}
 
               {/* Description + Thumbnail: both optional one-liners — natural
@@ -1513,19 +2170,47 @@ export function LinkDialog({ open, onOpenChange, editing, editingTags = [], page
               buildLinkCardHtml the public page runs, with the page's real
               resolved theme tokens. Inert (no navigation). */}
           {previewOpen ? (
-            <div className="hidden min-h-0 min-w-[280px] flex-1 flex-col items-center justify-center gap-3 overflow-y-auto border-l border-border bg-violet/10 px-5 py-5 min-[980px]:flex">
+            <div className="hidden min-h-0 min-w-[280px] flex-1 flex-col items-center gap-3 overflow-y-auto border-l border-border bg-violet/10 px-5 py-5 min-[980px]:flex [&>*]:shrink-0">
               <span className="text-[11px] font-semibold text-muted-foreground">
                 {t("preview")}
               </span>
               {isDivider ? null : (
-                <CardPreview link={previewLink} theme={pageTheme} pageSlug={pageSlug} />
+                <CardPreview
+                  link={previewLink}
+                  theme={pageTheme}
+                  pageSlug={pageSlug}
+                  pageFooterText={pageFooterText}
+                  className={isVcard && vcardMode === "custom" ? "w-full max-w-[340px]" : undefined}
+                />
               )}
+              {isVcard && vcardMode === "custom" ? (
+                <>
+                  {/* Like the text popup: the button tile above, the opened
+                      card below — what visitors see after the click. */}
+                  <span className="text-[11px] font-semibold text-muted-foreground">
+                    {t("vcardPreviewLabel")}
+                  </span>
+                  <VcardLayoutPreview
+                    layout={vcardLayout}
+                    title={titleValue}
+                    organization={vcardOrg}
+                    jobTitle={vcardJob}
+                    birthday={storedVCard?.birthday ?? ""}
+                    note={storedVCard?.note ?? ""}
+                    avatarUrl={vcardPhoto || null}
+                  />
+                </>
+              ) : null}
               {isTextPopup ? (
                 <>
                   <span className="text-[11px] font-semibold text-muted-foreground">
                     {t("popupTextLabel")}
                   </span>
-                  <PopupBodyPreview content={popupText} theme={pageTheme} />
+                  <PopupBodyPreview
+                    content={popupText}
+                    theme={pageTheme}
+                    footer={resolvePopupFooter(previewLink, pageFooterText)}
+                  />
                 </>
               ) : null}
             </div>
