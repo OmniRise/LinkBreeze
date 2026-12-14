@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
-import Database from "better-sqlite3";
+import { Database } from "bun:sqlite";
+type DB = InstanceType<typeof Database>;
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
@@ -27,7 +28,7 @@ const journal = JSON.parse(
 const UNDER_TEST = "0059_email_capture_v2";
 const PRIOR_TAGS = journal.entries.map((e) => e.tag).filter((t) => t !== UNDER_TEST);
 
-function applyTag(db: Database.Database, tag: string): void {
+function applyTag(db: DB, tag: string): void {
   const sql = readFileSync(join(migrationsFolder, `${tag}.sql`), "utf8");
   for (const stmt of sql.split("--> statement-breakpoint")) {
     const trimmed = stmt.trim();
@@ -36,20 +37,20 @@ function applyTag(db: Database.Database, tag: string): void {
 }
 
 /** Fresh DB at the pre-0059 schema state. */
-function buildPreMigrationDb(): Database.Database {
+function buildPreMigrationDb(): DB {
   const db = new Database(":memory:");
   for (const tag of PRIOR_TAGS) applyTag(db, tag);
   return db;
 }
 
-function seedPage(db: Database.Database, slug: string, emailCapture: boolean): number {
+function seedPage(db: DB, slug: string, emailCapture: boolean): number {
   const info = db
     .prepare("INSERT INTO pages (slug, email_capture) VALUES (?, ?)")
     .run(slug, emailCapture ? 1 : 0);
   return Number(info.lastInsertRowid);
 }
 
-function seedSetting(db: Database.Database, key: string, value: string): void {
+function seedSetting(db: DB, key: string, value: string): void {
   db.prepare("INSERT INTO settings (key, value) VALUES (?, ?)").run(key, value);
 }
 
@@ -73,7 +74,7 @@ describe("0059 email capture V2 semantics", () => {
 
     const fields = db
       .prepare("SELECT * FROM form_fields WHERE form_id = ?")
-      .all(form.id) as Array<Record<string, unknown>>;
+      .all(form.id as number) as Array<Record<string, unknown>>;
     expect(fields).toHaveLength(1);
     expect(fields[0]).toMatchObject({
       type: "email",

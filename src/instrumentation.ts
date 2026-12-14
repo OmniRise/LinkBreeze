@@ -28,7 +28,7 @@ export async function register() {
 
   const [{ db, sqlite }, { migrate }, path] = await Promise.all([
     import("@/db"),
-    import("drizzle-orm/better-sqlite3/migrator"),
+    import("drizzle-orm/bun-sqlite/migrator"),
     import("path"),
   ]);
 
@@ -77,7 +77,7 @@ export async function register() {
  */
 async function repairMigrationTimestamps(
   migrationsFolder: string,
-  sqlite: import("better-sqlite3").Database,
+  sqlite: import("bun:sqlite").Database,
 ): Promise<void> {
   const [{ createHash }, { readFileSync }] = await Promise.all([
     import("crypto"),

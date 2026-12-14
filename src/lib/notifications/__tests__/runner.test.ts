@@ -5,7 +5,9 @@ import {
 } from "@/lib/notifications/runner";
 
 function deps(
-  fetchImpl: typeof fetch,
+  // Structural signature, not `typeof fetch`: Bun's fetch type carries extra
+  // required properties plain mock functions cannot satisfy.
+  fetchImpl: (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>,
   overrides: Partial<DeliveryDeps> = {},
 ): DeliveryDeps & { attempts: unknown[] } {
   const attempts: unknown[] = [];

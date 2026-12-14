@@ -305,6 +305,7 @@ function runHop(url: URL, opts: HopOptions): Promise<HopResult> {
         res.on("end", () => {
           if (settled) return;
           settled = true;
+          clearTimeout(deadlineTimer);
           resolve({
             status: res.statusCode ?? 0,
             headers,
@@ -319,6 +320,7 @@ function runHop(url: URL, opts: HopOptions): Promise<HopResult> {
           // A destroy() from the byte cap lands here — that is success.
           if (truncated && !settled) {
             settled = true;
+            clearTimeout(deadlineTimer);
             resolve({
               status: res.statusCode ?? 0,
               headers,
@@ -332,6 +334,7 @@ function runHop(url: URL, opts: HopOptions): Promise<HopResult> {
           }
           if (!settled) {
             settled = true;
+            clearTimeout(deadlineTimer);
             reject(err);
           }
         });
@@ -341,7 +344,25 @@ function runHop(url: URL, opts: HopOptions): Promise<HopResult> {
     req.on("timeout", () => {
       req.destroy(new GuardianError("timeout"));
     });
+    // Belt-and-braces deadline: the request-level `timeout` option relies on
+    // the socket 'timeout' event AND destroy(err) relies on the request
+    // 'error' event — neither propagates on a silently-hanging socket under
+    // Bun's node:http compat (surfaced by the deadline test on the Bun
+    // runtime). The timer settles the promise ITSELF, so the deadline holds
+    // on every runtime; cleared at every settle point below.
+    const deadlineTimer = setTimeout(() => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(deadlineTimer);
+      try {
+        req.destroy();
+      } catch {
+        /* already torn down */
+      }
+      reject(new GuardianError("timeout"));
+    }, Math.max(remaining, 1));
     req.on("error", (err) => {
+      clearTimeout(deadlineTimer);
       if (settled) return;
       settled = true;
       reject(err instanceof GuardianError ? err : new GuardianError("network", err.message));

@@ -1,5 +1,5 @@
-import Database from "better-sqlite3";
-import { drizzle } from "drizzle-orm/better-sqlite3";
+import { Database } from "bun:sqlite";
+import { drizzle } from "drizzle-orm/bun-sqlite";
 import * as schema from "./schema";
 import * as path from "path";
 import * as fs from "fs";
@@ -12,13 +12,15 @@ if (!fs.existsSync(dbDir)) {
   fs.mkdirSync(dbDir, { recursive: true });
 }
 
-// busy_timeout: wait up to 5s instead of immediately throwing "database is locked"
-// when another connection holds the WAL lock (common during `next build` page
-// data collection with multiple workers, or during migration).
-const sqlite = new Database(dbPath, { timeout: 5000 });
-sqlite.pragma("journal_mode = WAL");
-sqlite.pragma("foreign_keys = ON");
-sqlite.pragma("busy_timeout = 5000");
+// bun:sqlite embeds the same SQLite core better-sqlite3 used. The pragmas
+// keep identical semantics: WAL (readers never block the writer), FK
+// enforcement, and a busy_timeout so a second writer waits for the WAL lock
+// instead of throwing SQLITE_BUSY (relevant for `next build` page-data
+// workers and migrations alongside a running server).
+const sqlite = new Database(dbPath);
+sqlite.exec("PRAGMA journal_mode = WAL");
+sqlite.exec("PRAGMA foreign_keys = ON");
+sqlite.exec("PRAGMA busy_timeout = 5000");
 
 export const db = drizzle(sqlite, { schema });
 export { sqlite };

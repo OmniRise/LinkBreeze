@@ -19,7 +19,10 @@ export interface AttemptRecord {
 }
 
 export interface DeliveryDeps {
-  fetchImpl: typeof fetch;
+  // Structural signature, not `typeof fetch`: Bun's fetch type carries
+  // extra required properties (e.g. preconnect) that plain mock functions
+  // cannot satisfy. Every runtime's global fetch satisfies this shape.
+  fetchImpl: (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>;
   sleep: (ms: number) => Promise<void>;
   timeoutMs?: number;
   backoffMs?: readonly number[];
@@ -61,7 +64,7 @@ async function deliverOnce(
   request: { url: string; headers: Record<string, string>; body: string },
   attempt: number,
   timeoutMs: number,
-  fetchImpl: typeof fetch,
+  fetchImpl: (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>,
 ): Promise<AttemptRecord> {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
