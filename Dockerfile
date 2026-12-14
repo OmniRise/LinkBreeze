@@ -28,6 +28,13 @@ ENV DATABASE_PATH=/tmp/build-dummy.db
 
 RUN bun --bun next build
 
+# Strip dev dependencies and build-time bulk before the runner copies the
+# tree: prod-only node_modules, no .next/cache (turbopack build cache), no
+# .next/standalone (Node-shaped duplicate of the app + its own node_modules —
+# dead weight under `bun --bun next start`).
+RUN rm -rf node_modules bun.lockb && bun install --production --frozen-lockfile \
+ && rm -rf .next/cache .next/standalone node_modules/.cache
+
 # ─── Runner Stage ──────────────────────────────────────
 FROM oven/bun:1-alpine AS runner
 
