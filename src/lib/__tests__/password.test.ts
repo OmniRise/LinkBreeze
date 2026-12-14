@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import * as bcrypt from "bcryptjs";
+import * as bcrypt from "@node-rs/bcrypt";
 import {
   hashPassword,
   verifyPassword,
@@ -46,17 +46,16 @@ describe("hashPassword (Argon2id)", () => {
 });
 
 describe("verifyPassword prefix dispatch", () => {
-  // bcrypt(12) in-test: 5s default can trip under full-suite parallel load
-  // (this test failed once in a contended run; assertions are deterministic).
-  it("verifies a legacy bcrypt hash", { timeout: 30_000 }, async () => {
-    const legacy = await bcrypt.hash("old-bcrypt-pass", 12);
+  // Legacy hash minted by the native binding (~250ms at cost 12).
+  it("verifies a legacy bcrypt hash", async () => {
+    const legacy = await bcrypt.hash("old-bcrypt-pass", { cost: 12 });
     expect(legacy.startsWith("$2a$") || legacy.startsWith("$2b$")).toBe(true);
     expect(await verifyPassword("old-bcrypt-pass", legacy)).toBe(true);
     expect(await verifyPassword("not-the-password", legacy)).toBe(false);
   });
 
-  it("verifies a $2b$-prefixed hash", { timeout: 30_000 }, async () => {
-    const legacy = (await bcrypt.hash("old-bcrypt-pass", 12)).replace(
+  it("verifies a $2b$-prefixed hash", async () => {
+    const legacy = (await bcrypt.hash("old-bcrypt-pass", { cost: 12 })).replace(
       "$2a$",
       "$2b$",
     );

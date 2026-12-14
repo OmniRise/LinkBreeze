@@ -11,7 +11,7 @@
 import { describe, it, expect, beforeAll } from "vitest";
 import "./integration-setup";
 
-import * as bcrypt from "bcryptjs";
+import * as bcrypt from "@node-rs/bcrypt";
 import { createUser, getUserById, setUserTotp } from "@/server/queries";
 import {
   generateRecoveryCodes,
@@ -33,7 +33,7 @@ describe("bcrypt → Argon2id recovery-code migration", () => {
     //    users.recoveryCodes JSON column (exactly what old versions stored).
     const codes = generateRecoveryCodes(8);
     const legacyHashes = await Promise.all(
-      codes.map((c) => bcrypt.hash(c, 12)),
+      codes.map((c) => bcrypt.hash(c, { cost: 12 })),
     );
     await setUserTotp(userId, {
       totpSecret: null,

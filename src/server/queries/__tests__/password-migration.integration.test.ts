@@ -10,7 +10,7 @@ import { eq } from "drizzle-orm";
 import "./integration-setup";
 
 import * as schema from "@/db/schema";
-import * as bcrypt from "bcryptjs";
+import * as bcrypt from "@node-rs/bcrypt";
 import {
   hashPassword,
   verifyPassword,
@@ -28,7 +28,7 @@ async function seedUser(passwordHash: string) {
 
 describe("bcrypt → Argon2id transparent migration (#76)", () => {
   it("verifies a stored legacy bcrypt hash and upgrades it to Argon2id", async () => {
-    const legacyHash = await bcrypt.hash("legacy-password-123", 12);
+    const legacyHash = await bcrypt.hash("legacy-password-123", { cost: 12 });
     const user = await seedUser(legacyHash);
 
     // Login-path verify against the legacy hash succeeds...

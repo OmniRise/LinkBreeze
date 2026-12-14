@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- **Dependency updates** — `bcryptjs` (pure JavaScript) is replaced by `@node-rs/bcrypt` (Rust via napi-rs, the same family as the existing `@node-rs/argon2`), which keeps verifying every legacy bcrypt password and recovery-code hash unchanged while dropping the last pure-JS hashing package from the tree; legacy hash creation in tests moves to the binding's options-object API, and the native binding hashes a cost-12 digest in ~250ms versus ~650ms for the JS implementation.
+
 ### Fixed
 
 - **TOTP login failed with "Invalid authentication code." whenever "Trust this device" was left unticked** — the login step's Zod schema declared the `trust` field as `.optional()`, but an UNCHECKED checkbox is omitted from the submitted FormData entirely, so `formData.get("trust")` returns `null` and `z.string().optional()` (undefined-only) rejected the whole payload before the TOTP/recovery code was ever checked. Every no-trust login — the default — died at validation with the generic invalid-code message. The field is now `.nullish()`, so an absent checkbox parses as "no trust requested" (same result as an unchecked box: no trust cookie is set). Found by the live browser E2E for the recovery-code Argon2id migration, which reproduces it exactly; the fix is covered by that pass and the schema now accepts null explicitly.

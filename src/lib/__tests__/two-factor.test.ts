@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import * as bcrypt from "bcryptjs";
+import * as bcrypt from "@node-rs/bcrypt";
 import {
   encryptSecret,
   decryptSecret,
@@ -112,10 +112,11 @@ describe("recovery codes", () => {
     expect(await verifyRecoveryCode("wrongcode", hash)).toBe(false);
   });
 
-  it("verifies a legacy bcrypt hash (prefix dispatch)", { timeout: 15_000 }, async () => {
+  // Native bcrypt cost-12 (~250ms) rides the 5s default even under parallel load.
+  it("verifies a legacy bcrypt hash (prefix dispatch)", async () => {
     const [code] = generateRecoveryCodes(1);
     // A real legacy hash as stored by pre-migration versions (bcrypt cost 12).
-    const legacy = await bcrypt.hash(code, 12);
+    const legacy = await bcrypt.hash(code, { cost: 12 });
     expect(legacy).toMatch(/^\$2[aby]\$/);
     expect(await verifyRecoveryCode(code, legacy)).toBe(true);
     expect(await verifyRecoveryCode("wrongcode", legacy)).toBe(false);

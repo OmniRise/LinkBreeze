@@ -2,7 +2,7 @@ import "server-only";
 import * as crypto from "crypto";
 import { TOTP, Secret } from "otpauth";
 import { hash as argon2Hash, verify as argon2Verify } from "@node-rs/argon2";
-import * as bcrypt from "bcryptjs";
+import { compare as bcryptCompare } from "@node-rs/bcrypt";
 import { ARGON2_OPTIONS, isLegacyBcryptHash } from "@/lib/password";
 
 /**
@@ -148,7 +148,7 @@ export async function verifyRecoveryCode(
     return argon2Verify(hash, code);
   }
   if (isLegacyBcryptHash(hash)) {
-    return bcrypt.compare(code, hash);
+    return bcryptCompare(code, hash);
   }
   return false;
 }
