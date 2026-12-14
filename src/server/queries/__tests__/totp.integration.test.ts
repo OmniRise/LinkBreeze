@@ -40,10 +40,10 @@ describe("TOTP integration", () => {
     expect(user!.recoveryCodes).toBeNull();
   });
 
-  // bcrypt(12) × 10 recovery codes ≈ 3-4s on modest hardware — the default
-  // 5s budget flakes whenever parallel workers load the box (flaky-test
-  // hunt, BURN-BACKLOG-4 E.5). 30s keeps real hangs detectable.
-  it("full lifecycle: enroll → activate → verify code → disable", { timeout: 30_000 }, async () => {
+  // Recovery codes hash with Argon2id at OWASP params (~25ms/hash native,
+  // ~0.2s for the whole set) since the bcryptjs cost-12 migration — this
+  // rides vitest's default budget again.
+  it("full lifecycle: enroll → activate → verify code → disable", async () => {
     // 1. startTotpSetup equivalent: store an encrypted, INACTIVE secret
     const secret = generateSecret();
     await setUserTotp(userId, {
@@ -98,10 +98,6 @@ describe("TOTP integration", () => {
     expect(verifyTrustToken(tok, userId, secret, ua)).toBe(true); // token math still matches stale secret…
     // …but login() gates on totpEnabled && totpSecret, so it can never be used.
     expect(disabled!.totpEnabled && disabled!.totpSecret).toBeFalsy();
-    // Argon2 re-hashes + bcryptjs cost-12 recovery codes make this lifecycle
-    // heavy on single-threaded JS — well past vitest's 5s default, and it
-    // flaked at 5000ms on a CPU-contended box (5.18s even in isolation).
-    // 30s still fails a genuine hang.
   });
 
   it("secret encrypted at rest is never the plaintext in the DB", async () => {

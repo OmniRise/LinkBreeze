@@ -1,4 +1,5 @@
 import { describe, it, expect } from "vitest";
+import * as bcrypt from "@node-rs/bcrypt";
 import {
   encryptSecret,
   decryptSecret,
@@ -100,14 +101,33 @@ describe("recovery codes", () => {
     }
   });
 
-  // bcrypt(12) hash + 2 compares: under full-suite parallelism this CAN
-  // cross vitest's 5s default (same class as decision #9's totp fix).
-  it("hash + verify round-trip", { timeout: 30_000 }, async () => {
+  // Argon2id at OWASP params runs ~25ms/hash via the native binding — the
+  // old bcryptjs cost-12 budget (~650ms/hash, 30s timeout) is long gone, so
+  // this rides vitest's default budget again.
+  it("hash + verify round-trip", async () => {
     const [code] = generateRecoveryCodes(1);
     const hash = await hashRecoveryCode(code);
-    expect(hash).toMatch(/^\$2[aby]\$/); // bcrypt
+    expect(hash).toMatch(/^\$argon2id\$v=19\$m=19456,t=2,p=1\$/); // same OWASP params as passwords
     expect(await verifyRecoveryCode(code, hash)).toBe(true);
     expect(await verifyRecoveryCode("wrongcode", hash)).toBe(false);
+  });
+
+  // Native bcrypt cost-12 (~250ms) rides the 5s default even under parallel load.
+  it("verifies a legacy bcrypt hash (prefix dispatch)", async () => {
+    const [code] = generateRecoveryCodes(1);
+    // A real legacy hash as stored by pre-migration versions (bcrypt cost 12).
+    const legacy = await bcrypt.hash(code, { cost: 12 });
+    expect(legacy).toMatch(/^\$2[aby]\$/);
+    expect(await verifyRecoveryCode(code, legacy)).toBe(true);
+    expect(await verifyRecoveryCode("wrongcode", legacy)).toBe(false);
+  });
+
+  it("rejects hashes with unknown prefixes without throwing", async () => {
+    const [code] = generateRecoveryCodes(1);
+    expect(await verifyRecoveryCode(code, "plaintext-garbage")).toBe(false);
+    expect(await verifyRecoveryCode(code, "sha256:deadbeef")).toBe(false);
+    expect(await verifyRecoveryCode(code, "$pbkdf2-sha256$29000$abc")).toBe(false);
+    expect(await verifyRecoveryCode(code, "")).toBe(false);
   });
 });
 

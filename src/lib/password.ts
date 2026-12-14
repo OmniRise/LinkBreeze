@@ -11,7 +11,10 @@
  * Argon2id by the caller (see loginAction).
  */
 import { hash as argon2Hash, verify as argon2Verify } from "@node-rs/argon2";
-import * as bcrypt from "bcryptjs";
+// Legacy-bcrypt verification only — the Rust napi binding replaced pure-JS
+// bcryptjs (same family as @node-rs/argon2). `compare` is an alias of verify;
+// it accepts every legacy prefix ($2a$/$2b$/$2y$/embedded $2x$).
+import { compare as bcryptCompare } from "@node-rs/bcrypt";
 
 /**
  * OWASP-recommended Argon2id parameters (19 MiB memory, 2 iterations,
@@ -55,7 +58,7 @@ export async function verifyPassword(
     return argon2Verify(hash, password);
   }
   if (isLegacyBcryptHash(hash)) {
-    return bcrypt.compare(password, hash);
+    return bcryptCompare(password, hash);
   }
   return false;
 }

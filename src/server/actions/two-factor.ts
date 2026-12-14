@@ -17,6 +17,7 @@ import {
   verifyTrustToken,
 } from "@/lib/two-factor";
 import { verifyPendingToken } from "@/lib/totp-pending";
+import { isLegacyBcryptHash } from "@/lib/password";
 import {
   getUserByUsername,
   getUserById,
@@ -94,8 +95,13 @@ const totpStepSchema = z.object({
   pending: z.string().min(1),
   code: z.string().min(6).max(16),
   trust: z
+    // nullish, not optional: an UNCHECKED "trust this device" checkbox is
+    // omitted from the FormData entirely, so formData.get() returns null —
+    // .optional() (undefined only) rejected it and every no-trust login died
+    // at validation with "Invalid authentication code." before any code was
+    // even checked.
     .string()
-    .optional()
+    .nullish()
     .transform((v) => v === "on" || v === "true"),
 });
 
@@ -168,7 +174,21 @@ export async function verifyLoginTotp(formData: FormData): Promise<ActionResult>
         }
       }
       if (usedRecoveryIndex >= 0) {
-        hashes.splice(usedRecoveryIndex, 1);
+        // Lazy upgrade: a code that just verified against a legacy bcrypt
+        // hash is re-hashed with Argon2id in the write below (same pattern
+        // as loginAction's password re-hash). Best-effort — an upgrade
+        // failure must never fail the login itself.
+        let upgraded: string | null = null;
+        const usedHash = hashes[usedRecoveryIndex];
+        if (isLegacyBcryptHash(usedHash)) {
+          try {
+            upgraded = await hashRecoveryCode(code.toLowerCase());
+          } catch (err) {
+            logError("verifyLoginTotp:recoveryUpgrade", err, { userId: user.id });
+          }
+        }
+        if (upgraded) hashes.splice(usedRecoveryIndex, 1, upgraded);
+        else hashes.splice(usedRecoveryIndex, 1);
         await setUserTotp(user.id, {
           totpSecret: user.totpSecret,
           totpEnabled: true,
