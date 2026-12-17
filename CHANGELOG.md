@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- **Dependency updates (#155)** — merged the Dependabot minor-and-patch group: linkpeek 3.2.1 → 3.6.7, lucide-react 1.87.0 → 1.90.0, motion 15.0.1 → 15.0.2, `next` + `eslint-config-next` 16.5.0 → 16.5.1, next-intl 4.16.3 → 4.17.2, passkit-generator 3.7.0 → 3.7.1, shadcn 4.24.0 → 4.24.1, `@playwright/test` + `playwright-core` 1.65.2 → 1.66.0, and `@types/node` 26.6.11 → 26.6.12. All CI build and Lighthouse jobs green, with no lockfile downgrades. The linkpeek jump carries the December security-review fixes for the link preview pipeline: content-type sniffing and body-chunk merging are now bounded, so a server dribbling out 1-byte chunks can no longer pin the event loop or balloon memory, malformed response status lines and headers fail closed instead of hanging the fetch, and a quadratic ReDoS in trailing-dot host stripping is gone.
+- **Security lint presets (#154, contributed by @ofri-peretz)** — the lint gate now runs two security-focused ESLint presets over `src/**`: eslint-plugin-node-security (31 rules covering command injection, unsafe file access and zip slip, weak hashes and ciphers, SSRF and buffer misuse, the bug classes that matter for backup/restore, image uploads and the link preview fetcher) and eslint-plugin-drizzle-security (values interpolated into `sql.raw()` or string-built `sql` fragments, the one way to get SQL injection past Drizzle's parameter binding). `scripts/` and `e2e/` are deliberately out of scope: the locale audit script and the mock OIDC IdP are local tooling where findings would be noise. Both plugins are MIT, published with SLSA provenance, and land as dev dependencies only. Verified with a local lint run: exit 0 with no new errors or warnings, all 32 plugin rules confirmed active on server code, and CI build and Lighthouse green.
+
 ## [1.6.5] - 2026-12-12
 
 ### Added
