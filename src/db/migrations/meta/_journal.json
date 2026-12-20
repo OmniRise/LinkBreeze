@@ -344,6 +344,13 @@
       "when": 1972800000000,
       "tag": "0049_cta_slug_map",
       "breakpoints": true
+    },
+    {
+      "idx": 49,
+      "version": "6",
+      "when": 1972886400000,
+      "tag": "0060_cta_slug_map_backfill",
+      "breakpoints": true
     }
   ]
 }
