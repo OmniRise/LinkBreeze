@@ -33,6 +33,8 @@ jobs:
       # privatized: scripts/ is local-only (gitignored) — step removed
       # - run: bun scripts/locale-audit.mjs
       # The suite's worker setup is incompatible with bun's threads pool —
-      # the forks pool is required under bun.
-      - run: bun run test --pool=forks
+      # the forks pool is required under bun. `--bun` forces the vitest bin
+      # (node shebang) to run under bun itself: without it the CLI and every
+      # fork worker are node, and `bun:sqlite` fails to resolve.
+      - run: bun --bun run test --pool=forks
       - run: bun run build
