@@ -309,6 +309,10 @@ export async function createLink(formData: FormData): Promise<ActionResult> {
     // Multi-CTA list (JSON) — tri-state on update: absent keeps the column.
     ctaConfig: formData.has("ctaConfig") ? String(formData.get("ctaConfig")) : undefined,
     // Custom vCard raw fields — encoded canonically below (create path).
+    // vcardData (block rows JSON) MUST ride along: without it the create
+    // path silently falls back to the legacy scalar fields the dialog no
+    // longer renders, dropping every row + the card photo (#149 follow-up).
+    vcardData: formData.has("vcardData") ? String(formData.get("vcardData")) : undefined,
     vcardOrganization: formData.get("vcardOrganization") || undefined,
     vcardJobTitle: formData.get("vcardJobTitle") || undefined,
     vcardEmail: formData.get("vcardEmail") || undefined,

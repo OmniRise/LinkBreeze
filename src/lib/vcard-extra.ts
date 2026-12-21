@@ -12,6 +12,8 @@ import {
   urlEntrySchema,
   socialEntrySchema,
   customSectionSchema,
+  deriveSocialPlatform,
+  socialEntryHasContent,
   type VcardLayoutEntry,
 } from "@/lib/vcard-fields";
 
@@ -87,9 +89,21 @@ export function encodeVCardExtra(fields: {
 }): string {
   const extra: VCardExtra = {
     v: 2,
-    // per-entry sanitize: malformed rows drop individually (never throw)
+    // per-entry sanitize: malformed rows drop individually (never throw).
+    // Social rows fill an empty platform from their URL BEFORE the schema
+    // check (the min(1) rule would silently delete them otherwise) and
+    // carry content via url, not value — same contract as the link
+    // config's sanitizeLayout.
     layout: ((fields.layout ?? []).slice(0, 40).map((e) => {
       const n = e as unknown as Record<string, unknown>;
+      if (n.kind === "social") n.platform = deriveSocialPlatform(n);
+      if (n.kind === "section" && Array.isArray(n.items)) {
+        n.items = (n.items as unknown[]).map((it) => {
+          const item = it as Record<string, unknown>;
+          if (item.kind === "social") item.platform = deriveSocialPlatform(item);
+          return item;
+        });
+      }
       for (const k of ["value", "label", "street", "city", "zip", "country", "note", "title", "body", "platform", "url"]) {
         if (typeof n[k] === "string") n[k] = (n[k] as string).trim();
       }
@@ -104,6 +118,7 @@ export function encodeVCardExtra(fields: {
         case "text": return !!n.body.trim();
         case "divider": return true;
         case "address": return !!(n.street ?? "").trim() || !!(n.city ?? "").trim();
+        case "social": return socialEntryHasContent(n);
         default: return !!(n as { value?: string }).value?.trim();
       }
     }) as VCardExtra["layout"]),

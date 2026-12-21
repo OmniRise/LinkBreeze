@@ -153,6 +153,95 @@ describe("parseVCardDataPayload (v4 layout)", () => {
     expect(parseVCardDataPayload("not json")).toBeNull();
     expect(parseVCardDataPayload("[1]")).toBeNull();
   });
+
+  it("keeps photoUrl in every payload branch", () => {
+    const photo = "https://example.com/me.jpg";
+    // layout branch
+    const layoutPayload = parseVCardDataPayload(
+      JSON.stringify({ photoUrl: photo, layout: [{ kind: "divider" }] }),
+    );
+    expect(layoutPayload?.photoUrl).toBe(photo);
+    // scalar branch (no layout, no arrays)
+    const scalarPayload = parseVCardDataPayload(JSON.stringify({ photoUrl: photo }));
+    expect(scalarPayload?.photoUrl).toBe(photo);
+    // legacy v3 arrays branch
+    const legacyPayload = parseVCardDataPayload(
+      JSON.stringify({ photoUrl: photo, phones: [{ value: "+49 1" }] }),
+    );
+    expect(legacyPayload?.photoUrl).toBe(photo);
+    // over-long URLs truncate to the photoUrlSchema max (clamping contract)
+    const long: string = "https://x.test/" + "a".repeat(600);
+    const clamped = parseVCardDataPayload(JSON.stringify({ photoUrl: long, layout: [] }));
+    expect(clamped?.photoUrl).toHaveLength(500);
+    // the clamped value still passes the stored-config schema on encode
+    const cfg = parseVCardLinkConfig(encodeVCardLinkConfig(clamped!));
+    expect(cfg?.photoUrl).toHaveLength(500);
+  });
+
+  it("keeps birthday/note a dialog save round-trips", () => {
+    const payload = parseVCardDataPayload(
+      JSON.stringify({ birthday: "1990-04-01", note: "call first", layout: [] }),
+    );
+    const cfg = parseVCardLinkConfig(encodeVCardLinkConfig(payload!));
+    expect(cfg?.birthday).toBe("1990-04-01");
+    expect(cfg?.note).toBe("call first");
+  });
+});
+
+describe("social rows survive the save (#149 follow-up)", () => {
+  it("keeps well-formed social rows that carry a url (not a value)", () => {
+    const payload = parseVCardDataPayload(
+      JSON.stringify({
+        layout: [
+          { kind: "social", platform: "", url: " https://instagram.com/acme " },
+          { kind: "social", platform: "", url: "https://github.com/acme" },
+        ],
+      }),
+    );
+    const cfg = parseVCardLinkConfig(encodeVCardLinkConfig(payload!));
+    const socials = cfg?.layout.filter((e) => e.kind === "social") ?? [];
+    // before the fix: payload with 2 social rows -> 0 survive
+    expect(socials).toHaveLength(2);
+  });
+
+  it("derives an empty platform from the URL host; explicit platforms stay", () => {
+    const payload = parseVCardDataPayload(
+      JSON.stringify({
+        layout: [
+          { kind: "social", platform: "", url: "https://instagram.com/acme" },
+          { kind: "social", platform: "  ", url: "https://github.com/acme" },
+          { kind: "social", platform: "My Portfolio", url: "https://acme.works" },
+        ],
+      }),
+    );
+    const cfg = parseVCardLinkConfig(encodeVCardLinkConfig(payload!));
+    const socials = cfg?.layout.filter((e) => e.kind === "social") as Array<{ platform: string; url: string }>;
+    expect(socials.map((s) => s.platform)).toEqual(["Instagram", "GitHub", "My Portfolio"]);
+  });
+
+  it("falls back to the generic 'social' label for unknown hosts", () => {
+    const payload = parseVCardDataPayload(
+      JSON.stringify({ layout: [{ kind: "social", platform: "", url: "https://unknown.example/@acme" }] }),
+    );
+    const cfg = parseVCardLinkConfig(encodeVCardLinkConfig(payload!));
+    expect((cfg?.layout[0] as { platform: string }).platform).toBe("social");
+  });
+
+  it("drops social rows without a url and keeps section socials", () => {
+    const payload = parseVCardDataPayload(
+      JSON.stringify({
+        layout: [
+          { kind: "social", platform: "Instagram", url: "   " },
+          { kind: "section", title: "Elsewhere", items: [{ kind: "social", platform: "", url: "https://tiktok.com/@acme" }] },
+        ],
+      }),
+    );
+    const cfg = parseVCardLinkConfig(encodeVCardLinkConfig(payload!));
+    expect(cfg?.layout.filter((e) => e.kind === "social")).toHaveLength(0);
+    const section = cfg?.layout.find((e) => e.kind === "section") as { items: Array<{ platform: string }> } | undefined;
+    expect(section?.items).toHaveLength(1);
+    expect(section?.items[0]?.platform).toBe("TikTok");
+  });
 });
 
 describe("layoutToArrays (VCF projection)", () => {

@@ -11,6 +11,8 @@ import {
   customSectionSchema,
   vcardLayoutSchema,
   sectionItemSchema,
+  deriveSocialPlatform,
+  socialEntryHasContent,
   type VcardLayoutEntry,
 } from "@/lib/vcard-fields";
 
@@ -155,25 +157,38 @@ function sanitizeLayout(layout: VcardLayoutEntry[]): VcardLayoutEntry[] {
       case "divider": return true; // a bare hairline is valid
       case "address":
         return !!(e.street ?? "").trim() || !!(e.city ?? "").trim();
+      case "social":
+        // socials carry a URL, not a value (a value check dropped every
+        // well-formed social row — #149 follow-up)
+        return socialEntryHasContent(e);
       default:
         return !!(e as { value?: string }).value?.trim();
     }
   };
+  // A social row may arrive with an empty platform (the editor creates it
+  // before a URL is typed) — derive one from the URL BEFORE the schema
+  // check, or the min(1) platform rule silently deletes the row. Generic
+  // so section items keep their narrowed section-item type.
+  const fillPlatform = <T extends VcardLayoutEntry>(e: T): T =>
+    e.kind === "social" ? ({ ...e, platform: deriveSocialPlatform(e) } as T) : e;
   const out: VcardLayoutEntry[] = [];
   for (const entry of layout.slice(0, 40)) {
     if (entry.kind === "section") {
-      const items = entry.items.filter((it) => sectionItemSchema.safeParse(it).success && hasContent(it));
+      const items = entry.items
+        .map(fillPlatform)
+        .filter((it) => sectionItemSchema.safeParse(it).success && hasContent(it));
       if (items.length > 0) {
         out.push({ kind: "section", title: entry.title ?? null, items });
       }
       continue;
     }
-    if (sectionItemSchema.safeParse(entry).success && hasContent(entry)) {
-      const e = entry as Record<string, unknown>;
+    const candidate = fillPlatform(entry);
+    if (sectionItemSchema.safeParse(candidate).success && hasContent(candidate)) {
+      const e = candidate as Record<string, unknown>;
       for (const k of ["value", "label", "street", "city", "zip", "country", "note", "title", "body", "platform", "url"]) {
         if (typeof e[k] === "string") e[k] = (e[k] as string).trim();
       }
-      out.push(entry);
+      out.push(candidate);
     }
   }
   return out;
@@ -319,7 +334,7 @@ export function parseVCardDataPayload(
     ["phones", "emails", "addresses", "urls", "socials"].some((k) => Array.isArray(o[k])) ||
     Array.isArray(o.custom);
   if (!hasV3Arrays && !Array.isArray(o.layout)) {
-    return { organization: str(o.organization, 120), jobTitle: str(o.jobTitle, 120), birthday: str(o.birthday, 10), note: str(o.note, 500), layout: [] };
+    return { organization: str(o.organization, 120), jobTitle: str(o.jobTitle, 120), birthday: str(o.birthday, 10), note: str(o.note, 500), photoUrl: str(o.photoUrl, 500), layout: [] };
   }
 
   if (Array.isArray(o.layout)) {
@@ -328,6 +343,7 @@ export function parseVCardDataPayload(
       jobTitle: str(o.jobTitle, 120),
       birthday: str(o.birthday, 10),
       note: str(o.note, 500),
+      photoUrl: str(o.photoUrl, 500),
       layout: o.layout as VcardLayoutEntry[],
     };
   }
@@ -346,7 +362,7 @@ export function parseVCardDataPayload(
     ...arr("urls").map(rowO).filter((r): r is Record<string, unknown> => !!r && typeof r.value === "string" && !!r.value)
       .map((r) => ({ kind: "url" as const, label: typeof r.label === "string" ? r.label : null, value: r.value as string, icon: typeof r.icon === "string" ? r.icon : undefined, iconUrl: typeof r.iconUrl === "string" ? r.iconUrl : undefined })),
     ...arr("socials").map(rowO).filter((r): r is Record<string, unknown> => !!r && typeof r.url === "string" && !!r.url)
-      .map((r) => ({ kind: "social" as const, platform: typeof r.platform === "string" ? r.platform : "social", url: r.url as string, icon: typeof r.icon === "string" ? r.icon : undefined, iconUrl: typeof r.iconUrl === "string" ? r.iconUrl : undefined })),
+      .map((r) => ({ kind: "social" as const, platform: typeof r.platform === "string" && r.platform.trim() ? r.platform : deriveSocialPlatform(r), url: r.url as string, icon: typeof r.icon === "string" ? r.icon : undefined, iconUrl: typeof r.iconUrl === "string" ? r.iconUrl : undefined })),
     ...arr("custom").map(rowO).filter((r): r is Record<string, unknown> => !!r)
       .map((r) =>
         r.kind === "divider"
@@ -361,6 +377,7 @@ export function parseVCardDataPayload(
     jobTitle: str(o.jobTitle, 120),
     birthday: str(o.birthday, 10),
     note: str(o.note, 500),
+    photoUrl: str(o.photoUrl, 500),
     layout,
   };
 }

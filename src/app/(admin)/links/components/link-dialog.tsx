@@ -591,6 +591,9 @@ export function LinkDialog({ open, onOpenChange, editing, pageId, sections = [],
     withUids((storedVCard?.layout ?? []) as Array<Record<string, unknown>>),
   );
   const [vcardPhoto, setVcardPhoto] = React.useState(storedVCard?.photoUrl ?? "");
+  // Surfaced when the card-photo upload fails (the silent no-else swallow
+  // read as "nothing happened" — #149 follow-up).
+  const [vcardPhotoError, setVcardPhotoError] = React.useState<string | null>(null);
   // True when this dialog session restored a saved draft (drives the chip).
   const [draftRestored, setDraftRestored] = React.useState(false);
 
@@ -643,6 +646,7 @@ export function LinkDialog({ open, onOpenChange, editing, pageId, sections = [],
     setVcardJob(storedVCard?.jobTitle ?? "");
     setVcardLayout(withUids((storedVCard?.layout ?? []) as Array<Record<string, unknown>>));
     setVcardPhoto(storedVCard?.photoUrl ?? "");
+    setVcardPhotoError(null);
     setDraftRestored(false);
 
     const had = editing?.type === "url" && hasUTM(editing?.url ?? "");
@@ -1301,7 +1305,14 @@ export function LinkDialog({ open, onOpenChange, editing, pageId, sections = [],
                                   const fd = new FormData();
                                   fd.set("file", file);
                                   const res = await uploadLinkImage(fd);
-                                  if (res.success && res.url) setVcardPhoto(res.url);
+                                  if (res.success && res.url) {
+                                    setVcardPhoto(res.url);
+                                    setVcardPhotoError(null);
+                                  } else if (!res.success) {
+                                    // surface the failure — a swallowed
+                                    // error read as "nothing happened"
+                                    setVcardPhotoError(res.error);
+                                  }
                                 }}
                               />
                             </label>
@@ -1322,6 +1333,11 @@ export function LinkDialog({ open, onOpenChange, editing, pageId, sections = [],
                         <p className="mt-1 text-xs text-muted-foreground">
                           {t("vcardPhotoHint")}
                         </p>
+                        {vcardPhotoError ? (
+                          <p role="alert" className="mt-1 text-xs text-destructive">
+                            {vcardPhotoError}
+                          </p>
+                        ) : null}
                       </div>
                       <FormField label={t("vcardFieldOrg")} htmlFor="vcardOrganization">
                         <Input
@@ -1350,6 +1366,11 @@ export function LinkDialog({ open, onOpenChange, editing, pageId, sections = [],
                           v: 4,
                           organization: vcardOrg.trim() || null,
                           jobTitle: vcardJob.trim() || null,
+                          // birthday/note have no inputs on this dialog —
+                          // round-trip the stored values so a save keeps
+                          // them instead of force-nulling the card.
+                          birthday: storedVCard?.birthday ?? null,
+                          note: storedVCard?.note ?? null,
                           photoUrl: vcardPhoto.trim() || null,
                           layout: stripUids(vcardLayout),
                         })}

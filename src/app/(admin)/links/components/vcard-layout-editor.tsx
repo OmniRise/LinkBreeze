@@ -29,7 +29,7 @@ import { MarkdownEditor } from "@/components/admin/markdown-editor";
 import { uploadVcardRowIcon } from "@/server/actions/uploads";
 import { isLucideIconName } from "@/lib/icon-registry";
 import { LucideIcon } from "@/components/public/LucideIcon";
-import { getSocialIconSvg, detectPlatform } from "@/lib/social-icons";
+import { getSocialIconSvg, detectPlatform, getPlatformLabel } from "@/lib/social-icons";
 
 /**
  * vCard layout editor (2.2) — ONE drag & drop list (dnd-kit, same pattern
@@ -317,16 +317,29 @@ function NodeRow({
   const chipIconUrl = (node as { iconUrl?: string }).iconUrl;
   const kindLabel = t(KIND_LABEL_KEY[node.kind] as Parameters<typeof t>[0]);
 
-  const labelInput = (
-    <input
-      className={SMALL_INPUT}
-      value={node.kind === "divider" ? (node.label ?? "") : (node as { label?: string }).label ?? ""}
-      onChange={(e) => patch(node.kind === "divider" ? { label: e.target.value } : { label: e.target.value })}
-      maxLength={node.kind === "divider" ? 60 : 60}
-      placeholder={t("vcardLabelOptional")}
-      aria-label={t("vcardLabelOptional")}
-    />
-  );
+  const labelInput =
+    node.kind === "social" ? (
+      // Social rows have NO label key in the stored schema — their free
+      // text input edits the PLATFORM label (rendered above the URL on
+      // the card). Left empty, the save derives it from the URL host.
+      <input
+        className={SMALL_INPUT}
+        value={node.platform}
+        onChange={(e) => patch({ platform: e.target.value })}
+        maxLength={40}
+        placeholder={t("vcardPlatform")}
+        aria-label={t("vcardPlatform")}
+      />
+    ) : (
+      <input
+        className={SMALL_INPUT}
+        value={node.kind === "divider" ? (node.label ?? "") : (node as { label?: string }).label ?? ""}
+        onChange={(e) => patch({ label: e.target.value })}
+        maxLength={60}
+        placeholder={t("vcardLabelOptional")}
+        aria-label={t("vcardLabelOptional")}
+      />
+    );
 
   return (
     <div
@@ -444,7 +457,27 @@ function NodeRow({
           <input className={SMALL_INPUT} value={node.value} onChange={(e) => patch({ value: e.target.value })} maxLength={500} type="url" placeholder="https://" aria-label={t("vcardFieldUrl")} />
         ) : null}
         {node.kind === "social" ? (
-          <input className={SMALL_INPUT} value={node.url} onChange={(e) => patch({ url: e.target.value })} maxLength={500} type="url" placeholder="https://instagram.com/..." aria-label={t("vcardFieldSocial")} />
+          <input
+            className={SMALL_INPUT}
+            value={node.url}
+            onChange={(e) => {
+              const url = e.target.value;
+              // Auto-fill the platform label as soon as the URL matches a
+              // known host — only while it is still untouched; an explicit
+              // label the operator typed is never overwritten. Unknown
+              // hosts stay empty here; the save derives a fallback.
+              const next: Record<string, unknown> = { url };
+              if (!node.platform.trim()) {
+                const detected = detectPlatform(url.trim());
+                if (detected) next.platform = getPlatformLabel(detected);
+              }
+              patch(next);
+            }}
+            maxLength={500}
+            type="url"
+            placeholder="https://instagram.com/..."
+            aria-label={t("vcardFieldSocial")}
+          />
         ) : null}
         {node.kind === "text" ? (
           <div aria-label={t("vcardTextBody")}>
@@ -682,20 +715,49 @@ export function VcardLayoutEditor({ layout, onChange }: VcardLayoutEditorProps) 
     const overIndexInContainer = overContainer.findIndex((n) => n.uid === overUid);
 
     if (activeIndexInContainer === -1) {
-      // moving from another container into this one
-      const node = layout.find((n) => n.uid === activeUid);
+      // Cross-container move. The active node can live at the ROOT or
+      // inside ANOTHER section — the recovery lookup used to search only
+      // top-level nodes, so dragging an item OUT of a section was a
+      // silent no-op (#149 follow-up).
+      const activeAtRoot = layout.some((n) => n.uid === activeUid);
+      const sourceSection = activeAtRoot
+        ? undefined
+        : (layout.find(
+            (n) => n.kind === "section" && n.items.some((it) => it.uid === activeUid),
+          ) as Extract<VcNode, { kind: "section" }> | undefined);
+      const node = activeAtRoot
+        ? layout.find((n) => n.uid === activeUid)
+        : sourceSection?.items.find((it) => it.uid === activeUid);
       if (!node || node.kind === "section") return;
-      onChange(
-        layout.map((n) => {
-          if (n.uid === activeUid) return null;
-          if (n.kind === "section" && n.uid === overSection?.uid) {
-            const items = [...n.items];
-            items.splice(overIndexInContainer + 1, 0, node);
-            return { ...n, items };
-          }
-          return n;
-        }).filter((n): n is VcNode => !!n),
-      );
+
+      // 1. remove from the source container
+      const without: VcNode[] = activeAtRoot
+        ? layout.filter((n) => n.uid !== activeUid)
+        : layout.map((n) =>
+            n.kind === "section" && n.uid === sourceSection?.uid
+              ? { ...n, items: n.items.filter((it) => it.uid !== activeUid) }
+              : n,
+          );
+
+      // 2. insert into the target container after the over node
+      //    (overIndexInContainer is relative to a container that does not
+      //    hold the active node, so it stays valid here)
+      if (overContainer === layout) {
+        const next = [...without];
+        next.splice(overIndexInContainer + 1, 0, node);
+        onChange(next);
+      } else if (overSection) {
+        onChange(
+          without.map((n) => {
+            if (n.kind === "section" && n.uid === overSection.uid) {
+              const items = [...n.items];
+              items.splice(overIndexInContainer + 1, 0, node);
+              return { ...n, items };
+            }
+            return n;
+          }),
+        );
+      }
       return;
     }
 

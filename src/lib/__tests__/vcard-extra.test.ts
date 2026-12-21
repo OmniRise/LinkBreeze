@@ -58,6 +58,23 @@ describe("encodeVCardExtra", () => {
     expect(cfg?.layout.map((e) => e.kind)).toEqual(["phone", "url"]);
     expect(cfg?.layout[0]).toMatchObject({ value: "+49 1", type: "work" });
   });
+
+  it("keeps social rows (url is their content) and derives empty platforms", () => {
+    // Before the #149 follow-up, social rows failed the value-based
+    // hasContent check AND the min(1) platform rule and were ALL dropped.
+    const cfg = parseVCardExtra(
+      encodeVCardExtra({
+        layout: [
+          { kind: "social", platform: "", url: " https://instagram.com/acme " },
+          { kind: "social", platform: "My Site", url: "https://acme.works" },
+          { kind: "social", platform: "Ghost", url: "  " },
+        ],
+      } as never),
+    );
+    expect(cfg?.layout).toHaveLength(2);
+    expect(cfg?.layout[0]).toMatchObject({ platform: "Instagram", url: "https://instagram.com/acme" });
+    expect(cfg?.layout[1]).toMatchObject({ platform: "My Site" });
+  });
 });
 
 describe("parseVCardExtraPayload", () => {

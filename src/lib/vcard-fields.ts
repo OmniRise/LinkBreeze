@@ -43,6 +43,7 @@ export const VCARD_BLOCK_LIMITS = {
 } as const;
 
 import { z } from "zod";
+import { detectPlatform, getPlatformLabel } from "@/lib/social-icons";
 
 const labelSchema = z.string().max(60).nullable();
 
@@ -97,6 +98,30 @@ export const socialEntrySchema = z.object({
   url: z.string().min(1).max(500),
   icon: iconSchema,
 });
+
+/**
+ * Derive a social row's platform label from its URL. An empty/missing
+ * platform is a valid editor state (the row is created before a URL is
+ * typed) — the row must survive the save with a usable label, not be
+ * silently dropped by the min(1) schema. Known hosts get their display
+ * name ("Instagram"), anything else degrades to the generic "social".
+ * Returns the EXISTING platform untouched when one is already set.
+ */
+export function deriveSocialPlatform(
+  entry: { platform?: unknown; url?: unknown },
+): string {
+  if (typeof entry.platform === "string" && entry.platform.trim()) {
+    return entry.platform.trim().slice(0, 40);
+  }
+  const url = typeof entry.url === "string" ? entry.url.trim() : "";
+  const detected = url ? detectPlatform(url) : null;
+  return detected ? getPlatformLabel(detected) : "social";
+}
+
+/** True when a social layout entry carries content (its URL). */
+export function socialEntryHasContent(entry: { url?: unknown }): boolean {
+  return typeof entry.url === "string" && !!entry.url.trim();
+}
 
 /**
  * Modal-only structure blocks (vCard 2.1): NEVER emitted into the VCF
