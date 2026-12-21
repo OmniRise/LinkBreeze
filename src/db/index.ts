@@ -21,6 +21,11 @@ const sqlite = new Database(dbPath);
 sqlite.exec("PRAGMA journal_mode = WAL");
 sqlite.exec("PRAGMA foreign_keys = ON");
 sqlite.exec("PRAGMA busy_timeout = 5000");
+// better-sqlite3 ships SQLite compiled with WAL-synchronous=NORMAL as a build
+// default; bun:sqlite embeds stock SQLite (FULL). Match the default every node
+// install has been running with, or every autocommit write pays an fsync
+// (~290 writes/s vs ~12k/s on this hardware).
+sqlite.exec("PRAGMA synchronous = NORMAL");
 
 export const db = drizzle(sqlite, { schema });
 export { sqlite };
