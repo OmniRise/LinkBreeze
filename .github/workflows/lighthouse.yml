@@ -17,11 +17,11 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
+      - uses: oven-sh/setup-bun@v2
         with:
-          node-version: 22
+          bun-version: 1.4.5
 
-      - run: npm ci
+      - run: bun install --frozen-lockfile
 
       # Use webpack (not Turbopack) for the Lighthouse build. Turbopack in
       # Next.js 16 intermittently fails to fetch Google Font woff2 files from
@@ -33,10 +33,9 @@ jobs:
         env:
           SECRET_KEY: "ci-lighthouse-secret-key-not-for-production"
           DATABASE_PATH: "/tmp/lighthouse-linkbreeze.db"
-          NODE_OPTIONS: "--max-old-space-size=4096"
         run: |
           for i in 1 2 3; do
-            npx next build --webpack && break || {
+            bun run build --webpack && break || {
               if [ $i -eq 3 ]; then
                 echo "Build failed after 3 attempts"
                 exit 1
@@ -60,14 +59,14 @@ jobs:
           cp -r .next/static "$STANDALONE_DIR/.next/static"
           cp -r public "$STANDALONE_DIR/public"
           cd "$STANDALONE_DIR"
-          node server.js &
+          bun server.js &
           cd "$GITHUB_WORKSPACE"
           # Fresh DB: no users yet, so /setup is the first-run page (200).
           # Reaching it also proves boot migrations have finished.
           npx wait-on http://localhost:3000/setup --timeout 60000
           # Give the default page real content so Lighthouse audits a
           # realistic public page, not an empty one.
-          node -e "const Database=require('better-sqlite3');new Database(process.env.DATABASE_PATH).prepare('UPDATE pages SET title=?, bio=?').run('Lighthouse Test','Test page for Lighthouse CI');console.log('[lighthouse] page content seeded')"
+          bun -e "const {Database}=require('bun:sqlite');new Database(process.env.DATABASE_PATH).prepare('UPDATE pages SET title=?, bio=?').run('Lighthouse Test','Test page for Lighthouse CI');console.log('[lighthouse] page content seeded')"
           # Create the bootstrap admin through the app's own first-run API;
           # afterwards / serves the default public page (307 -> /u).
           curl -sf -X POST http://localhost:3000/api/setup \

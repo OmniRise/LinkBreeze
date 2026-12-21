@@ -14,20 +14,25 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
+      # Bun is the runtime (v2.0 platform switch): bun:sqlite driver, bun.lock.
+      # Keep this version in sync with the bun.lock generator noted in the
+      # Dockerfile (oven/bun:1-alpine ships 1.4.x).
+      - uses: oven-sh/setup-bun@v2
         with:
-          node-version: 22
-      - run: npm ci
+          bun-version: 1.4.5
+      - run: bun install --frozen-lockfile
       # privatized: scripts/ is local-only (gitignored) — step removed
-      # - run: node scripts/check-changelog.mjs
-      - run: npm run lint
-      - run: npx tsc --noEmit --skipLibCheck
+      # - run: bun scripts/check-changelog.mjs
+      - run: bun run lint
+      - run: bun x tsc --noEmit --skipLibCheck
       # Locale gates: catch a forgotten/unsynced key or a broken placeholder in
       # ANY of the 10 locales (tsc covers key parity only; i18n:check covers the
       # sync hash; locale-audit covers placeholder + untranslated parity that
       # neither tsc nor the hash gate sees).
-      - run: npm run i18n:check
+      - run: bun run i18n:check
       # privatized: scripts/ is local-only (gitignored) — step removed
-      # - run: node scripts/locale-audit.mjs
-      - run: npm run test
-      - run: npm run build
+      # - run: bun scripts/locale-audit.mjs
+      # The suite's worker setup is incompatible with bun's threads pool —
+      # the forks pool is required under bun.
+      - run: bun run test --pool=forks
+      - run: bun run build
