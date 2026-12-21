@@ -9,7 +9,8 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import "./integration-setup";
 import { db, seedLink } from "./integration-setup";
 import { recordClick, updateSetting, getLink, getLinkStats } from "@/server/queries";
-import { analyticsClicks, links } from "@/db/schema";
+import { analyticsClicks, blocks } from "@/db/schema";
+import { LINK_FAMILY_BLOCK_TYPES } from "@/server/blocks";
 import { runAbAutoPromoteScan, maybeAutoPromoteAbTests, _resetAbAutoPromoteThrottle, AB_AUTO_PROMOTE_SETTING } from "@/server/ab-auto-promote";
 import { parseAbConfig, serializeAbConfig, autoPromotableWinner, AB_AUTO_PROMOTE_MIN_CLICKS, type AbConfig } from "@/lib/ab-test";
 import { readFileSync } from "node:fs";
@@ -59,11 +60,11 @@ async function clickVariants(linkId: number, a: number, b: number) {
 beforeEach(async () => {
   _resetAbAutoPromoteThrottle();
   await updateSetting(AB_AUTO_PROMOTE_SETTING, "off");
-  // The sql.js DB is shared across tests in this file: wipe links + clicks
-  // so each case starts from a clean slate (test 1's link otherwise gets
-  // promoted during test 2's scan — caught by "promotes B" seeing 2).
+  // The sql.js DB is shared across tests in this file: wipe link blocks +
+  // clicks so each case starts from a clean slate (test 1's link otherwise
+  // gets promoted during test 2's scan — caught by "promotes B" seeing 2).
   await db.delete(analyticsClicks);
-  await db.delete(links);
+  await db.delete(blocks);
 });
 
 describe("auto-promotion scanner (#81 E.1)", () => {
@@ -415,10 +416,17 @@ describe("auto-promotion scanner (#81 E.1)", () => {
     const bare = [seedLink({ url: "https://example.com/bare-0" }), seedLink({ url: "https://example.com/bare-1" })];
     expect(i).toBe(96);
 
+    // Mirror of the scanner's prefilter (ab-auto-promote.ts): link-family
+    // blocks whose content_json abConfig says "running" (0061).
     const matched = db
-      .select({ id: links.id })
-      .from(links)
-      .where(sql`${links.abConfig} LIKE '%\"status\":\"running\"%'`)
+      .select({ id: blocks.id })
+      .from(blocks)
+      .where(
+        and(
+          inArray(blocks.type, [...LINK_FAMILY_BLOCK_TYPES]),
+          sql`coalesce(json_extract(${blocks.contentJson}, '$.abConfig'), '') LIKE '%\"status\":\"running\"%'`,
+        ),
+      )
       .all()
       .map((r) => r.id);
     expect(matched.sort((a, b) => a - b)).toEqual(expected.sort((a, b) => a - b));

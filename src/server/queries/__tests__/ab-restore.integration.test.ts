@@ -39,7 +39,8 @@ import { db, seedPage, seedLink } from "./integration-setup";
 import { applyBackupPayload, getBackupPayload } from "@/server/backup-restore";
 import { AB_AUTO_PROMOTE_SETTING } from "@/server/ab-auto-promote";
 import { getSetting, updateSetting, recordClick, getLinkStats } from "@/server/queries";
-import { links, analyticsClicks } from "@/db/schema";
+import { blocks, analyticsClicks } from "@/db/schema";
+import { projectBlockToLinkRow } from "@/server/blocks";
 import { eq, sql } from "drizzle-orm";
 import { parseAbConfig, assignVariant, type AbConfig } from "@/lib/ab-test";
 import { getVisitorHash } from "@/lib/visitor";
@@ -88,8 +89,9 @@ async function restoreWith(links_: unknown[]) {
 }
 
 async function restoredConfig(id: number): Promise<AbConfig | null> {
-  const rows = await db.select().from(links).where(eq(links.id, id));
-  return parseAbConfig(rows[0]?.abConfig ?? null);
+  // 0061: ab_config rides content_json — read the block through the projection.
+  const rows = await db.select().from(blocks).where(eq(blocks.id, id));
+  return rows[0] ? parseAbConfig(projectBlockToLinkRow(rows[0]).abConfig ?? null) : null;
 }
 
 describe("[integration] A/B config restore sanitization (#81)", () => {
@@ -124,8 +126,8 @@ describe("[integration] A/B config restore sanitization (#81)", () => {
     expect(res.success).toBe(true);
     expect(await restoredConfig(501)).toBeNull();
     // The link itself survives — only the config is dropped.
-    const rows = await db.select().from(links).where(eq(links.id, 501));
-    expect(rows[0].url).toBe("https://example.com/a");
+    const rows = await db.select().from(blocks).where(eq(blocks.id, 501));
+    expect(projectBlockToLinkRow(rows[0]).url).toBe("https://example.com/a");
   });
 
   it("drops a data: variant B to null", async () => {
@@ -334,9 +336,10 @@ describe("[integration] A/B config restore sanitization (#81)", () => {
     expect(kv?.value).toBe("on");
 
     const inPayload = payload.links.find((l) => l.id === link.id)?.abConfig ?? null;
-    const live = db.select({ abConfig: links.abConfig }).from(links).where(eq(links.id, link.id)).get();
+    const liveBlock = db.select().from(blocks).where(eq(blocks.id, link.id)).get();
+    const live = liveBlock ? projectBlockToLinkRow(liveBlock).abConfig : null;
     expect(inPayload).toBe(stored); // verbatim, window + winner intact
-    expect(inPayload).toBe(live?.abConfig ?? null); // payload == live row, byte-for-byte
+    expect(inPayload).toBe(live); // payload == live row, byte-for-byte
     await updateSetting(AB_AUTO_PROMOTE_SETTING, "off"); // do not leak into later tests
   });
 

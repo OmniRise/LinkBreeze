@@ -6,7 +6,9 @@ import {
   profile,
   pages,
   links,
+  blocks,
   linkSections,
+  linkTags,
   themes,
   customFonts,
   analyticsPageviews,
@@ -18,6 +20,14 @@ import {
   oidcStates,
   invites,
 } from "@/db/schema";
+import {
+  blockTypeForLinkKind,
+  linkInsertToContent,
+  mergeContentJson,
+  projectBlockToLinkRow,
+  splitLinkPayload,
+  LINK_FAMILY_BLOCK_TYPES,
+} from "@/server/blocks";
 import { resolveCapabilities, type RoleCapabilities } from "@/lib/ownership";
 import { parseCtaConfig } from "@/lib/cta-config";
 import { normalizeSlug } from "@/lib/link-slug";
@@ -40,6 +50,7 @@ import {
   isNotNull,
   inArray,
   ne,
+  not,
   sql,
 } from "drizzle-orm";
 
@@ -289,14 +300,29 @@ export async function deletePage(id: number, wipe = false): Promise<void> {
 
   db.transaction((tx) => {
     if (wipe) {
-      // Hard delete: links (their click analytics cascade), sections, then the page.
-      tx.delete(links).where(eq(links.pageId, id)).run();
+      // Hard delete: blocks (with their dependents — the explicit clicks/
+      // tags/slug-map deletes double as cleanup for orphan rows on pre-FK
+      // databases; on rebuilt schemas the blocks FK cascades cover them),
+      // sections, then the page.
+      tx.delete(analyticsClicks).where(sql`${analyticsClicks.linkId} IN (SELECT id FROM blocks WHERE page_id = ${id})`).run();
+      tx.delete(linkTags).where(sql`${linkTags.linkId} IN (SELECT id FROM blocks WHERE page_id = ${id})`).run();
+      tx.delete(ctaSlugMap).where(sql`${ctaSlugMap.linkId} IN (SELECT id FROM blocks WHERE page_id = ${id})`).run();
+      tx.delete(blocks).where(eq(blocks.pageId, id)).run();
     } else {
-      // Keep mode: move links to the default page (sections don't transfer).
+      // Keep mode: link-family blocks move to the default page (sections
+      // don't transfer). Form and section-header blocks die here, matching
+      // the forms/sections rows that cascade away with the page — a moved
+      // form block would point at a deleted forms row.
       // The default page always exists (schema invariant), so assert it.
       const def = tx.select({ id: pages.id }).from(pages).where(eq(pages.isDefault, true)).limit(1).get();
       if (!def) throw new Error("No default page found to move links to");
-      tx.update(links).set({ pageId: def.id, sectionId: null }).where(eq(links.pageId, id)).run();
+      tx.update(blocks)
+        .set({ pageId: def.id, sectionId: null })
+        .where(and(eq(blocks.pageId, id), inArray(blocks.type, [...LINK_FAMILY_BLOCK_TYPES])))
+        .run();
+      tx.delete(blocks)
+        .where(and(eq(blocks.pageId, id), not(inArray(blocks.type, [...LINK_FAMILY_BLOCK_TYPES]))))
+        .run();
     }
     // Clear pageId on analytics rows (keep historical data, disassociate page).
     tx.update(analyticsPageviews).set({ pageId: null }).where(eq(analyticsPageviews.pageId, id)).run();
@@ -315,38 +341,47 @@ export async function reorderPages(orderedIds: number[]): Promise<void> {
 }
 
 // ─── Links ────────────────────────────────────────────────────────────────────
+// Since the block system foundation (0061) these read link-family BLOCKS
+// (link | embed | divider | calendar) and project them back to the legacy
+// LinkRow shape via src/server/blocks.ts. Every caller — admin UI, REST v1,
+// public render — keeps the exact pre-blocks shape.
 
 const nowExpr = sql`datetime('now')`;
 
 export async function getActiveLinks(pageId?: number): Promise<LinkRow[]> {
   const conditions = [
-    eq(links.isActive, true),
-    or(isNull(links.scheduleStart), lt(links.scheduleStart, nowExpr)),
-    or(isNull(links.scheduleEnd), gt(links.scheduleEnd, nowExpr)),
+    eq(blocks.isActive, true),
+    or(isNull(blocks.scheduleStart), lt(blocks.scheduleStart, nowExpr)),
+    or(isNull(blocks.scheduleEnd), gt(blocks.scheduleEnd, nowExpr)),
+    inArray(blocks.type, [...LINK_FAMILY_BLOCK_TYPES]),
   ];
   if (pageId !== undefined) {
-    conditions.push(eq(links.pageId, pageId));
+    conditions.push(eq(blocks.pageId, pageId));
   }
   const rows = await db
     .select()
-    .from(links)
+    .from(blocks)
     .where(and(...conditions))
-    .orderBy(asc(links.orderIndex), asc(links.id));
-  return rows;
+    .orderBy(asc(blocks.orderIndex), asc(blocks.id));
+  return rows.map(projectBlockToLinkRow);
 }
 
 export async function getAllLinks(pageId?: number): Promise<LinkRow[]> {
+  const familyFilter = inArray(blocks.type, [...LINK_FAMILY_BLOCK_TYPES]);
   if (pageId !== undefined) {
-    return db
+    const rows = await db
       .select()
-      .from(links)
-      .where(eq(links.pageId, pageId))
-      .orderBy(asc(links.orderIndex), asc(links.id));
+      .from(blocks)
+      .where(and(eq(blocks.pageId, pageId), familyFilter))
+      .orderBy(asc(blocks.orderIndex), asc(blocks.id));
+    return rows.map(projectBlockToLinkRow);
   }
-  return db
+  const rows = await db
     .select()
-    .from(links)
-    .orderBy(asc(links.orderIndex), asc(links.id));
+    .from(blocks)
+    .where(familyFilter)
+    .orderBy(asc(blocks.orderIndex), asc(blocks.id));
+  return rows.map(projectBlockToLinkRow);
 }
 
 /**
@@ -360,24 +395,31 @@ export async function listLinksKeyset(opts: {
   after?: { orderIndex: number; id: number };
 }): Promise<LinkRow[]> {
   const { limit, after } = opts;
+  const familyFilter = inArray(blocks.type, [...LINK_FAMILY_BLOCK_TYPES]);
   if (after) {
-    return db
+    const rows = await db
       .select()
-      .from(links)
+      .from(blocks)
       .where(
-        or(
-          gt(links.orderIndex, after.orderIndex),
-          and(eq(links.orderIndex, after.orderIndex), gt(links.id, after.id)),
+        and(
+          familyFilter,
+          or(
+            gt(blocks.orderIndex, after.orderIndex),
+            and(eq(blocks.orderIndex, after.orderIndex), gt(blocks.id, after.id)),
+          ),
         ),
       )
-      .orderBy(asc(links.orderIndex), asc(links.id))
+      .orderBy(asc(blocks.orderIndex), asc(blocks.id))
       .limit(limit);
+    return rows.map(projectBlockToLinkRow);
   }
-  return db
+  const rows = await db
     .select()
-    .from(links)
-    .orderBy(asc(links.orderIndex), asc(links.id))
+    .from(blocks)
+    .where(familyFilter)
+    .orderBy(asc(blocks.orderIndex), asc(blocks.id))
     .limit(limit);
+  return rows.map(projectBlockToLinkRow);
 }
 
 export async function createLink(
@@ -416,48 +458,31 @@ export async function createLink(
 ): Promise<LinkRow> {
   const targetPageId = data.pageId ?? (await getDefaultPage()).id;
   const maxOrder = await db
-    .select({ m: sql<number>`max(${links.orderIndex})` })
-    .from(links)
-    .where(eq(links.pageId, targetPageId));
+    .select({ m: sql<number>`max(${blocks.orderIndex})` })
+    .from(blocks)
+    .where(and(eq(blocks.pageId, targetPageId), inArray(blocks.type, [...LINK_FAMILY_BLOCK_TYPES])));
   const nextOrder = (maxOrder[0]?.m ?? -1) + 1;
 
+  const kind = data.type ?? "url";
   const created = await db
-    .insert(links)
+    .insert(blocks)
     .values({
-      title: data.title,
-      url: data.url,
       pageId: targetPageId,
-      type: data.type ?? "url",
-      description: data.description ?? null,
-      icon: data.icon ?? null,
-      iconUrl: data.iconUrl ?? null,
-      customIconUrl: data.customIconUrl ?? null,
-      iconMode: data.iconMode ?? "auto",
-      autoIcon: data.autoIcon ?? true,
-      imageUrl: data.imageUrl ?? null,
-      isHighlighted: data.isHighlighted ?? false,
+      type: blockTypeForLinkKind(kind),
+      contentJson: linkInsertToContent(data as unknown as Record<string, unknown>),
+      sectionId: data.sectionId ?? null,
+      orderIndex: nextOrder,
+      zone: "flow",
       isActive: data.isActive ?? true,
       scheduleStart: data.scheduleStart ?? null,
       scheduleEnd: data.scheduleEnd ?? null,
-      ctaScheduleStart: data.ctaScheduleStart ?? null,
-      ctaScheduleEnd: data.ctaScheduleEnd ?? null,
-      ctaConfig: data.ctaConfig ?? null,
-      cardStyle: data.cardStyle ?? "compact",
-      sectionId: data.sectionId ?? null,
-      popupText: data.popupText ?? null,
-      ctaLabel: data.ctaLabel ?? null,
-      popupFooterSource: data.popupFooterSource ?? null,
-      popupFooterText: data.popupFooterText ?? null,
       redirectSlug: data.redirectSlug ?? null,
-      vcardConfig: data.vcardConfig ?? null,
-      calendarConfig: data.calendarConfig ?? null,
       guardianFallback: data.guardianFallback ?? false,
-      orderIndex: nextOrder,
     })
     .returning();
   // Register the new link's button slugs in the /go map (migration 0049).
   await syncCtaSlugMap(created[0].id, data.ctaConfig ?? null);
-  return created[0];
+  return projectBlockToLinkRow(created[0]);
 }
 
 export async function updateLink(
@@ -495,13 +520,40 @@ export async function updateLink(
     >
   >,
 ): Promise<void> {
-  // Single transaction: the link update and the /go slug-map sync commit or
+  // Single transaction: the block update and the /go slug-map sync commit or
   // roll back together (migration 0049). If the UNIQUE backstop on
   // cta_slug_map.slug fires (a concurrent save claimed the same slug between
-  // the caller's pre-check and this write), the link update rolls back too
+  // the caller's pre-check and this write), the update rolls back too
   // and the error surfaces to the caller like any other failure.
   await db.transaction(async (tx) => {
-    await tx.update(links).set(data).where(eq(links.id, id));
+    // Family guard: since 0061 non-link blocks (forms, section headers) share
+    // the id space — an id that is not a link-family block must stay a silent
+    // no-op, exactly like a missing links row was pre-blocks.
+    const existing = await tx
+      .select({ contentJson: blocks.contentJson })
+      .from(blocks)
+      .where(
+        and(
+          eq(blocks.id, id),
+          inArray(blocks.type, [...LINK_FAMILY_BLOCK_TYPES]),
+        ),
+      )
+      .limit(1);
+    if (!existing[0]) return;
+    const { columns, content, kind } = splitLinkPayload(data as unknown as Record<string, unknown>);
+    await tx
+      .update(blocks)
+      .set({
+        ...columns,
+        contentJson: mergeContentJson(existing[0].contentJson, content),
+        ...(kind !== null ? { type: blockTypeForLinkKind(kind) } : {}),
+      })
+      .where(
+        and(
+          eq(blocks.id, id),
+          inArray(blocks.type, [...LINK_FAMILY_BLOCK_TYPES]),
+        ),
+      );
     // /go slug-map sync, atomic with the update (migration 0049). Only
     // ctaConfig write paths carry the key; A/B and activation toggles skip.
     if (data.ctaConfig !== undefined) {
@@ -527,7 +579,7 @@ export async function updateLinkGuardianState(
   },
 ): Promise<void> {
   await db
-    .update(links)
+    .update(blocks)
     .set({
       ...(data.healthStatus !== undefined ? { healthStatus: data.healthStatus } : {}),
       ...(data.healthCheckedAt !== undefined
@@ -542,22 +594,49 @@ export async function updateLinkGuardianState(
         : {}),
       ...(data.certExpiresAt !== undefined ? { certExpiresAt: data.certExpiresAt } : {}),
     })
-    .where(eq(links.id, id));
+    .where(
+      and(eq(blocks.id, id), inArray(blocks.type, [...LINK_FAMILY_BLOCK_TYPES])),
+    );
 }
 
 export async function deleteLink(id: number): Promise<void> {
-  // Delete analytics clicks first so orphaned rows don't linger on
-  // databases created before the FK constraint was added to the schema.
-  await db.delete(analyticsClicks).where(eq(analyticsClicks.linkId, id));
-  await db.delete(links).where(eq(links.id, id)); // cta_slug_map cascades
+  // Family guard: non-link blocks (forms, section headers) share the id
+  // space since 0061 — deleting a link may never strip a form's placement
+  // block or a section's header. Unknown/linkless ids are a silent no-op,
+  // same as pre-blocks. Dependents are removed explicitly (the clicks/
+  // tags/slug-map deletes double as cleanup for orphan rows on pre-FK
+  // databases; on rebuilt schemas the blocks FK cascade would cover them).
+  const target = await db
+    .select({ id: blocks.id })
+    .from(blocks)
+    .where(
+      and(eq(blocks.id, id), inArray(blocks.type, [...LINK_FAMILY_BLOCK_TYPES])),
+    )
+    .limit(1);
+  if (!target[0]) return;
+  db.transaction((tx) => {
+    tx.delete(analyticsClicks).where(eq(analyticsClicks.linkId, id)).run();
+    tx.delete(linkTags).where(eq(linkTags.linkId, id)).run();
+    tx.delete(ctaSlugMap).where(eq(ctaSlugMap.linkId, id)).run();
+    tx.delete(blocks).where(eq(blocks.id, id)).run();
+  });
 }
 
 export async function reorderLinks(orderedIds: number[]): Promise<void> {
   if (orderedIds.length === 0) return;
   // Batch all updates in a single transaction so reorder is atomic and fast.
+  // Family guard keeps stray non-link ids from being repositioned.
   db.transaction((tx) => {
     for (let i = 0; i < orderedIds.length; i++) {
-      tx.update(links).set({ orderIndex: i }).where(eq(links.id, orderedIds[i])).run();
+      tx.update(blocks)
+        .set({ orderIndex: i })
+        .where(
+          and(
+            eq(blocks.id, orderedIds[i]),
+            inArray(blocks.type, [...LINK_FAMILY_BLOCK_TYPES]),
+          ),
+        )
+        .run();
     }
   });
 }
@@ -628,6 +707,23 @@ export async function createSection(
       orderIndex: nextOrder,
     })
     .returning();
+  // The section's header block (block system foundation): order_index -1
+  // inside its own section, exactly what the public adapter synthesizes
+  // today. The link_sections row stays canonical for title/icon/order.
+  // One transaction: a section can never exist without its header block.
+  db.transaction((tx) => {
+    tx.insert(blocks)
+      .values({
+        pageId: created[0].pageId,
+        type: "section_header",
+        contentJson: null,
+        sectionId: created[0].id,
+        orderIndex: -1,
+        zone: "flow",
+        isActive: true,
+      })
+      .run();
+  });
   return created[0];
 }
 
@@ -645,7 +741,17 @@ export async function updateSection(
  */
 export async function deleteSection(id: number): Promise<void> {
   db.transaction((tx) => {
-    tx.update(links).set({ sectionId: null }).where(eq(links.sectionId, id)).run();
+    // Link-family blocks fall back to uncategorized (sectionId -> NULL) —
+    // they are never lost. The section's HEADER block is removed with the
+    // section (the header IS the section's block row). Both explicit:
+    // SQLite does not enforce FKs unless PRAGMA foreign_keys=ON.
+    tx.update(blocks)
+      .set({ sectionId: null })
+      .where(and(eq(blocks.sectionId, id), not(eq(blocks.type, "section_header"))))
+      .run();
+    tx.delete(blocks)
+      .where(and(eq(blocks.sectionId, id), eq(blocks.type, "section_header")))
+      .run();
     tx.delete(linkSections).where(eq(linkSections.id, id)).run();
   });
 }
@@ -684,9 +790,14 @@ export async function reorderPageContent(
         .run();
     }
     for (let i = 0; i < linkOrder.length; i++) {
-      tx.update(links)
+      tx.update(blocks)
         .set({ orderIndex: i, sectionId: linkOrder[i].sectionId })
-        .where(eq(links.id, linkOrder[i].id))
+        .where(
+          and(
+            eq(blocks.id, linkOrder[i].id),
+            inArray(blocks.type, [...LINK_FAMILY_BLOCK_TYPES]),
+          ),
+        )
         .run();
     }
   });
@@ -1492,11 +1603,11 @@ export async function recordClick(
       ctaId,
     }).run();
     // Popup opens are analytics-only: the denormalized counter stays a pure
-    // outbound-click count (#93) so the links table never inflates CTR.
+    // outbound-click count (#93) so the block row never inflates CTR.
     if (eventType === "click") {
-      tx.update(links)
-        .set({ clicksCount: sql`${links.clicksCount} + 1` })
-        .where(eq(links.id, linkId))
+      tx.update(blocks)
+        .set({ clicksCount: sql`${blocks.clicksCount} + 1` })
+        .where(eq(blocks.id, linkId))
         .run();
     }
   });
@@ -1505,9 +1616,9 @@ export async function recordClick(
   await pruneAnalyticsIfDue();
   // #13: milestone webhooks — emit is throw-safe, delivery fire-and-forget.
   const linkRows = await db
-    .select({ pageId: links.pageId })
-    .from(links)
-    .where(eq(links.id, linkId))
+    .select({ pageId: blocks.pageId })
+    .from(blocks)
+    .where(eq(blocks.id, linkId))
     .limit(1);
   if (linkRows[0]) await emitPageMilestones(linkRows[0].pageId);
   // #13: weekly digest gate — throttled, opt-in, no-op without subscribers.
@@ -1570,7 +1681,7 @@ export async function getDashboardStats(
 
   const pageFilter = pageId !== undefined ? eq(analyticsPageviews.pageId, pageId) : undefined;
   const clickPageFilter = pageId !== undefined
-    ? sql`${analyticsClicks.linkId} IN (SELECT ${links.id} FROM ${links} WHERE ${links.pageId} = ${pageId})`
+    ? sql`${analyticsClicks.linkId} IN (SELECT ${blocks.id} FROM ${blocks} WHERE ${blocks.pageId} = ${pageId} AND ${blocks.type} IN ('link', 'embed', 'divider', 'calendar'))`
     : undefined;
   // #93: dashboard click metrics count real outbound clicks only — popup
   // opens (event_type='open') must never inflate CTR or top-links.
@@ -1597,22 +1708,22 @@ export async function getDashboardStats(
   const topLinkQuery = pageId !== undefined
     ? db.select({
         id: analyticsClicks.linkId,
-        title: links.title,
+        title: sql<string>`coalesce(json_extract(${blocks.contentJson}, '$.title'), '')`,
         clicks: sql<number>`count(*)`,
       })
       .from(analyticsClicks)
-      .innerJoin(links, eq(links.id, analyticsClicks.linkId))
-      .where(and(gt(analyticsClicks.createdAt, since), clickOnly, eq(links.pageId, pageId)))
+      .innerJoin(blocks, eq(blocks.id, analyticsClicks.linkId))
+      .where(and(gt(analyticsClicks.createdAt, since), clickOnly, eq(blocks.pageId, pageId)))
       .groupBy(analyticsClicks.linkId)
       .orderBy(desc(sql`count(*)`))
       .limit(5)
     : db.select({
         id: analyticsClicks.linkId,
-        title: links.title,
+        title: sql<string>`coalesce(json_extract(${blocks.contentJson}, '$.title'), '')`,
         clicks: sql<number>`count(*)`,
       })
       .from(analyticsClicks)
-      .innerJoin(links, eq(links.id, analyticsClicks.linkId))
+      .innerJoin(blocks, eq(blocks.id, analyticsClicks.linkId))
       .where(and(gt(analyticsClicks.createdAt, since), clickOnly))
       .groupBy(analyticsClicks.linkId)
       .orderBy(desc(sql`count(*)`))
@@ -1690,7 +1801,7 @@ export async function getPreviousStats(
 
   const pageFilter = pageId !== undefined ? eq(analyticsPageviews.pageId, pageId) : undefined;
   const clickPageFilter = pageId !== undefined
-    ? sql`${analyticsClicks.linkId} IN (SELECT ${links.id} FROM ${links} WHERE ${links.pageId} = ${pageId})`
+    ? sql`${analyticsClicks.linkId} IN (SELECT ${blocks.id} FROM ${blocks} WHERE ${blocks.pageId} = ${pageId} AND ${blocks.type} IN ('link', 'embed', 'divider', 'calendar'))`
     : undefined;
 
   const viewRows = pageFilter
@@ -1770,8 +1881,7 @@ export async function getAnalyticsBreakdown(
 
 /** Per-link drill-down: clicks over time + total + top referrers. */
 export async function getLinkStats(linkId: number, range: AnalyticsRange = "30d"): Promise<LinkStats | null> {
-  const linkRows = await db.select().from(links).where(eq(links.id, linkId)).limit(1);
-  const link = linkRows[0];
+  const link = await getLink(linkId);
   if (!link) return null;
 
   const since = sinceExpr(range);
@@ -1847,8 +1957,14 @@ export async function getLinkStats(linkId: number, range: AnalyticsRange = "30d"
 }
 
 export async function getLink(id: number): Promise<LinkRow | null> {
-  const rows = await db.select().from(links).where(eq(links.id, id)).limit(1);
-  return rows[0] ?? null;
+  const rows = await db.select().from(blocks).where(eq(blocks.id, id)).limit(1);
+  // A numeric /go/<id> ref can technically hit a non-link block (forms and
+  // section headers share the id space since 0061); those never resolve as
+  // links — same 404 semantics the missing-links row had.
+  if (!rows[0] || !(LINK_FAMILY_BLOCK_TYPES as readonly string[]).includes(rows[0].type)) {
+    return null;
+  }
+  return projectBlockToLinkRow(rows[0]);
 }
 
 /**
@@ -1860,9 +1976,9 @@ export async function getLinksByIds(
 ): Promise<{ id: number; pageId: number | null }[]> {
   if (ids.length === 0) return [];
   return db
-    .select({ id: links.id, pageId: links.pageId })
-    .from(links)
-    .where(inArray(links.id, ids));
+    .select({ id: blocks.id, pageId: blocks.pageId })
+    .from(blocks)
+    .where(and(inArray(blocks.id, ids), inArray(blocks.type, [...LINK_FAMILY_BLOCK_TYPES])));
 }
 
 // #96 custom /go/ redirect slugs. A ref is numeric (id form — behavior
@@ -1874,10 +1990,10 @@ export async function getLinkByRef(ref: string): Promise<LinkRow | null> {
   }
   const rows = await db
     .select()
-    .from(links)
-    .where(eq(links.redirectSlug, ref.toLowerCase()))
+    .from(blocks)
+    .where(and(eq(blocks.redirectSlug, ref.toLowerCase()), inArray(blocks.type, [...LINK_FAMILY_BLOCK_TYPES])))
     .limit(1);
-  return rows[0] ?? null;
+  return rows[0] ? projectBlockToLinkRow(rows[0]) : null;
 }
 
 /** True when `slug` is already used (optionally excluding the link being edited). */
@@ -1889,11 +2005,23 @@ export async function isSlugTaken(
   // the edited link's OWN redirect slug is excluded - its button slugs still
   // conflict (a button can never shadow the ref it lives under).
   const rows = await db
-    .select({ id: links.id, redirectSlug: links.redirectSlug, ctaConfig: links.ctaConfig })
-    .from(links);
+    .select({ id: blocks.id, redirectSlug: blocks.redirectSlug, contentJson: blocks.contentJson })
+    .from(blocks)
+    .where(inArray(blocks.type, [...LINK_FAMILY_BLOCK_TYPES]));
   for (const row of rows) {
     if (row.id !== excludeLinkId && row.redirectSlug === slug) return true;
-    if (row.ctaConfig && parseCtaConfig(row.ctaConfig).some((b) => b.slug === slug)) return true;
+    let ctaConfig: string | null = null;
+    if (row.contentJson) {
+      try {
+        const parsed: unknown = JSON.parse(row.contentJson);
+        if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+          ctaConfig = ((parsed as Record<string, unknown>).ctaConfig as string | null) ?? null;
+        }
+      } catch {
+        ctaConfig = null;
+      }
+    }
+    if (ctaConfig && parseCtaConfig(ctaConfig).some((b) => b.slug === slug)) return true;
   }
   return false;
 }
@@ -1909,13 +2037,13 @@ export async function isCtaSlugTaken(
 ): Promise<boolean> {
   const wanted = normalizeSlug(slug);
   if (!wanted) return false;
-  // Link slugs: indexed single-row check on links.redirect_slug. Not excluded
+  // Link slugs: indexed single-row check on blocks.redirect_slug. Not excluded
   // for the own link — a button slug must not equal its own link's
   // redirect_slug either (unchanged behavior).
   const linkHit = await db
-    .select({ id: links.id })
-    .from(links)
-    .where(eq(links.redirectSlug, wanted))
+    .select({ id: blocks.id })
+    .from(blocks)
+    .where(and(eq(blocks.redirectSlug, wanted), inArray(blocks.type, [...LINK_FAMILY_BLOCK_TYPES])))
     .limit(1);
   if (linkHit.length) return true;
   // Button slugs: indexed map lookup, excluding the caller's own rows — a
@@ -1948,16 +2076,16 @@ export async function findCtaButtonBySlug(
     .limit(1);
   if (!hit.length) return null;
   const { linkId, buttonId } = hit[0];
-  const rows = await db.select().from(links).where(eq(links.id, linkId)).limit(1);
-  if (!rows.length) return null;
-  const buttons = parseCtaConfig(rows[0].ctaConfig!);
+  const link = await getLink(linkId);
+  if (!link) return null;
+  const buttons = parseCtaConfig(link.ctaConfig!);
   const index = buttons.findIndex((b) => b.id === buttonId);
   if (index === -1) {
     // Map row points at a button id that no longer exists in the config
     // (hand-edited blob). Fail closed like any other unknown slug.
     return null;
   }
-  return { link: rows[0], index };
+  return { link, index };
 }
 
 // ─── Subscribers (email capture) ──────────────────────────────────────────────

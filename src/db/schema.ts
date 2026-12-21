@@ -1,4 +1,4 @@
-import { sqliteTable, text, integer, real, unique, type AnySQLiteColumn } from "drizzle-orm/sqlite-core";
+import { sqliteTable, text, integer, real, unique, index, type AnySQLiteColumn } from "drizzle-orm/sqlite-core";
 import { sql } from "drizzle-orm";
 
 // ─── Users ─────────────────────────────────────────────
@@ -360,6 +360,76 @@ export const links = sqliteTable("links", {
   createdAt: text("created_at").notNull().default(sql`(datetime('now'))`),
 });
 
+// ─── Blocks (block system foundation, v2 arc) ─────────
+// The polymorphic page-content store: ONE row per public page element
+// (element contract in src/components/public/elements/contract.ts —
+// `type` holds the exact ElementTypeId). Migration 0061 backfills every
+// existing element (links, forms placements, section headers) into blocks;
+// link-family rows KEEP their links.id, so analytics, link tags, the CTA
+// slug map and every printed /go/<id> URL keep resolving untouched.
+//
+// Column split (owner decision, 2026-12 blocks session):
+// - REAL columns: everything a query searches or transactionally writes
+//   (page, position, zone, active, schedule, click counter, guardian
+//   health, redirect_slug UNIQUE — the /go namespace).
+// - content_json: the per-type payload under the link column names it
+//   replaces (title/url/icon*/popup/cta/ab/vcard/calendar). The LinkRow
+//   projection (src/server/blocks.ts) is a pure merge of the two.
+// `forms`/`form_fields`/`form_submissions` and `link_sections` stay
+// canonical for their engines; a form/section block owns only the flow
+// position and points at the engine row via content_json.formId /
+// section_id. Email capture stays settings-derived at render time (no
+// block row). The legacy `links` table is NOT dropped here — retirement
+// is a later migration after a soak period; until then nothing reads it.
+export const blocks = sqliteTable(
+  "blocks",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    pageId: integer("page_id").notNull().default(1),
+    // ElementTypeId: link | section_header | divider | embed | calendar |
+    // intake_form | subscribe_form (email_capture is settings-derived).
+    type: text("type").notNull(),
+    // Per-type payload JSON. NULL for section_header (title/icon live on
+    // link_sections). Link-family key set mirrors the links columns 1:1
+    // (camelCase) plus `type` (the LinkKind: url, email, embed, ...).
+    contentJson: text("content_json"),
+    // Flow position — same (section, order) scheme as links; zone adds the
+    // page-frame placement ('flow' between cards | 'footer' zone; forms'
+    // placement='footer' maps here). Header blocks sit at order_index -1
+    // inside their own section, exactly what the public adapter does today.
+    sectionId: integer("section_id"), // FK to link_sections.id (enforced in 0061 SQL, like 0013)
+    orderIndex: integer("order_index").notNull().default(0),
+    zone: text("zone").notNull().default("flow"), // flow | footer
+    isActive: integer("is_active", { mode: "boolean" }).notNull().default(true),
+    scheduleStart: text("schedule_start"),
+    scheduleEnd: text("schedule_end"),
+    // Denormalized click counter, incremented transactionally by
+    // recordClick next to the analytics_clicks insert (same pattern as
+    // links.clicks_count). Social proof counters read it.
+    clicksCount: integer("clicks_count").notNull().default(0),
+    // #96 custom /go/ redirect slug (link blocks only): optional, unique,
+    // [a-z0-9-], max 64 (validation in src/lib/link-slug.ts). A REAL
+    // UNIQUE column — /go resolution and backup-restore slug dedupe rely
+    // on the DB-level rule, so it must not live inside content_json.
+    redirectSlug: text("redirect_slug").unique(),
+    // ─── Link guardian (v1.7): scheduled health checks ───
+    // Same columns and semantics as the links table had; the guardian
+    // scheduler writes these back via updateLinkGuardianState.
+    healthStatus: text("health_status"),
+    healthCheckedAt: text("health_checked_at"),
+    healthChanged: integer("health_changed", { mode: "boolean" }).notNull().default(false),
+    guardianFallback: integer("guardian_fallback", { mode: "boolean" }).notNull().default(false),
+    guardianSnapshot: text("guardian_snapshot"),
+    guardianPrevSnapshot: text("guardian_prev_snapshot"),
+    certExpiresAt: text("cert_expires_at"),
+    createdAt: text("created_at").notNull().default(sql`(datetime('now'))`),
+  },
+  (t) => [
+    index("blocks_page_active_order_idx").on(t.pageId, t.isActive, t.orderIndex),
+    index("blocks_page_section_idx").on(t.pageId, t.sectionId),
+  ],
+);
+
 // ─── Themes ───────────────────────────────────────────
 export const themes = sqliteTable("themes", {
   id: integer("id").primaryKey({ autoIncrement: true }),
@@ -469,7 +539,7 @@ export const analyticsPageviews = sqliteTable("analytics_pageviews", {
 
 export const analyticsClicks = sqliteTable("analytics_clicks", {
   id: integer("id").primaryKey({ autoIncrement: true }),
-  linkId: integer("link_id").notNull().references(() => links.id, { onDelete: "cascade" }),
+  linkId: integer("link_id").notNull().references(() => blocks.id, { onDelete: "cascade" }),
   visitorHash: text("visitor_hash").notNull(),
   referrer: text("referrer"),
   // #93: distinguish popup opens from real outbound clicks. Existing rows
@@ -497,7 +567,7 @@ export const ctaSlugMap = sqliteTable("cta_slug_map", {
   slug: text("slug").primaryKey(),
   linkId: integer("link_id")
     .notNull()
-    .references(() => links.id, { onDelete: "cascade" }),
+    .references(() => blocks.id, { onDelete: "cascade" }),
   buttonId: integer("button_id").notNull(),
 });
 
@@ -631,7 +701,7 @@ export const linkTags = sqliteTable(
     id: integer("id").primaryKey({ autoIncrement: true }),
     linkId: integer("link_id")
       .notNull()
-      .references(() => links.id, { onDelete: "cascade" }),
+      .references(() => blocks.id, { onDelete: "cascade" }),
     /** Canonical (trimmed, lowercased) tag text — see src/lib/link-tags.ts. */
     tag: text("tag").notNull(),
     createdAt: text("created_at").notNull().default(sql`(datetime('now'))`),

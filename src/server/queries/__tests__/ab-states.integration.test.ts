@@ -47,7 +47,7 @@ vi.mock("@/server/ab-auto-promote", async (importOriginal) => ({
 
 import "./integration-setup";
 import { db, seedLink } from "./integration-setup";
-import { analyticsClicks, links } from "@/db/schema";
+import { analyticsClicks, blocks } from "@/db/schema";
 import { eq, sql } from "drizzle-orm";
 import { assignVariant, parseAbConfig, serializeAbConfig, type AbConfig } from "@/lib/ab-test";
 import { setAbTest, setAbTestStatus, promoteAbVariant, removeAbTest } from "@/server/actions/links";
@@ -252,12 +252,13 @@ describe("[integration] non-running states serve link.url, unlabeled (#81 E.61)"
     // Seed: ONE link row, no config, no analytics.
     const seeded = seedLink({ url: "https://example.com/a" });
 
-    // Row-count helpers (the invariant under test).
+    // Row-count helpers (the invariant under test). 0061: the link row IS
+    // the link-family block row.
     const linkRows = () =>
       db
         .select({ c: sql<number>`count(*)` })
-        .from(links)
-        .where(eq(links.id, seeded.id))
+        .from(blocks)
+        .where(eq(blocks.id, seeded.id))
         .get()!.c;
     const analyticsRows = () =>
       db

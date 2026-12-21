@@ -4,10 +4,8 @@
  */
 import { describe, it, expect } from "vitest";
 import "./integration-setup";
-import * as schema from "@/db/schema";
-// Import queries via the @/server/queries alias AFTER integration-setup so
-// the vi.mock("@/db") applies — a relative import could bind the real module.
-import { db } from "@/server/queries/__tests__/integration-setup";
+// seedLink seeds a link-family block (0061) and returns the projected LinkRow.
+import { seedLink } from "@/server/queries/__tests__/integration-setup";
 import {
   createLink as createLinkQuery,
   updateLink as updateLinkQuery,
@@ -42,10 +40,10 @@ describe("redirect slug CRUD (#96)", () => {
     expect(await isSlugTakenQuery("taken-slug")).toBe(true);
     expect(await isSlugTakenQuery("free-slug")).toBe(false);
 
-    // The UNIQUE index backs it up at the DB level.
-    await expect(
-      db.insert(schema.links).values({ title: "Two", url: "https://example.com/2", redirectSlug: "taken-slug" }),
-    ).rejects.toThrow();
+    // The UNIQUE index backs it up at the DB level (seedLink inserts a block).
+    expect(() =>
+      seedLink({ title: "Two", url: "https://example.com/2", redirectSlug: "taken-slug" }),
+    ).toThrow();
   });
 
   it("isSlugTaken excludes the link being edited", async () => {

@@ -173,7 +173,7 @@ describe("E.26 API writes are immediately visible through the queries layer", ()
     const routeRows = (await viaRoute.json()).data as Array<{ id: number }>;
     const viaQueries = await getAllLinks();
     expect(routeRows.map((r) => r.id)).toEqual(viaQueries.map((r) => r.id));
-    // sanity: the db is real
-    expect(db.select().from(schema.links).all().length).toBe(viaQueries.length);
+    // sanity: the db is real (0061: the link rows live in blocks)
+    expect(db.select().from(schema.blocks).all().length).toBe(viaQueries.length);
   });
 });

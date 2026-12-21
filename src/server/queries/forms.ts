@@ -1,12 +1,41 @@
 import "server-only";
 
 import { db } from "@/db";
-import { formFields, formSubmissions, forms } from "@/db/schema";
+import { blocks, formFields, formSubmissions, forms } from "@/db/schema";
 import { and, asc, eq, inArray, sql } from "drizzle-orm";
 
 export type FormRow = typeof forms.$inferSelect;
 export type FormFieldRow = typeof formFields.$inferSelect;
 export type FormSubmissionRow = typeof formSubmissions.$inferSelect;
+
+// ─── Form placement blocks (block system foundation, 0061) ──────────────────
+// Blocks own the FLOW POSITION of a form (section, order, zone); the forms
+// tables stay canonical for the form engine (fields, submissions, content).
+// Every builder write below dual-writes the forms columns AND its placement
+// block, so block views and the forms table can never drift. The block↔form
+// association is content_json.formId — block ids are synthetic (above the
+// links id range since the backfill).
+
+const FORM_BLOCK_TYPES = ["intake_form", "subscribe_form"];
+
+function formBlockFilter(formId: number) {
+  return and(
+    inArray(blocks.type, [...FORM_BLOCK_TYPES]),
+    sql`json_extract(${blocks.contentJson}, '$.formId') = ${formId}`,
+  );
+}
+
+function formBlockValues(form: FormRow): typeof blocks.$inferInsert {
+  return {
+    pageId: form.pageId,
+    type: form.kind === "subscribe" ? "subscribe_form" : "intake_form",
+    contentJson: JSON.stringify({ formId: form.id, kind: form.kind }),
+    sectionId: form.sectionId ?? null,
+    orderIndex: form.orderIndex,
+    zone: form.placement === "footer" ? "footer" : "flow",
+    isActive: true,
+  };
+}
 
 // ─── Builder reads ───────────────────────────────────────────────────────────
 
@@ -98,7 +127,9 @@ export async function createForm(input: CreateFormInput): Promise<FormRow> {
       displayMode: input.displayMode ?? "popup",
     })
     .returning();
-  return rows[0];
+  const created = rows[0];
+  if (created) await db.insert(blocks).values(formBlockValues(created));
+  return created;
 }
 
 export async function updateForm(
@@ -121,6 +152,14 @@ export async function updateForm(
     .update(forms)
     .set({ ...patch, updatedAt: sql`datetime('now')` })
     .where(eq(forms.id, id));
+  // Placement moves the form between flow and footer: mirror the zone on the
+  // placement block (title/description live on the forms row, not the block).
+  if (patch.placement !== undefined) {
+    await db
+      .update(blocks)
+      .set({ zone: patch.placement === "footer" ? "footer" : "flow" })
+      .where(formBlockFilter(id));
+  }
 }
 
 export async function updateFormPosition(
@@ -129,9 +168,14 @@ export async function updateFormPosition(
   orderIndex: number,
 ): Promise<void> {
   await db.update(forms).set({ sectionId, orderIndex }).where(eq(forms.id, id));
+  await db
+    .update(blocks)
+    .set({ sectionId, orderIndex })
+    .where(formBlockFilter(id));
 }
 
 export async function deleteForm(id: number): Promise<void> {
+  await db.delete(blocks).where(formBlockFilter(id));
   await db.delete(forms).where(eq(forms.id, id));
 }
 
@@ -189,6 +233,7 @@ export async function duplicateForm(id: number): Promise<FormRow | null> {
     .returning();
   const copy = rows[0];
   if (!copy) return null;
+  await db.insert(blocks).values(formBlockValues(copy));
 
   if (fields.length > 0) {
     setFormFields(

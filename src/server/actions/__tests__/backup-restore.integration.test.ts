@@ -19,6 +19,7 @@ import { eq } from "drizzle-orm";
 import "../../queries/__tests__/integration-setup";
 import { db } from "../../queries/__tests__/integration-setup";
 import * as schema from "@/db/schema";
+import { linkInsertToContent, projectBlockToLinkRow } from "@/server/blocks";
 
 // data.ts imports next/cache (revalidatePath) and @/lib/demo (demoBlock).
 // Neither is covered by integration-setup, so mock them here before importing
@@ -104,8 +105,16 @@ describe("[integration] backup → restore round-trip", () => {
       },
     ];
     for (const l of linkSeed) {
-      db.insert(schema.links)
-        .values({ pageId: 1, ...l })
+      // 0061: links live in `blocks` — same values, content_json payload.
+      db.insert(schema.blocks)
+        .values({
+          pageId: 1,
+          type: "link",
+          contentJson: linkInsertToContent(l),
+          orderIndex: l.orderIndex,
+          zone: "flow",
+          isActive: l.isActive,
+        })
         .run();
     }
 
@@ -205,22 +214,30 @@ describe("[integration] backup → restore round-trip", () => {
     if (!snapshot) snapshot = await exportBackupPayload();
 
     // ── Mutate the DB after the snapshot ──────────────────────────────
-    // add two extra links
-    db.insert(schema.links)
+    // add two extra links (link-family blocks — 0061)
+    db.insert(schema.blocks)
       .values([
         {
           pageId: 1,
-          title: "New Link 1",
-          url: "https://new1.example.com",
-          type: "url",
+          type: "link",
+          contentJson: linkInsertToContent({
+            title: "New Link 1",
+            url: "https://new1.example.com",
+            type: "url",
+          }),
           orderIndex: 10,
+          zone: "flow",
         },
         {
           pageId: 1,
-          title: "New Link 2",
-          url: "https://new2.example.com",
-          type: "url",
+          type: "link",
+          contentJson: linkInsertToContent({
+            title: "New Link 2",
+            url: "https://new2.example.com",
+            type: "url",
+          }),
           orderIndex: 11,
+          zone: "flow",
         },
       ])
       .run();
@@ -233,7 +250,11 @@ describe("[integration] backup → restore round-trip", () => {
     db.delete(schema.themes).run(); // wipe all themes to prove restore brings them back
 
     // Sanity: the DB is now in a mutated state.
-    const mutatedLinks = db.select().from(schema.links).all();
+    const mutatedLinks = db
+      .select()
+      .from(schema.blocks)
+      .all()
+      .filter((b) => b.type === "link");
     expect(mutatedLinks.length).toBe(5);
     const mutatedThemes = db.select().from(schema.themes).all();
     expect(mutatedThemes.length).toBe(0);
@@ -254,8 +275,13 @@ describe("[integration] backup → restore round-trip", () => {
       '[{"platform":"x","url":"https://x.com/ada"}]',
     );
 
-    // links: 3 rows, original field values
-    const linkRows = db.select().from(schema.links).all();
+    // links: 3 rows, original field values (projected from blocks — 0061)
+    const linkRows = db
+      .select()
+      .from(schema.blocks)
+      .all()
+      .filter((b) => b.type === "link")
+      .map(projectBlockToLinkRow);
     expect(linkRows).toHaveLength(3);
     const byOrder = [...linkRows].sort((a, b) => a.orderIndex - b.orderIndex);
 
@@ -328,7 +354,9 @@ describe("[integration] backup → restore round-trip", () => {
     expect(result.success === false && result.error).toMatch(/invalid json/i);
 
     // Data should be unchanged — still 3 links from the successful restore.
-    expect(db.select().from(schema.links).all()).toHaveLength(3);
+    expect(
+      db.select().from(schema.blocks).all().filter((b) => b.type === "link"),
+    ).toHaveLength(3);
   });
 
   it("rejects an unsupported backup version with an error", async () => {
@@ -342,7 +370,9 @@ describe("[integration] backup → restore round-trip", () => {
       /unsupported backup version/i,
     );
     // unchanged
-    expect(db.select().from(schema.links).all()).toHaveLength(3);
+    expect(
+      db.select().from(schema.blocks).all().filter((b) => b.type === "link"),
+    ).toHaveLength(3);
   });
 
   it("rejects malformed row data with an error and does not mutate data", async () => {
@@ -362,7 +392,115 @@ describe("[integration] backup → restore round-trip", () => {
     expect(result.success).toBe(false);
     expect(result.success === false && result.error).toMatch(/malformed/i);
     // unchanged
-    expect(db.select().from(schema.links).all()).toHaveLength(3);
+    expect(
+      db.select().from(schema.blocks).all().filter((b) => b.type === "link"),
+    ).toHaveLength(3);
+  });
+});
+
+// ── Regression: restore fidelity on a NON-DEFAULT page + canonical
+// empty-url kinds (blocks E2E round-trip findings, 2026-12) ────────────────
+// Two inherited restore defects this locks down:
+// 1. linkRowSchema stripped pageId, so every restored link collapsed onto
+//    page 1 (DDL default) — a non-default page lost all its content.
+// 2. The URL sanitizer prefilter required a truthy url, deleting exactly
+//    the canonical empty-url kinds (vcard/calendar/divider) on restore.
+describe("[integration] restore fidelity: non-default page + empty-url kinds", () => {
+  it("survives a full export -> restore round-trip with page ownership and empty-url kinds intact", async () => {
+    // Second page + one section + one header block + four link-family
+    // blocks, two of which carry the canonical EMPTY url.
+    db.insert(schema.pages)
+      .values({ id: 2, slug: "second-page", title: "Second", isDefault: false })
+      .run();
+    db.insert(schema.linkSections)
+      .values({ id: 9, pageId: 2, title: "Extras", orderIndex: 0 })
+      .run();
+    db.insert(schema.blocks)
+      .values({
+        id: 900,
+        pageId: 2,
+        type: "section_header",
+        contentJson: null,
+        sectionId: 9,
+        orderIndex: -1,
+        zone: "flow",
+        isActive: true,
+      })
+      .run();
+    const seed = [
+      { id: 901, kind: "url", title: "Second page link", url: "https://second.example" },
+      { id: 902, kind: "vcard", title: "Save contact", url: "", vcardConfig: '{"v":1}' },
+      { id: 903, kind: "calendar", title: "Event", url: "", calendarConfig: '{"v":1}' },
+      { id: 904, kind: "divider", title: "", url: "" },
+    ];
+    for (const l of seed) {
+      // Kind -> block type per the element contract: only embed/divider/
+      // calendar lift to their own block type; vcard is a LINK kind and
+      // rides content_json.type inside a 'link' block (production shape).
+      const blockType = ["embed", "divider", "calendar"].includes(l.kind) ? l.kind : "link";
+      db.insert(schema.blocks)
+        .values({
+          id: l.id,
+          pageId: 2,
+          type: blockType,
+          contentJson: linkInsertToContent({
+            type: l.kind,
+            title: l.title,
+            url: l.url,
+            ...(l.kind === "vcard" ? { vcardConfig: l.vcardConfig } : {}),
+            ...(l.kind === "calendar" ? { calendarConfig: l.calendarConfig } : {}),
+          }),
+          sectionId: l.kind === "url" ? 9 : null,
+          orderIndex: 1,
+          zone: "flow",
+          isActive: true,
+        })
+        .run();
+    }
+
+    const payload = await exportBackupPayload();
+    const result = await restoreBackup(backupFormData(payload));
+    expect(result.success).toBe(true);
+
+    // All four link-family blocks survive, ON PAGE 2 (not collapsed to 1).
+    const page2 = db
+      .select()
+      .from(schema.blocks)
+      .all()
+      .filter((b) => b.pageId === 2 && b.type !== "section_header");
+    expect(page2).toHaveLength(4);
+    // vcard is a LINK kind (content_json.type), calendar/divider lift.
+    expect(new Set(page2.map((b) => b.type))).toEqual(
+      new Set(["link", "calendar", "divider"]),
+    );
+    // The url link keeps its section; content round-trips.
+    const urlBlock = page2.find(
+      (b) => b.type === "link" && JSON.parse(b.contentJson!).type === "url",
+    );
+    expect(urlBlock?.sectionId).toBe(9);
+    expect(JSON.parse(urlBlock!.contentJson!)).toMatchObject({
+      title: "Second page link",
+      url: "https://second.example",
+    });
+    // The empty-url kinds keep their per-type configs.
+    const vcardBlock = page2.find(
+      (b) => b.type === "link" && JSON.parse(b.contentJson!).type === "vcard",
+    );
+    expect(JSON.parse(vcardBlock!.contentJson!)).toMatchObject({
+      vcardConfig: '{"v":1}',
+    });
+    expect(JSON.parse(page2.find((b) => b.type === "calendar")!.contentJson!)).toMatchObject({
+      calendarConfig: '{"v":1}',
+    });
+    // The section + its header block survive together.
+    expect(db.select().from(schema.linkSections).all().some((s) => s.id === 9)).toBe(true);
+    const headers = db
+      .select()
+      .from(schema.blocks)
+      .all()
+      .filter((b) => b.type === "section_header" && b.sectionId === 9);
+    expect(headers).toHaveLength(1);
+    expect(headers[0]!.pageId).toBe(2);
   });
 });
 

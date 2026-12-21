@@ -7,6 +7,7 @@ import { describe, it, expect, vi, beforeAll, afterEach } from "vitest";
 import "../../../../server/queries/__tests__/integration-setup";
 import { seedPage, db } from "../../../../server/queries/__tests__/integration-setup";
 import * as schema from "@/db/schema";
+import { LINK_FAMILY_BLOCK_TYPES, projectBlockToLinkRow } from "@/server/blocks";
 import { NextRequest } from "next/server";
 
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
@@ -46,7 +47,9 @@ const validItem = (n: number) => ({
   url: `https://imported${n}.example`,
 });
 
-const linkCount = () => db.select().from(schema.links).all().length;
+// 0061: links are link-family blocks; count + project through the LinkRow merge.
+const linkCount = () =>
+  db.select().from(schema.blocks).all().filter((b) => LINK_FAMILY_BLOCK_TYPES.includes(b.type)).length;
 
 beforeAll(async () => {
   KEY = (await createApiKey()).key;
@@ -105,7 +108,7 @@ describe("batch behavior", () => {
     expect(new Set(ids).size).toBe(3);
 
     expect(linkCount()).toBe(before + 3);
-    const rows = db.select().from(schema.links).all();
+    const rows = db.select().from(schema.blocks).all().map(projectBlockToLinkRow);
     for (const id of ids) {
       expect(rows.find((r) => r.id === id)).toBeTruthy();
     }
@@ -192,8 +195,9 @@ describe("batch behavior", () => {
     expect(id).not.toBe(99999);
     const row = db
       .select()
-      .from(schema.links)
+      .from(schema.blocks)
       .all()
+      .map(projectBlockToLinkRow)
       .find((r) => r.id === id)!;
     expect(row.clicksCount).not.toBe(12345);
   });
@@ -228,11 +232,12 @@ describe("E.13 import edge battery", () => {
     expect(body.results[1].error.code).toBe("validation");
     expect(body.results[1].error.details?.[0]?.path).toBe("redirectSlug");
 
-    // The winner actually holds the slug.
+    // The winner actually holds the slug (real block column).
     const winner = db
       .select()
-      .from(schema.links)
+      .from(schema.blocks)
       .all()
+      .map(projectBlockToLinkRow)
       .find((r) => r.id === body.results[0].id)!;
     expect(winner.redirectSlug).toBe("batch-edge-slug");
   });
@@ -287,20 +292,23 @@ describe("E.13 import edge battery", () => {
     expect(body.created).toBe(1);
     expect(body.failed).toBe(2);
 
-    const winner = db
+    const winnerBlock = db
       .select()
-      .from(schema.links)
+      .from(schema.blocks)
       .all()
-      .find((r) => r.id === body.results[0].id)!;
+      .find((b) => b.id === body.results[0].id)!;
+    const winner = projectBlockToLinkRow(winnerBlock);
     expect(winner.title).toBe("Nested junk");
-    expect("junk" in winner).toBe(false); // zod stripped it at the boundary
+    expect(
+      "junk" in (JSON.parse(winnerBlock.contentJson ?? "{}") as Record<string, unknown>),
+    ).toBe(false); // zod stripped it at the boundary
     expect(body.results[1].error.code).toBe("validation");
     expect(body.results[2].error.message).toContain("JSON object");
     expect(linkCount()).toBe(before + 1);
   });
 
   it("E.132: from a LINK-LESS instance the envelope and counts are identical (absolute, not delta)", async () => {
-    await db.delete(schema.links); // absolute zero baseline
+    await db.delete(schema.blocks); // absolute zero baseline (links = blocks now)
     expect(linkCount()).toBe(0);
 
     const first = await importRoute(

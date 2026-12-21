@@ -1,15 +1,23 @@
 import { sanitizeThemeFields } from "@/lib/theme-schema";
 import { encodeCtaConfig } from "@/lib/cta-config";
 import { z } from "zod";
+import { inArray, sql } from "drizzle-orm";
 import { db } from "@/db";
 import {
   profile,
-  links,
+  blocks,
   linkSections,
   settings,
   themes,
   customFonts,
 } from "@/db/schema";
+import {
+  LINK_CONTENT_KEYS,
+  LINK_FAMILY_BLOCK_TYPES,
+  linkRowToBlockValues,
+  projectBlockToLinkRow,
+  type BlockRow,
+} from "@/server/blocks";
 import { revalidatePath } from "next/cache";
 import {
   type ActionResult,
@@ -53,6 +61,10 @@ const profileRowSchema = z.object({
 
 const linkRowSchema = z.object({
   id: z.number().optional(),
+  // Page ownership — WITHOUT this, zod stripped pageId and every restored
+  // link collapsed onto page 1 (DDL default), wiping non-default pages'
+  // content on restore. Optional so pre-multi-page backups still restore.
+  pageId: z.number().optional(),
   orderIndex: z.number().optional(),
   type: z.string().optional(),
   title: z.string(),
@@ -82,6 +94,29 @@ const linkRowSchema = z.object({
   // click rows is untouched; an archived test stays archived, never
   // resurrected into a live split).
   abConfig: z.string().nullable().optional(),
+  // ─── Strip-fix (block system foundation): these fields were silently
+  // dropped by zod before 0061 — every restore lost vCard cards, calendar
+  // events, popup cards, icon picks and guardian state. All optional so old
+  // backups restore unchanged.
+  iconUrl: z.string().nullable().optional(),
+  customIconUrl: z.string().nullable().optional(),
+  iconMode: z.string().optional(),
+  autoIcon: z.boolean().optional(),
+  imageUrl: z.string().nullable().optional(),
+  cardStyle: z.string().optional(),
+  popupText: z.string().nullable().optional(),
+  ctaLabel: z.string().nullable().optional(),
+  popupFooterSource: z.string().nullable().optional(),
+  popupFooterText: z.string().nullable().optional(),
+  vcardConfig: z.string().nullable().optional(),
+  calendarConfig: z.string().nullable().optional(),
+  healthStatus: z.string().nullable().optional(),
+  healthCheckedAt: z.string().nullable().optional(),
+  healthChanged: z.boolean().optional(),
+  guardianFallback: z.boolean().optional(),
+  guardianSnapshot: z.string().nullable().optional(),
+  guardianPrevSnapshot: z.string().nullable().optional(),
+  certExpiresAt: z.string().nullable().optional(),
   createdAt: z.string().optional(),
 });
 
@@ -170,11 +205,49 @@ const customFontRowSchema = z.object({
   createdAt: z.string().optional(),
 });
 
+/**
+ * Block-system dual emission: raw block rows for the self-contained types
+ * (link-family + section_header). Forms are NOT backed up (no forms tables
+ * in the payload), so form blocks are excluded — a same-instance restore
+ * keeps its live form blocks, and a cross-instance restore would otherwise
+ * dangle content_json.formId pointers at forms rows that do not exist.
+ * Restore prefers this array over the flat `links` copy (it preserves
+ * content keys the flat shape does not model); both stay in the payload so
+ * OLDER LinkBreeze versions can still restore NEW backups from `links`.
+ */
+export const BACKUP_BLOCK_TYPES = [...LINK_FAMILY_BLOCK_TYPES, "section_header"] as string[];
+
+const blockRowSchema = z.object({
+  id: z.number().optional(),
+  pageId: z.number(),
+  type: z.enum(["link", "embed", "divider", "calendar", "section_header"]),
+  contentJson: z.string().nullable().optional(),
+  sectionId: z.number().nullable().optional(),
+  orderIndex: z.number().optional(),
+  zone: z.string().optional(),
+  isActive: z.boolean().optional(),
+  scheduleStart: z.string().nullable().optional(),
+  scheduleEnd: z.string().nullable().optional(),
+  clicksCount: z.number().optional(),
+  redirectSlug: z.string().nullable().optional(),
+  healthStatus: z.string().nullable().optional(),
+  healthCheckedAt: z.string().nullable().optional(),
+  healthChanged: z.boolean().optional(),
+  guardianFallback: z.boolean().optional(),
+  guardianSnapshot: z.string().nullable().optional(),
+  guardianPrevSnapshot: z.string().nullable().optional(),
+  certExpiresAt: z.string().nullable().optional(),
+  createdAt: z.string().optional(),
+});
+
 export interface BackupPayload {
   version: number;
   exportedAt: string;
   profile: ProfileRow[];
   links: LinkRow[];
+  /** 0061 dual emission: raw block rows (link-family + section_header).
+   *  Optional — pre-blocks backups have none and restore from `links`. */
+  blocks?: Array<z.infer<typeof blockRowSchema>>;
   sections?: Array<{ id?: number; pageId: number; title: string; icon: string | null; orderIndex: number; createdAt?: string }>;
   settings: Array<{ key: string; value: string }>;
   themes: ThemeRow[];
@@ -192,11 +265,41 @@ export interface BackupPayload {
   }>;
 }
 
+/** Project a validated backup block row to the flat LinkRow shape (defaults
+ *  filled like the DB row reader), so the flat sanitizer pipeline applies. */
+function backupBlockToLinkRow(row: z.infer<typeof blockRowSchema>): LinkRow {
+  const blockRow: BlockRow = {
+    id: row.id ?? 0,
+    pageId: row.pageId,
+    type: row.type,
+    contentJson: row.contentJson ?? null,
+    sectionId: row.sectionId ?? null,
+    orderIndex: row.orderIndex ?? 0,
+    zone: row.zone ?? "flow",
+    isActive: row.isActive ?? true,
+    scheduleStart: row.scheduleStart ?? null,
+    scheduleEnd: row.scheduleEnd ?? null,
+    clicksCount: row.clicksCount ?? 0,
+    redirectSlug: row.redirectSlug ?? null,
+    healthStatus: row.healthStatus ?? null,
+    healthCheckedAt: row.healthCheckedAt ?? null,
+    healthChanged: row.healthChanged ?? false,
+    guardianFallback: row.guardianFallback ?? false,
+    guardianSnapshot: row.guardianSnapshot ?? null,
+    guardianPrevSnapshot: row.guardianPrevSnapshot ?? null,
+    certExpiresAt: row.certExpiresAt ?? null,
+    createdAt: row.createdAt ?? "",
+  };
+  return projectBlockToLinkRow(blockRow);
+}
+
 /** Snapshot of all regenerable config (not analytics — that's CSV-exportable). */
 export async function getBackupPayload(): Promise<BackupPayload> {
-  const [p, l, sec, s, t, cf] = await Promise.all([
+  const [p, b, sec, s, t, cf] = await Promise.all([
     db.select().from(profile),
-    db.select().from(links),
+    // 0061: links live in `blocks` — export the link-family rows projected
+    // back to the legacy LinkRow shape (payload format is unchanged).
+    db.select().from(blocks),
     db.select().from(linkSections),
     db.select().from(settings),
     db.select().from(themes),
@@ -206,7 +309,35 @@ export async function getBackupPayload(): Promise<BackupPayload> {
     version: SUPPORTED_BACKUP_VERSION,
     exportedAt: new Date().toISOString(),
     profile: p,
-    links: l,
+    links: b
+      .filter((row) => LINK_FAMILY_BLOCK_TYPES.includes(row.type))
+      .map(projectBlockToLinkRow),
+    // Dual emission: raw rows for the self-contained block types. The flat
+    // `links` copy above keeps OLDER versions able to restore this payload.
+    blocks: (b
+      .filter((row) => BACKUP_BLOCK_TYPES.includes(row.type))
+      .map((row) => ({
+        id: row.id,
+        pageId: row.pageId,
+        type: row.type,
+        contentJson: row.contentJson,
+        sectionId: row.sectionId,
+        orderIndex: row.orderIndex,
+        zone: row.zone,
+        isActive: row.isActive,
+        scheduleStart: row.scheduleStart,
+        scheduleEnd: row.scheduleEnd,
+        clicksCount: row.clicksCount,
+        redirectSlug: row.redirectSlug,
+        healthStatus: row.healthStatus,
+        healthCheckedAt: row.healthCheckedAt,
+        healthChanged: row.healthChanged,
+        guardianFallback: row.guardianFallback,
+        guardianSnapshot: row.guardianSnapshot,
+        guardianPrevSnapshot: row.guardianPrevSnapshot,
+        certExpiresAt: row.certExpiresAt,
+        createdAt: row.createdAt,
+      })) as Array<z.infer<typeof blockRowSchema>>),
     sections: sec,
     settings: s,
     themes: t,
@@ -280,8 +411,13 @@ export async function applyBackupPayload(
   // Re-validate link URLs against the scheme allowlist. A backup file could
   // carry javascript: or data: URLs that bypass the create/update validators
   // — these would be stored XSS on the public page. Drop offending rows.
+  // NOTE: the allowlist call alone is the correct gate — it returns TRUE for
+  // the canonical empty-url kinds (vcard/calendar/divider/text, whose url
+  // column is legitimately ''). The old `link.url &&` truthiness prefilter
+  // deleted exactly those rows on every restore (pre-existing data loss the
+  // blocks round-trip E2E caught).
   parsed.links = parsed.links.filter(
-    (link) => link.type && link.url && isAllowedLinkUrl(link.type, link.url),
+    (link) => link.type !== undefined && isAllowedLinkUrl(link.type, link.url),
   );
 
   // #96 redirect slugs: never reject the restore over a bad/duplicate slug —
@@ -344,20 +480,143 @@ export async function applyBackupPayload(
       : theme,
   );
 
+  // ─── Block-system restore source selection (0061 dual emission) ───
+  // Prefer the raw `blocks` array when the payload carries one: it preserves
+  // content keys the flat link shape does not model (future block payloads).
+  // The flat `links` sanitizer pipeline above remains the SECURITY boundary —
+  // every link-family block is projected to its flat twin, matched against
+  // the sanitized rows by id, and only the sanitized values are merged back
+  // into the block's content (unknown future keys ride along untouched).
+  // Payloads without a blocks array (pre-blocks backups) restore from the
+  // sanitized flat links exactly as before, plus synthesized header blocks.
+  let linkBlocks: Array<typeof blocks.$inferInsert> = [];
+  const headerBlocks: Array<typeof blocks.$inferInsert> = [];
+  const rawBlocks = Array.isArray(parsed.blocks) ? parsed.blocks : [];
+  if (rawBlocks.length > 0) {
+    const validatedBlocks = z.array(blockRowSchema).safeParse(rawBlocks);
+    if (!validatedBlocks.success) {
+      return validationError("Backup contains malformed blocks");
+    }
+    const sectionIds = new Set(sections.map((s) => s.id));
+    const sanitizedById = new Map(parsed.links.map((l) => [l.id, l]));
+    const knownKeys = new Set<string>(LINK_CONTENT_KEYS);
+    for (const row of validatedBlocks.data) {
+      if (row.type === "section_header") {
+        // Header blocks follow their section: drop ones pointing at
+        // sections the restore does not carry (hand-edited payload).
+        if (row.sectionId != null && sectionIds.has(row.sectionId)) {
+          headerBlocks.push({
+            ...(row.id !== undefined ? { id: row.id } : {}),
+            pageId: row.pageId,
+            type: "section_header",
+            contentJson: null,
+            sectionId: row.sectionId,
+            orderIndex: -1,
+            zone: "flow",
+            isActive: true,
+          });
+        }
+        continue;
+      }
+      const flat = backupBlockToLinkRow(row);
+      const twin = sanitizedById.get(flat.id);
+      if (!twin) continue; // inconsistent payload: flat copy is authoritative
+      let originalContent: Record<string, unknown> = {};
+      if (row.contentJson) {
+        try {
+          const parsedContent: unknown = JSON.parse(row.contentJson);
+          if (parsedContent && typeof parsedContent === "object" && !Array.isArray(parsedContent)) {
+            originalContent = parsedContent as Record<string, unknown>;
+          }
+        } catch {
+          originalContent = {};
+        }
+      }
+      const sanitizedKnown: Record<string, unknown> = {};
+      for (const key of knownKeys) {
+        if ((twin as unknown as Record<string, unknown>)[key] !== undefined) {
+          sanitizedKnown[key] = (twin as unknown as Record<string, unknown>)[key];
+        }
+      }
+      linkBlocks.push({
+        ...linkRowToBlockValues(twin),
+        // Belt and braces: page ownership comes from the RAW block row — the
+        // flat twin can only carry it when the payload's linkRowSchema did.
+        pageId: row.pageId,
+        contentJson: JSON.stringify({ ...originalContent, ...sanitizedKnown }),
+        zone: row.zone ?? "flow",
+      });
+    }
+  } else {
+    linkBlocks = parsed.links.map(linkRowToBlockValues);
+    // Header blocks are derivable: one per restored section at order -1.
+    for (const s of sections) {
+      if (s.id === undefined) continue;
+      headerBlocks.push({
+        pageId: s.pageId,
+        type: "section_header",
+        contentJson: null,
+        sectionId: s.id,
+        orderIndex: -1,
+        zone: "flow",
+        isActive: true,
+      });
+    }
+  }
+
   try {
     db.transaction((tx) => {
       tx.delete(profile).run();
-      tx.delete(links).run();
+      // 0061: the restore's block scope is the self-contained types —
+      // form blocks survive (the forms engine tables are not part of the
+      // payload), so a same-instance restore keeps forms working.
+      tx.delete(blocks).where(inArray(blocks.type, [...BACKUP_BLOCK_TYPES])).run();
       tx.delete(linkSections).run();
       tx.delete(settings).run();
       tx.delete(themes).run();
       tx.delete(customFonts).run();
       if (parsed.profile.length) tx.insert(profile).values(parsed.profile).run();
       if (sections.length) tx.insert(linkSections).values(sections).run();
-      if (parsed.links.length) tx.insert(links).values(parsed.links).run();
+      // Cross-instance restores: surviving form blocks hold autoincrement ids
+      // from the 0061 synthetic range, which can collide with the payload's
+      // preserved block ids and abort the whole restore on a duplicate PK.
+      // Form blocks are referenced by content_json.formId, NEVER by id, so
+      // shifting them above every restored id is safe. No collision = no-op,
+      // which keeps same-instance restores byte-stable.
+      const restoredIds = [...linkBlocks, ...headerBlocks]
+        .map((b) => b.id)
+        .filter((n): n is number => n != null);
+      if (restoredIds.length > 0) {
+        const survivors = tx
+          .select({ id: blocks.id })
+          .from(blocks)
+          .where(inArray(blocks.type, ["intake_form", "subscribe_form"]))
+          .all();
+        const collides = survivors.some((s) => restoredIds.includes(s.id));
+        if (collides) {
+          const maxRestored = Math.max(...restoredIds);
+          const maxSurvivor = Math.max(0, ...survivors.map((s) => s.id));
+          const delta = maxRestored - maxSurvivor + 1;
+          tx.run(
+            sql`UPDATE blocks SET id = id + ${delta} WHERE type IN ('intake_form', 'subscribe_form')`,
+          );
+        }
+      }
+      // LinkRows go back in as link-family blocks (same ids — /go/<id>,
+      // analytics and the CTA slug map keep resolving). Headers follow
+      // their (already inserted) sections.
+      if (linkBlocks.length) tx.insert(blocks).values(linkBlocks).run();
+      if (headerBlocks.length) tx.insert(blocks).values(headerBlocks).run();
       if (parsed.settings.length) tx.insert(settings).values(parsed.settings).run();
       if (parsed.themes.length) tx.insert(themes).values(parsed.themes).run();
       if (fonts.length) tx.insert(customFonts).values(fonts).run();
+      // Surviving form blocks: the link_sections delete fired the FK's
+      // ON DELETE SET NULL, wiping their section placement while the forms
+      // table (untouched by restore) still holds it. Re-derive placement
+      // from the canonical forms rows so block views and forms agree.
+      tx.run(
+        sql`UPDATE blocks SET section_id = (SELECT f.section_id FROM forms f WHERE json_extract(blocks.content_json, '$.formId') = f.id) WHERE type IN ('intake_form', 'subscribe_form') AND EXISTS (SELECT 1 FROM forms f WHERE json_extract(blocks.content_json, '$.formId') = f.id)`,
+      );
     });
     // Restore arrives in bulk — rebuild the /go slug map from the restored
     // rows (migration 0049), outside the payload transaction.

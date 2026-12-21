@@ -49,9 +49,17 @@ async function seedContent() {
   } else {
     pageId = existing[0].id;
   }
+  // Block system foundation (0061): links live in `blocks` — seed a
+  // link-family block (title/url ride content_json under the legacy names).
   await db
-    .insert(schema.links)
-    .values({ pageId, type: "url", title: "My site", url: "https://example.com" })
+    .insert(schema.blocks)
+    .values({
+      pageId,
+      type: "link",
+      contentJson: JSON.stringify({ type: "url", title: "My site", url: "https://example.com" }),
+      orderIndex: 0,
+      zone: "flow",
+    })
     .run();
 }
 

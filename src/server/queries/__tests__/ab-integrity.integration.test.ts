@@ -40,7 +40,7 @@ vi.mock("@/server/ab-auto-promote", async (importOriginal) => ({
 
 import "./integration-setup";
 import { db, seedLink } from "./integration-setup";
-import { analyticsClicks, links } from "@/db/schema";
+import { analyticsClicks, blocks } from "@/db/schema";
 import { eq, sql } from "drizzle-orm";
 import { assignVariant, serializeAbConfig, type AbConfig } from "@/lib/ab-test";
 import { getVisitorHash } from "@/lib/visitor";
@@ -103,11 +103,12 @@ describe("[integration] recording integrity under repeated hits (#81 E.62)", () 
     // ...and every recorded row carries that ONE label (no mixing).
     expect(counts(link.id)).toEqual([{ variant: expected, c: N }]);
 
-    // Transactional denormalization: clicksCount == recorded row count.
+    // Transactional denormalization: clicksCount == recorded row count
+    // (0061: the counter is a real column on the link-family block row).
     const row = db
-      .select({ clicksCount: links.clicksCount })
-      .from(links)
-      .where(eq(links.id, link.id))
+      .select({ clicksCount: blocks.clicksCount })
+      .from(blocks)
+      .where(eq(blocks.id, link.id))
       .get();
     expect(row?.clicksCount).toBe(N);
 
