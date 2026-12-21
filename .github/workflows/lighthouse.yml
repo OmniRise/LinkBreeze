@@ -35,7 +35,7 @@ jobs:
           DATABASE_PATH: "/tmp/lighthouse-linkbreeze.db"
         run: |
           for i in 1 2 3; do
-            bun run build --webpack && break || {
+            bun --bun run build --webpack && break || {
               if [ $i -eq 3 ]; then
                 echo "Build failed after 3 attempts"
                 exit 1

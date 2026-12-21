@@ -37,4 +37,6 @@ jobs:
       # (node shebang) to run under bun itself: without it the CLI and every
       # fork worker are node, and `bun:sqlite` fails to resolve.
       - run: bun --bun run test --pool=forks
-      - run: bun run build
+      # Same shebang rule as the test step: `next` must run under bun or the
+      # build's page-data collection cannot resolve bun:sqlite.
+      - run: bun --bun run build
