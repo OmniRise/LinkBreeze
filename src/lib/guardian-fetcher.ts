@@ -250,11 +250,6 @@ function runHop(url: URL, opts: HopOptions): Promise<HopResult> {
         method: "GET",
         // rejectUnauthorized:false keeps EXPIRED/self-signed handshakes alive
         // so getPeerCertificate() can report the expiry as its own state.
-        // Deliberate and load-bearing: this is a health checker, not a trust
-        // boundary — the handshake error is surfaced as the certificate state,
-        // the response body is only parsed for title/og metadata, and every
-        // destination is owner-configured and SSRF-vetted above this line.
-        // eslint-disable-next-line node-security/no-self-signed-certs
         rejectUnauthorized: false,
         // The vetted lookup's callback type is intentionally wider than
         // node's LookupFunction (it can surface GuardianError as err); the

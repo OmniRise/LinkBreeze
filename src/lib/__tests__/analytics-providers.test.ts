@@ -126,9 +126,6 @@ describe("buildAnalyticsSnippet", () => {
       '<script defer src="https://analytics.umami.is/script.js" data-website-id="abcd1234"></script>',
     );
     expect(buildAnalyticsSnippet("fathom", { siteId: "ABCDEFGH" })).toBe(
-      // Expectation string mirrors the shipped snippet (see the disable note in
-      // analytics-providers.ts — no integrity attribute is deliberate).
-      // eslint-disable-next-line node-security/require-dependency-integrity
       '<script defer src="https://cdn.usefathom.com/script.js" data-site="ABCDEFGH"></script>',
     );
   });

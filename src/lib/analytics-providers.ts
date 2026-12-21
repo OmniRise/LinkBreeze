@@ -303,10 +303,6 @@ export function buildAnalyticsSnippet(
     }
     case "fathom": {
       const { siteId } = config as FathomConfig;
-      // No integrity attribute on purpose: the loader URL is a fixed CDN script
-      // the operator opts into, and a content hash would break on every vendor
-      // deploy. Exposure is bounded by the per-page CSP script-src allowlist.
-      // eslint-disable-next-line node-security/require-dependency-integrity
       return `<script defer src="${FATHOM_SCRIPT_SRC}" data-site="${siteId}"></script>`;
     }
     case "matomo": {
