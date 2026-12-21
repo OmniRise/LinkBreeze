@@ -500,15 +500,12 @@ export async function updateLink(
   // cta_slug_map.slug fires (a concurrent save claimed the same slug between
   // the caller's pre-check and this write), the link update rolls back too
   // and the error surfaces to the caller like any other failure.
-  // better-sqlite3 is synchronous — an async callback throws "Transaction
-  // function cannot return a promise" (v1.6.5 regression, #4f4392a class).
-  // Keep the callback sync and drive statements with .run().
-  db.transaction((tx) => {
-    tx.update(links).set(data).where(eq(links.id, id)).run();
+  await db.transaction(async (tx) => {
+    await tx.update(links).set(data).where(eq(links.id, id));
     // /go slug-map sync, atomic with the update (migration 0049). Only
     // ctaConfig write paths carry the key; A/B and activation toggles skip.
     if (data.ctaConfig !== undefined) {
-      syncCtaSlugMapTx(tx, id, data.ctaConfig ?? null);
+      await syncCtaSlugMapTx(tx, id, data.ctaConfig ?? null);
     }
   });
 }

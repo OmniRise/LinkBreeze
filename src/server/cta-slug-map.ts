@@ -18,18 +18,15 @@ type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
  * saves claim the same slug, the loser's insert throws and the WHOLE
  * surrounding transaction rolls back (the link row keeps its old state).
  */
-export function syncCtaSlugMapTx(
+export async function syncCtaSlugMapTx(
   tx: Tx,
   linkId: number,
   storedConfig: string | null,
-): void {
-  // SYNC only: better-sqlite3 transaction callbacks must not be async (see
-  // syncCtaSlugMap below) — use .all()/.run(), never await.
-  const previous = tx
+): Promise<void> {
+  const previous = await tx
     .select({ slug: ctaSlugMap.slug, buttonId: ctaSlugMap.buttonId })
     .from(ctaSlugMap)
-    .where(eq(ctaSlugMap.linkId, linkId))
-    .all();
+    .where(eq(ctaSlugMap.linkId, linkId));
 
   const buttons = storedConfig ? parseCtaConfig(storedConfig) : [];
   const rows = buttons
@@ -50,12 +47,11 @@ export function syncCtaSlugMapTx(
   if (prevPairs === nextPairs) return;
 
   if (previous.length) {
-    tx
+    await tx
       .delete(ctaSlugMap)
-      .where(inArray(ctaSlugMap.slug, previous.map((r) => r.slug)))
-      .run();
+      .where(inArray(ctaSlugMap.slug, previous.map((r) => r.slug)));
   }
-  if (rows.length) tx.insert(ctaSlugMap).values(rows).run();
+  if (rows.length) await tx.insert(ctaSlugMap).values(rows);
 }
 
 /**
@@ -67,11 +63,8 @@ export async function syncCtaSlugMap(
   storedConfig: string | null,
 ): Promise<{ ok: true } | { ok: false; error: string }> {
   try {
-    // better-sqlite3 transactions are synchronous: an async callback throws
-    // "Transaction function cannot return a promise" AFTER its sync prefix
-    // already ran — the failure that broke every link edit in v1.6.5.
-    db.transaction((tx) => {
-      syncCtaSlugMapTx(tx, linkId, storedConfig);
+    await db.transaction(async (tx) => {
+      await syncCtaSlugMapTx(tx, linkId, storedConfig);
     });
   } catch {
     return { ok: false, error: 'A "/go/" slug from this list is already in use' };
@@ -102,8 +95,8 @@ export async function rebuildCtaSlugMap(): Promise<void> {
       map.push({ slug, linkId: row.id, buttonId: b.id });
     }
   }
-  db.transaction((tx) => {
-    tx.delete(ctaSlugMap).run();
-    if (map.length) tx.insert(ctaSlugMap).values(map).run();
+  await db.transaction(async (tx) => {
+    await tx.delete(ctaSlugMap);
+    if (map.length) await tx.insert(ctaSlugMap).values(map);
   });
 }
