@@ -23,7 +23,7 @@ import { db } from "@/db";
 import {
   analyticsClicks,
   analyticsPageviews,
-  links,
+  blocks,
   notificationConfigs,
   settings,
   subscribers,
@@ -235,11 +235,11 @@ export async function maybeEmitWeeklyDigest(
       .where(inWindow(analyticsClicks.createdAt));
     const top = await db
       .select({
-        label: sql<string>`coalesce(${links.title}, ${links.url})`,
+        label: sql<string>`coalesce(json_extract(${blocks.contentJson}, '$.title'), json_extract(${blocks.contentJson}, '$.url'), '')`,
         clicks: sql<number>`count(*)`,
       })
       .from(analyticsClicks)
-      .innerJoin(links, eq(links.id, analyticsClicks.linkId))
+      .innerJoin(blocks, eq(blocks.id, analyticsClicks.linkId))
       .where(inWindow(analyticsClicks.createdAt))
       .groupBy(analyticsClicks.linkId)
       .orderBy(sql`count(*) desc`)

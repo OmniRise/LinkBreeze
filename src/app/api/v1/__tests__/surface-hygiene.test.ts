@@ -118,7 +118,7 @@ describe("surface hygiene (E.17)", () => {
     await collect("GET /links", await listLinks(req("/api/v1/links")));
     await collect("GET /links?limit=2", await listLinks(req("/api/v1/links?limit=2&fields=title,url")));
 
-    const seed = db.select().from(schema.links).all()[0];
+    const seed = db.select().from(schema.blocks).all().find((b) => b.type === "link")!;
     await collect("GET /links/:id", await getLinkRoute(req(`/api/v1/links/${seed.id}`), {
       params: Promise.resolve({ id: String(seed.id) }),
     }));

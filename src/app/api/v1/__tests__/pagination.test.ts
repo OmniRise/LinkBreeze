@@ -13,6 +13,7 @@ import "../../../../server/queries/__tests__/integration-setup";
 import { seedPage, seedLink, db } from "../../../../server/queries/__tests__/integration-setup";
 import * as schema from "@/db/schema";
 import { inArray } from "drizzle-orm";
+import { projectBlockToLinkRow } from "@/server/blocks";
 import { NextRequest } from "next/server";
 
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
@@ -207,12 +208,16 @@ describe("GET /api/v1/links — keyset tie-breaking (E.5 debt)", () => {
     expect(idxA === -1 || idxA < idxB).toBe(true); // id order within the tie
 
     // Shared-harness hygiene: remove the fixtures so later describes still
-    // see exactly the original 5 links.
-    db.delete(schema.links)
-      .where(
-        inArray(schema.links.title, ["Tie A", "Tie B", "After tie"]),
-      )
-      .run();
+    // see exactly the original 5 links. Titles live in content_json (0061),
+    // so project the block rows and delete the link-family blocks by id.
+    const doomedIds = db
+      .select()
+      .from(schema.blocks)
+      .all()
+      .map(projectBlockToLinkRow)
+      .filter((l) => ["Tie A", "Tie B", "After tie"].includes(l.title))
+      .map((l) => l.id);
+    db.delete(schema.blocks).where(inArray(schema.blocks.id, doomedIds)).run();
   });
 });
 
@@ -292,7 +297,7 @@ describe("GET /api/v1/links — sparse fieldsets", () => {
       expect(row.redirectSlug).toBeNull();
     }
     // A seeded row's actual column is readable through the projection.
-    const all = db.select().from(schema.links).all();
+    const all = db.select().from(schema.blocks).all();
     expect(all.length).toBe(5);
   });
 });

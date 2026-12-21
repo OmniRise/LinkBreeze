@@ -45,6 +45,8 @@ vi.mock("@/db/schema", async (importOriginal) => {
     analyticsPageviews: actual.analyticsPageviews,
     analyticsClicks: actual.analyticsClicks,
     links: actual.links,
+    // 0061: link rows live in blocks — the export route joins it for titles.
+    blocks: actual.blocks,
   };
 });
 

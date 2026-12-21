@@ -1,7 +1,7 @@
 import "server-only";
 import { eq, inArray } from "drizzle-orm";
 import { db } from "@/db";
-import { ctaSlugMap, links } from "@/db/schema";
+import { ctaSlugMap, blocks } from "@/db/schema";
 import { parseCtaConfig } from "@/lib/cta-config";
 import { normalizeSlug } from "@/lib/link-slug";
 
@@ -80,14 +80,27 @@ export async function syncCtaSlugMap(
  * (write-time checks existed since #152).
  */
 export async function rebuildCtaSlugMap(): Promise<void> {
+  // Reads link-family BLOCKS since 0061 — cta_config lives in content_json.
   const rows = await db
-    .select({ id: links.id, ctaConfig: links.ctaConfig })
-    .from(links);
+    .select({ id: blocks.id, contentJson: blocks.contentJson })
+    .from(blocks)
+    .where(inArray(blocks.type, ["link", "embed", "divider", "calendar"]));
   const map: { slug: string; linkId: number; buttonId: number }[] = [];
   const seen = new Set<string>();
   for (const row of rows) {
-    if (!row.ctaConfig) continue;
-    for (const b of parseCtaConfig(row.ctaConfig)) {
+    let ctaConfig: string | null = null;
+    if (row.contentJson) {
+      try {
+        const parsed: unknown = JSON.parse(row.contentJson);
+        if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+          ctaConfig = ((parsed as Record<string, unknown>).ctaConfig as string | null) ?? null;
+        }
+      } catch {
+        ctaConfig = null;
+      }
+    }
+    if (!ctaConfig) continue;
+    for (const b of parseCtaConfig(ctaConfig)) {
       if (!b.slug) continue;
       const slug = normalizeSlug(b.slug);
       if (!slug || seen.has(slug)) continue;

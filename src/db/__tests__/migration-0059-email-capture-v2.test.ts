@@ -26,7 +26,13 @@ const journal = JSON.parse(
 ) as { entries: { idx: number; tag: string; when: number }[] };
 
 const UNDER_TEST = "0059_email_capture_v2";
-const PRIOR_TAGS = journal.entries.map((e) => e.tag).filter((t) => t !== UNDER_TEST);
+// Only migrations that PRECEDE the one under test: the journal keeps growing
+// (0061 blocks backfill reads forms.kind, which 0059 itself introduces) and
+// later tags have no business in a pre-0059 schema.
+const underTestIdx = journal.entries.findIndex((e) => e.tag === UNDER_TEST);
+const PRIOR_TAGS = journal.entries
+  .slice(0, underTestIdx)
+  .map((e) => e.tag);
 
 function applyTag(db: DB, tag: string): void {
   const sql = readFileSync(join(migrationsFolder, `${tag}.sql`), "utf8");

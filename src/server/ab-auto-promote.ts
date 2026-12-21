@@ -1,8 +1,9 @@
 import "server-only";
 import { db } from "@/db";
-import { links, analyticsClicks } from "@/db/schema";
-import { and, eq, isNotNull, sql } from "drizzle-orm";
+import { blocks, analyticsClicks } from "@/db/schema";
+import { and, eq, inArray, isNotNull, sql } from "drizzle-orm";
 import { getSetting, updateLink } from "@/server/queries";
+import { projectBlockToLinkRow, LINK_FAMILY_BLOCK_TYPES } from "@/server/blocks";
 import { isAllowedLinkUrl } from "@/lib/link-url";
 import {
   parseAbConfig,
@@ -55,10 +56,18 @@ export async function runAbAutoPromoteScan(): Promise<number> {
 
   // Cheap prefilter: only rows whose JSON says "running" (the serialized
   // shape always contains this exact fragment; parseAbConfig re-validates).
-  const running = await db
+  // The scan reads link-family BLOCKS since 0061 — ab_config lives inside
+  // content_json, and the LIKE fragment survives the move verbatim.
+  const runningRows = await db
     .select()
-    .from(links)
-    .where(sql`${links.abConfig} LIKE '%"status":"running"%'`);
+    .from(blocks)
+    .where(
+      and(
+        inArray(blocks.type, [...LINK_FAMILY_BLOCK_TYPES]),
+        sql`coalesce(json_extract(${blocks.contentJson}, '$.abConfig'), '') LIKE '%"status":"running"%'`,
+      ),
+    );
+  const running = runningRows.map(projectBlockToLinkRow);
   let promoted = 0;
   for (const link of running) {
     if (link.type !== "url") continue;

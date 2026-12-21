@@ -3,7 +3,7 @@ import { db } from "@/db";
 import {
   analyticsClicks,
   analyticsPageviews,
-  links,
+  blocks,
   notificationConfigs,
   notificationDeliveries,
   pages,
@@ -173,7 +173,8 @@ export async function completeDelivery(
   await db.update(notificationDeliveries).set(outcome).where(eq(notificationDeliveries.id, id));
 }
 
-/** All-time click count for a page (outbound clicks only, #93 semantics). */
+/** All-time click count for a page (outbound clicks only, #93 semantics).
+ *  0061: links live in `blocks` — the page's link rows are its block rows. */
 export async function getPageClickCount(pageId: number): Promise<number> {
   const rows = await db
     .select({ c: sql<number>`count(*)` })
@@ -181,7 +182,7 @@ export async function getPageClickCount(pageId: number): Promise<number> {
     .where(
       and(
         eq(analyticsClicks.eventType, "click"),
-        sql`${analyticsClicks.linkId} IN (SELECT ${links.id} FROM ${links} WHERE ${links.pageId} = ${pageId})`,
+        sql`${analyticsClicks.linkId} IN (SELECT ${blocks.id} FROM ${blocks} WHERE ${blocks.pageId} = ${pageId} AND ${blocks.type} IN ('link', 'embed', 'divider', 'calendar'))`,
       ),
     );
   return rows[0]?.c ?? 0;

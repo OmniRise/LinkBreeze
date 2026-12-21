@@ -12,6 +12,9 @@ import { drizzle } from "drizzle-orm/sql-js";
 import { migrate } from "drizzle-orm/sql-js/migrator";
 import * as path from "node:path";
 import * as schema from "@/db/schema";
+// Block projection (0061): seedLink inserts a link-family block and returns
+// the legacy LinkRow shape. server-only is a no-op under vitest's node env.
+import { projectBlockToLinkRow as blockToLinkRow } from "@/server/blocks";
 
 // Initialize sql.js (WASM) and create an in-memory database
 const SQL = await initSqlJs();
@@ -105,17 +108,69 @@ export function seedTheme(overrides: Partial<typeof schema.themes.$inferInsert> 
 }
 
 export function seedLink(overrides: Partial<typeof schema.links.$inferInsert> = {}) {
-  return db
-    .insert(schema.links)
+  // Block system foundation (0061): links live in `blocks` — seed a
+  // link-family block (kind -> block type, full content_json) and return the
+  // projected LinkRow, exactly what createLink produces. Callers keep their
+  // pre-blocks row shape.
+  const values = {
+    pageId: 1,
+    title: "Test Link",
+    url: "https://example.com",
+    type: "url",
+    orderIndex: 0,
+    isActive: true,
+    ...overrides,
+  };
+  const kind = String(values.type);
+  const lifted = ["embed", "divider", "calendar"];
+  const contentJson = JSON.stringify({
+    type: kind,
+    title: values.title,
+    description: values.description ?? null,
+    url: values.url,
+    icon: values.icon ?? null,
+    iconUrl: values.iconUrl ?? null,
+    customIconUrl: values.customIconUrl ?? null,
+    iconMode: values.iconMode ?? "auto",
+    autoIcon: values.autoIcon ?? true,
+    imageUrl: values.imageUrl ?? null,
+    isHighlighted: values.isHighlighted ?? false,
+    cardStyle: values.cardStyle ?? "compact",
+    popupText: values.popupText ?? null,
+    ctaLabel: values.ctaLabel ?? null,
+    popupFooterSource: values.popupFooterSource ?? null,
+    popupFooterText: values.popupFooterText ?? null,
+    ctaScheduleStart: values.ctaScheduleStart ?? null,
+    ctaScheduleEnd: values.ctaScheduleEnd ?? null,
+    ctaConfig: values.ctaConfig ?? null,
+    abConfig: values.abConfig ?? null,
+    vcardConfig: values.vcardConfig ?? null,
+    calendarConfig: values.calendarConfig ?? null,
+  });
+  const block = db
+    .insert(schema.blocks)
     .values({
-      pageId: 1,
-      title: "Test Link",
-      url: "https://example.com",
-      type: "url",
-      orderIndex: 0,
-      isActive: true,
-      ...overrides,
+      pageId: values.pageId ?? 1,
+      type: lifted.includes(kind) ? kind : "link",
+      contentJson,
+      sectionId: values.sectionId ?? null,
+      orderIndex: values.orderIndex ?? 0,
+      zone: "flow",
+      isActive: values.isActive ?? true,
+      scheduleStart: values.scheduleStart ?? null,
+      scheduleEnd: values.scheduleEnd ?? null,
+      clicksCount: values.clicksCount ?? 0,
+      redirectSlug: values.redirectSlug ?? null,
+      healthStatus: values.healthStatus ?? null,
+      healthCheckedAt: values.healthCheckedAt ?? null,
+      healthChanged: values.healthChanged ?? false,
+      guardianFallback: values.guardianFallback ?? false,
+      guardianSnapshot: values.guardianSnapshot ?? null,
+      guardianPrevSnapshot: values.guardianPrevSnapshot ?? null,
+      certExpiresAt: values.certExpiresAt ?? null,
     })
     .returning()
     .get();
+  // Structural mirror of the legacy links row (schema.links.$inferSelect).
+  return blockToLinkRow(block);
 }

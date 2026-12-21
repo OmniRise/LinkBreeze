@@ -4,18 +4,19 @@ import { acquireBackupLock, releaseBackupLock } from "@/lib/backup-lock";
 import { sanitizeThemeFields } from "@/lib/theme-schema";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
-import { eq } from "drizzle-orm";
+import { eq, inArray } from "drizzle-orm";
 import path from "node:path";
 import crypto from "node:crypto";
 import { readFile, writeFile } from "node:fs/promises";
 import { db } from "@/db";
 import {
-  links,
+  blocks,
   themes,
   customFonts,
   analyticsPageviews,
   analyticsClicks,
 } from "@/db/schema";
+import { LINK_FAMILY_BLOCK_TYPES } from "@/server/blocks";
 import { demoGuard } from "@/lib/demo-guard";
 import {
   type ActionResult,
@@ -180,7 +181,11 @@ export async function clearAnalytics(): Promise<ActionResult> {
   db.transaction((tx) => {
     tx.delete(analyticsPageviews).run();
     tx.delete(analyticsClicks).run();
-    tx.update(links).set({ clicksCount: 0 }).run();
+    // 0061: the click counter lives on the link-family block rows.
+    tx.update(blocks)
+      .set({ clicksCount: 0 })
+      .where(inArray(blocks.type, [...LINK_FAMILY_BLOCK_TYPES]))
+      .run();
   });
 
   revalidatePath("/dashboard");

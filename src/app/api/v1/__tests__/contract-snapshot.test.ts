@@ -28,6 +28,7 @@ import { DELETE as deleteSectionRoute } from "@/app/api/v1/sections/[id]/route";
 import { GET as getProfileRoute } from "@/app/api/v1/profile/route";
 import { GET as getAnalyticsRoute } from "@/app/api/v1/analytics/route";
 import { createApiKey } from "@/server/api-keys";
+import { projectBlockToLinkRow } from "@/server/blocks";
 
 let KEY = "";
 let pageId = 0;
@@ -172,8 +173,11 @@ describe("E.35 wire contract snapshots", () => {
   });
 
   it("raw db row and wire row agree for a link (no projection surprises)", async () => {
-    const raw = db.select().from(schema.links).all()[0];
-    expect(keysOf(raw)).toEqual(LINK_ROW_KEYS); // wire == schema columns
+    // 0061: the row lives in blocks; the LinkRow projection IS the wire shape.
+    const raw = projectBlockToLinkRow(
+      db.select().from(schema.blocks).all().find((b) => b.type === "link")!,
+    );
+    expect(keysOf(raw)).toEqual(LINK_ROW_KEYS); // wire == projected block row
   });
 });
 

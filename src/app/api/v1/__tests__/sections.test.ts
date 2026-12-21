@@ -253,9 +253,9 @@ describe("DELETE /api/v1/sections/:id", () => {
 
     const rows = db
       .select()
-      .from(schema.links)
+      .from(schema.blocks)
       .all()
-      .filter((l) => l.id === link.id);
+      .filter((b) => b.id === link.id);
     expect(rows[0].sectionId).toBeNull();
 
     const again = await deleteSectionRoute(

@@ -369,7 +369,7 @@ describe("DELETE /api/v1/links/:id", () => {
     expect(res.status).toBe(200);
     expect((await res.json()).data.deleted).toBe(true);
 
-    const rows = db.select().from(schema.links).all();
+    const rows = db.select().from(schema.blocks).all();
     expect(rows.some((l) => l.id === link.id)).toBe(false);
 
     const missing = await deleteLinkRoute(
@@ -391,7 +391,7 @@ describe("PUT /api/v1/links/reorder", () => {
     );
     expect(res.status).toBe(200);
 
-    const rows = db.select().from(schema.links).all();
+    const rows = db.select().from(schema.blocks).all();
     const byId = new Map(rows.map((r) => [r.id, r]));
     expect(byId.get(c.id)!.orderIndex).toBe(0);
     expect(byId.get(b.id)!.orderIndex).toBe(1);
@@ -412,7 +412,7 @@ describe("PUT /api/v1/links/reorder", () => {
     const anchor = seedLink({ title: "E81 anchor", url: "https://e81.example", pageId });
     const orderBefore = db
       .select()
-      .from(schema.links)
+      .from(schema.blocks)
       .all()
       .reduce<Record<number, number>>((m, r) => ({ ...m, [r.id]: r.orderIndex }), {});
 
@@ -423,7 +423,7 @@ describe("PUT /api/v1/links/reorder", () => {
     // `reordered` counts the ids ACCEPTED from the input, not verified rows.
     expect((await res.json()).data).toEqual({ reordered: 1 });
 
-    const rowsAfter = db.select().from(schema.links).all();
+    const rowsAfter = db.select().from(schema.blocks).all();
     expect(rowsAfter.length).toBe(Object.keys(orderBefore).length);
     expect(
       rowsAfter.reduce<Record<number, number>>(

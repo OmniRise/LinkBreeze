@@ -1,8 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireInstanceAdminOrThrow } from "@/server/access";
 import { db } from "@/db";
-import { analyticsPageviews, analyticsClicks, links } from "@/db/schema";
-import { eq, gt } from "drizzle-orm";
+import { analyticsPageviews, analyticsClicks, blocks } from "@/db/schema";
+import { eq, gt, sql } from "drizzle-orm";
 import { parseRange, sinceExpr } from "@/lib/analytics-range";
 import { csvCell } from "@/lib/csv";
 
@@ -55,13 +55,13 @@ export async function GET(request: NextRequest) {
         createdAt: analyticsClicks.createdAt,
         visitorHash: analyticsClicks.visitorHash,
         referrer: analyticsClicks.referrer,
-        title: links.title,
-        url: links.url,
+        title: sql<string>`coalesce(json_extract(${blocks.contentJson}, '$.title'), '')`,
+        url: sql<string>`coalesce(json_extract(${blocks.contentJson}, '$.url'), '')`,
         // #81: which A/B variant the click landed on ("" = no test active).
         variant: analyticsClicks.variant,
       })
       .from(analyticsClicks)
-      .leftJoin(links, eq(links.id, analyticsClicks.linkId))
+      .leftJoin(blocks, eq(blocks.id, analyticsClicks.linkId))
       .where(gt(analyticsClicks.createdAt, since));
     header = ["timestamp", "visitor_hash", "referrer", "link_title", "link_url", "variant"];
     lines = rows.map((r) =>

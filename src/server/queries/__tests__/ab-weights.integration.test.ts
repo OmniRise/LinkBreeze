@@ -44,7 +44,8 @@ vi.mock("@/server/ab-auto-promote", async (importOriginal) => ({
 import "./integration-setup";
 import { seedLink } from "./integration-setup";
 import { recordClick } from "@/server/queries";
-import { analyticsClicks, links } from "@/db/schema";
+import { analyticsClicks, blocks } from "@/db/schema";
+import { projectBlockToLinkRow } from "@/server/blocks";
 import { eq, sql } from "drizzle-orm";
 import { assignVariant, parseAbConfig, serializeAbConfig, type AbConfig } from "@/lib/ab-test";
 import { setAbTest } from "@/server/actions/links";
@@ -136,9 +137,11 @@ describe("[integration] weight change mid-run (#81 E.59)", () => {
     if (!res.success) throw new Error(`setAbTest failed: ${res.error}`);
 
     // Config is the new one, still RUNNING (re-save preserves status).
+    // 0061: ab_config rides content_json — read the block via the projection.
     const stored = parseAbConfig(
-      db.select({ abConfig: links.abConfig }).from(links).where(eq(links.id, link.id)).get()
-        ?.abConfig ?? null,
+      projectBlockToLinkRow(
+        db.select().from(blocks).where(eq(blocks.id, link.id)).get()!,
+      ).abConfig ?? null,
     );
     expect(stored?.weightA).toBe(1);
     expect(stored?.weightB).toBe(99);
