@@ -7,6 +7,7 @@ import { getSession } from "@/lib/auth";
 import { findCtaButtonBySlug, getLinkByRef, getPageById, getThemeById, getActiveTheme, recordClick } from "@/server/queries";
 import { maybeRunScheduledBackup } from "@/server/backup-scheduler";
 import { maybeRunScheduledGuardian } from "@/server/guardian-scheduler";
+import { maybeRunSmartOrdering } from "@/server/smart-order-scheduler";
 import { isWithinScheduleWindow } from "@/lib/schedule";
 import { ctaButtonTarget, parseCtaConfig, type CtaButton } from "@/lib/cta-config";
 import { maybeAutoPromoteAbTests } from "@/server/ab-auto-promote";
@@ -231,6 +232,8 @@ export async function GET(
         maybeRunScheduledBackup();
         // Link guardian (v1.7): same opportunistic contract, own throttle.
         maybeRunScheduledGuardian();
+        // Smart ordering (roadmap): daily CTR recompute, own throttle.
+        maybeRunSmartOrdering();
         // #81 E.1: auto-promotion scan (settings-KV gated, default off;
         // throttled inside the scanner — same fire-and-forget contract).
         maybeAutoPromoteAbTests();

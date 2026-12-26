@@ -139,6 +139,10 @@ export const pages = sqliteTable("pages", {
   // Per-page QR style (colors, center logo choice, size) as JSON.
   // NULL = defaults; see src/lib/qr.ts for the shape + resolver.
   qrSettings: text("qr_settings"),
+  // Smart ordering mode (roadmap "Next"): 'off' = manual ordering only,
+  // 'clicks' = daily opportunistic recompute of non-pinned top-level links
+  // by lifetime clicks. See src/lib/smart-order.ts.
+  smartOrdering: text("smart_ordering").notNull().default("off"),
   // Share & wallet exports block on the public page. NULL = off (opt-in).
   shareEnabled: integer("share_enabled", { mode: "boolean" }),
   // ─── Social proof counters (roadmap: opt-in public badges) ───
@@ -398,6 +402,11 @@ export const blocks = sqliteTable(
     // placement='footer' maps here). Header blocks sit at order_index -1
     // inside their own section, exactly what the public adapter does today.
     sectionId: integer("section_id"), // FK to link_sections.id (enforced in 0061 SQL, like 0013)
+    // Smart ordering (roadmap "Next"): 'pinned' = fixed manual slot (default;
+    // drags and new links stay put), 'auto' = participates in the page's
+    // click-through ranking when pages.smart_ordering is on. Running A/B
+    // tests are excluded from recompute regardless of this value.
+    rankMode: text("rank_mode").notNull().default("pinned"),
     orderIndex: integer("order_index").notNull().default(0),
     zone: text("zone").notNull().default("flow"), // flow | footer
     isActive: integer("is_active", { mode: "boolean" }).notNull().default(true),

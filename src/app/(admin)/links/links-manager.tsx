@@ -23,6 +23,7 @@ import { useRouter } from "next/navigation";
 import { reorderContent } from "@/server/actions/sections";
 import { setFormPositionAction } from "@/server/actions/forms";
 import { createDivider } from "@/server/actions/links";
+import { setLinkPinned, setSmartOrdering } from "@/server/actions/smart-order";
 import { saveCurrentFilter, deleteSavedFilterAction } from "@/server/actions/saved-filters";
 import type { LinkRow, LinkSectionRow, ThemeRow } from "@/server/queries";
 import { groupLinksBySection } from "@/lib/link-sections";
@@ -167,6 +168,8 @@ export function LinksManager({
   tagsByLink = {},
   savedFilters = [],
   pageFooterText,
+  pageSmartOrdering,
+  rankByLink,
 }: {
   initialLinks: LinkRow[];
   sections: LinkSectionRow[];
@@ -188,11 +191,21 @@ export function LinksManager({
   savedFilters?: Array<{ id: number; name: string; tags: string[] }>;
   /** Page footerText — the source for 'page' popup footers (live preview). */
   pageFooterText?: string | null;
+  /** Smart ordering (roadmap): the active page's mode (off | clicks). */
+  pageSmartOrdering?: "off" | "clicks";
+  /** linkId (string) -> rank mode, for the per-row pin controls. */
+  rankByLink?: Record<string, "auto" | "pinned">;
 }) {
   const t = useTranslations("linksPage");
   const tCommon = useTranslations("common");
   const { reload: reloadPreview } = usePreview();
   const [items, setItems] = React.useState<LinkRow[]>(initialLinks);
+  // Smart ordering: local mirror of the page mode for optimistic toolbar state.
+  const [orderMode, setOrderMode] = React.useState<"off" | "clicks">(
+    pageSmartOrdering ?? "off",
+  );
+  const [orderBusy, setOrderBusy] = React.useState(false);
+  const [pinBusyId, setPinBusyId] = React.useState<number | null>(null);
   const [sectionList, setSectionList] = React.useState<LinkSectionRow[]>(sections);
   const [formItems, setFormItems] = React.useState(forms ?? []);
   const [dialogOpen, setDialogOpen] = React.useState(false);
@@ -454,6 +467,42 @@ export function LinksManager({
   const restoreSavedFilter = (tags: string[]) => {
     setSelectedTags(tags);
   };
+
+  // ── Smart ordering (roadmap): toolbar toggle + per-row pin controls ──
+  const changeSmartOrdering = async (mode: "off" | "clicks") => {
+    if (!pageId || mode === orderMode) return;
+    setOrderBusy(true);
+    try {
+      const fd = new FormData();
+      fd.set("pageId", String(pageId));
+      fd.set("mode", mode);
+      const result = await setSmartOrdering(fd);
+      if (result.success) {
+        setOrderMode(mode);
+        setToastMsg(
+          mode === "clicks" ? t("smartOrderEnabledToast") : t("smartOrderDisabledToast"),
+        );
+        router.refresh();
+        reloadPreview();
+      }
+    } finally {
+      setOrderBusy(false);
+    }
+  };
+  const toggleLinkPin = async (link: LinkRow) => {
+    const current = rankByLink?.[String(link.id)] ?? "pinned";
+    const target = current === "pinned" ? "auto" : "pinned";
+    setPinBusyId(link.id);
+    try {
+      const fd = new FormData();
+      fd.set("linkId", String(link.id));
+      fd.set("pinned", String(target === "pinned"));
+      const result = await setLinkPinned(fd);
+      if (result.success) router.refresh();
+    } finally {
+      setPinBusyId(null);
+    }
+  };
   const [deletingFilterId, setDeletingFilterId] = React.useState<number | null>(null);
   const removeSavedFilter = async (id: number) => {
     setDeletingFilterId(id);
@@ -527,6 +576,29 @@ export function LinksManager({
           </Button>
         </div>
       </div>
+
+      {/* Smart ordering (roadmap): per-page automatic ordering by clicks.
+          Hidden without a page context (single-page default still has one). */}
+      {pageId ? (
+        <div className="flex flex-wrap items-center gap-2">
+          <label htmlFor="smart-order-select" className="text-xs font-medium text-muted-foreground">
+            {t("smartOrderLabel")}
+          </label>
+          <select
+            id="smart-order-select"
+            value={orderMode}
+            disabled={orderBusy}
+            onChange={(e) => void changeSmartOrdering(e.target.value as "off" | "clicks")}
+            className="h-8 rounded-md border border-input bg-transparent px-2 text-xs shadow-sm outline-none transition-colors focus-visible:border-violet focus-visible:ring-2 focus-visible:ring-violet/20 [color-scheme:light] dark:[color-scheme:dark]"
+          >
+            <option value="off">{t("smartOrderOff")}</option>
+            <option value="clicks">{t("smartOrderClicks")}</option>
+          </select>
+          {orderMode !== "off" ? (
+            <span className="text-xs text-muted-foreground">{t("smartOrderHint")}</span>
+          ) : null}
+        </div>
+      ) : null}
 
       {/* Tag filter chips (v1.7): hidden until the page's links carry tags. */}
       {tagCounts.length > 0 ? (
@@ -698,6 +770,15 @@ export function LinksManager({
                               link={l}
                               onEdit={openEdit}
                               onDelete={openDelete}
+                              smart={
+                                orderMode !== "off"
+                                  ? {
+                                      rankMode: rankByLink?.[String(l.id)] ?? "pinned",
+                                      busy: pinBusyId === l.id,
+                                      onTogglePin: toggleLinkPin,
+                                    }
+                                  : undefined
+                              }
                             />
                           ),
                         })),

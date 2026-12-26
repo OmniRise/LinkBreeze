@@ -20,6 +20,8 @@ import {
   Calendar,
   Minus,
   MoreVertical,
+  Pin,
+  PinOff,
 } from "lucide-react";
 import { toggleLink } from "@/server/actions/links";
 import { createPortal } from "react-dom";
@@ -37,9 +39,15 @@ export interface SortableLinkProps {
   link: LinkRow;
   onEdit: (link: LinkRow) => void;
   onDelete: (link: LinkRow) => void;
+  /** Smart ordering (roadmap): present when the page ranks by clicks. */
+  smart?: {
+    rankMode: "auto" | "pinned";
+    busy: boolean;
+    onTogglePin: (link: LinkRow) => void;
+  };
 }
 
-export function SortableLink({ link, onEdit, onDelete }: SortableLinkProps) {
+export function SortableLink({ link, onEdit, onDelete, smart }: SortableLinkProps) {
   const t = useTranslations("linksPage");
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } =
     useSortable({ id: link.id });
@@ -244,6 +252,26 @@ export function SortableLink({ link, onEdit, onDelete }: SortableLinkProps) {
             aria-label={t("toggleVisibilityAria")}
           />
 
+          {smart && link.type !== "divider" ? (
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              className="hidden sm:inline-flex"
+              onClick={() => smart.onTogglePin(link)}
+              disabled={smart.busy}
+              aria-label={
+                smart.rankMode === "pinned" ? t("smartOrderUnpinAria") : t("smartOrderPinAria")
+              }
+              title={smart.rankMode === "pinned" ? t("smartOrderUnpinAria") : t("smartOrderPinAria")}
+            >
+              {smart.rankMode === "pinned" ? (
+                <Pin className="size-4 text-muted-foreground" />
+              ) : (
+                <PinOff className="size-4 text-violet" />
+              )}
+            </Button>
+          ) : null}
+
           <Button
             variant="ghost"
             size="icon-sm"
@@ -266,7 +294,7 @@ export function SortableLink({ link, onEdit, onDelete }: SortableLinkProps) {
 
           {/* Mobile: inline actions collapse into a 3-dots dropdown so the
               title/description/URL get the row's width back. */}
-          <RowActionsMenu link={link} onEdit={onEdit} onDelete={onDelete} />
+          <RowActionsMenu link={link} onEdit={onEdit} onDelete={onDelete} smart={smart} />
         </CardContent>
       </Card>
     </div>
@@ -278,7 +306,7 @@ export function SortableLink({ link, onEdit, onDelete }: SortableLinkProps) {
  *  the row Card clips overflow-hidden, so an absolutely-positioned panel would
  *  be cut off — and making the Card overflow-visible would un-clamp its
  *  min-width:auto and re-create the page-wide horizontal overflow. */
-function RowActionsMenu({ link, onEdit, onDelete }: SortableLinkProps) {
+function RowActionsMenu({ link, onEdit, onDelete, smart }: SortableLinkProps) {
   const t = useTranslations("linksPage");
   const [open, setOpen] = React.useState(false);
   const [pos, setPos] = React.useState<{ top: number; right: number } | null>(null);
@@ -354,6 +382,21 @@ function RowActionsMenu({ link, onEdit, onDelete }: SortableLinkProps) {
           >
             <Pencil className="size-4 text-muted-foreground" />{t("editLinkAria")}
           </button>
+          {smart && link.type !== "divider" ? (
+            <button
+              type="button"
+              className={itemCls}
+              disabled={smart.busy}
+              onClick={() => { setOpen(false); smart.onTogglePin(link); }}
+            >
+              {smart.rankMode === "pinned" ? (
+                <Pin className="size-4 text-muted-foreground" />
+              ) : (
+                <PinOff className="size-4 text-violet" />
+              )}
+              {smart.rankMode === "pinned" ? t("smartOrderUnpinAria") : t("smartOrderPinAria")}
+            </button>
+          ) : null}
           <Link href={`/links/${link.id}`} className={itemCls} onClick={() => setOpen(false)}>
             <BarChart3 className="size-4 text-muted-foreground" />{t("linkAnalyticsAria")}
           </Link>

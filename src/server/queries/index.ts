@@ -29,6 +29,7 @@ import {
   LINK_FAMILY_BLOCK_TYPES,
 } from "@/server/blocks";
 import { resolveCapabilities, type RoleCapabilities } from "@/lib/ownership";
+import { parseLinkRankMode, parseSmartOrderMode } from "@/lib/smart-order";
 import { parseCtaConfig } from "@/lib/cta-config";
 import { normalizeSlug } from "@/lib/link-slug";
 import { PRESETS } from "@/lib/theme-presets";
@@ -626,10 +627,35 @@ export async function reorderLinks(orderedIds: number[]): Promise<void> {
   if (orderedIds.length === 0) return;
   // Batch all updates in a single transaction so reorder is atomic and fast.
   // Family guard keeps stray non-link ids from being repositioned.
+  const current = await db
+    .select({ id: blocks.id, pageId: blocks.pageId, orderIndex: blocks.orderIndex })
+    .from(blocks)
+    .where(
+      and(
+        inArray(blocks.id, orderedIds),
+        inArray(blocks.type, [...LINK_FAMILY_BLOCK_TYPES]),
+      ),
+    );
+  const prevById = new Map(current.map((r) => [r.id, r]));
+  const anchor = current[0];
+  let pinDrags = false;
+  if (anchor) {
+    // Smart ordering: a manual drag pins the moved rows out of auto-ranking.
+    const pageRow = await db
+      .select({ smartOrdering: pages.smartOrdering })
+      .from(pages)
+      .where(eq(pages.id, anchor.pageId))
+      .limit(1);
+    pinDrags = parseSmartOrderMode(pageRow[0]?.smartOrdering) !== "off";
+  }
   db.transaction((tx) => {
     for (let i = 0; i < orderedIds.length; i++) {
+      const prev = prevById.get(orderedIds[i]);
       tx.update(blocks)
-        .set({ orderIndex: i })
+        .set({
+          orderIndex: i,
+          ...(pinDrags && prev && prev.orderIndex !== i ? { rankMode: "pinned" } : {}),
+        })
         .where(
           and(
             eq(blocks.id, orderedIds[i]),
@@ -639,6 +665,21 @@ export async function reorderLinks(orderedIds: number[]): Promise<void> {
         .run();
     }
   });
+}
+
+/** linkId (as string) -> rank mode, for the links page pin controls. */
+export async function getRankModesForLinks(
+  ids: number[],
+): Promise<Record<string, "auto" | "pinned">> {
+  if (ids.length === 0) return {};
+  const rows = await db
+    .select({ id: blocks.id, rankMode: blocks.rankMode })
+    .from(blocks)
+    .where(inArray(blocks.id, ids))
+    .all();
+  const out: Record<string, "auto" | "pinned"> = {};
+  for (const row of rows) out[String(row.id)] = parseLinkRankMode(row.rankMode);
+  return out;
 }
 
 // ─── Link sections ────────────────────────────────────────────────────────────

@@ -32,6 +32,7 @@ import { getDomainPolicy, getServingBindingForHost } from "@/server/domains";
 import { normalizeHost } from "@/lib/host-routing";
 import { maybeRunScheduledBackup } from "@/server/backup-scheduler";
 import { maybeRunScheduledGuardian } from "@/server/guardian-scheduler";
+import { maybeRunSmartOrdering } from "@/server/smart-order-scheduler";
 import { ProfileHeader } from "@/components/public/ProfileHeader";
 import { getFormsForPageWithFields } from "@/server/queries/forms";
 import { getSetting } from "@/server/queries";
@@ -221,6 +222,8 @@ export default async function PublicPage({ params, searchParams }: PageProps) {
         maybeRunScheduledBackup();
         // Link guardian (v1.7): same opportunistic contract, own throttle.
         maybeRunScheduledGuardian();
+        // Smart ordering (roadmap): daily CTR recompute, own throttle.
+        maybeRunSmartOrdering();
       }
     }
   } catch {

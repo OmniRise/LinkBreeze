@@ -2,10 +2,12 @@ import {
   getAllLinks,
   getAllPages,
   getDefaultPage,
+  getRankModesForLinks,
   getSectionsByPage,
   getThemeById,
   getActiveTheme,
 } from "@/server/queries";
+import { parseSmartOrderMode } from "@/lib/smart-order";
 import { getTagsForLinks } from "@/server/queries/tags";
 import { getSavedFilters } from "@/server/queries/saved-filters";
 import { parseSavedFilterQuery } from "@/lib/link-tags";
@@ -83,6 +85,8 @@ export default async function LinksPage({
       pageTheme={pageTheme}
       pageSlug={activePage.slug}
       pageFooterText={activePage.footerText}
+      pageSmartOrdering={parseSmartOrderMode(activePage.smartOrdering)}
+      rankByLink={await getRankModesForLinks(links.map((l) => l.id))}
     />
   );
 }

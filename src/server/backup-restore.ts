@@ -237,6 +237,8 @@ const blockRowSchema = z.object({
   guardianSnapshot: z.string().nullable().optional(),
   guardianPrevSnapshot: z.string().nullable().optional(),
   certExpiresAt: z.string().nullable().optional(),
+  // Smart ordering (0063): rank round-trip; absent (old backups) = pinned.
+  rankMode: z.string().nullable().optional(),
   createdAt: z.string().optional(),
 });
 
@@ -288,6 +290,7 @@ function backupBlockToLinkRow(row: z.infer<typeof blockRowSchema>): LinkRow {
     guardianSnapshot: row.guardianSnapshot ?? null,
     guardianPrevSnapshot: row.guardianPrevSnapshot ?? null,
     certExpiresAt: row.certExpiresAt ?? null,
+    rankMode: row.rankMode ?? "pinned",
     createdAt: row.createdAt ?? "",
   };
   return projectBlockToLinkRow(blockRow);
@@ -328,6 +331,7 @@ export async function getBackupPayload(): Promise<BackupPayload> {
         scheduleStart: row.scheduleStart,
         scheduleEnd: row.scheduleEnd,
         clicksCount: row.clicksCount,
+        rankMode: row.rankMode,
         redirectSlug: row.redirectSlug,
         healthStatus: row.healthStatus,
         healthCheckedAt: row.healthCheckedAt,
@@ -540,6 +544,8 @@ export async function applyBackupPayload(
       }
       linkBlocks.push({
         ...linkRowToBlockValues(twin),
+        // Smart ordering rank rides the raw block row (old backups = pinned).
+        rankMode: row.rankMode ?? "pinned",
         // Belt and braces: page ownership comes from the RAW block row — the
         // flat twin can only carry it when the payload's linkRowSchema did.
         pageId: row.pageId,
