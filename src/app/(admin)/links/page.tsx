@@ -8,6 +8,7 @@ import {
 } from "@/server/queries";
 import { getTagsForLinks } from "@/server/queries/tags";
 import { getSavedFilters } from "@/server/queries/saved-filters";
+import { listPageSnapshots } from "@/server/queries/page-snapshots";
 import { parseSavedFilterQuery } from "@/lib/link-tags";
 import { getSession } from "@/lib/auth";
 import { getFormsForPageWithFields } from "@/server/queries/forms";
@@ -72,6 +73,10 @@ export default async function LinksPage({
       }))
     : [];
 
+  // Page versioning: the active page's snapshot metadata for the history
+  // sheet (metadata only — payloads stay server-side).
+  const snapshots = await listPageSnapshots(activePage.id);
+
   return (
     <LinksManager
       initialLinks={links}
@@ -79,6 +84,7 @@ export default async function LinksPage({
       forms={forms}
       tagsByLink={tagsByLink}
       savedFilters={savedFilters}
+      snapshots={snapshots}
       pageId={activePage.id}
       pageTheme={pageTheme}
       pageSlug={activePage.slug}

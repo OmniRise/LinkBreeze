@@ -18,7 +18,7 @@ import {
   verticalListSortingStrategy,
 } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
-import { Plus, DownloadCloud, FolderOpen, GripVertical, Pencil, Trash2, Minus, Tag, X, Bookmark, BookmarkPlus } from "lucide-react";
+import { Plus, DownloadCloud, FolderOpen, GripVertical, Pencil, Trash2, Minus, Tag, X, Bookmark, BookmarkPlus, History } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { reorderContent } from "@/server/actions/sections";
 import { setFormPositionAction } from "@/server/actions/forms";
@@ -37,6 +37,7 @@ import { LinkDialog } from "./components/link-dialog";
 import { DeleteLinkDialog } from "./components/delete-link-dialog";
 import { SectionDialog } from "./components/section-dialog";
 import { DeleteSectionDialog } from "./components/delete-section-dialog";
+import { VersionHistorySheet, type VersionSummary } from "./components/version-history";
 import { SuccessToast } from "@/components/ui/success-toast";
 
 /** Sections are droppable containers identified by `section:<id>` / `section:null`. */
@@ -166,6 +167,7 @@ export function LinksManager({
   forms,
   tagsByLink = {},
   savedFilters = [],
+  snapshots = [],
   pageFooterText,
 }: {
   initialLinks: LinkRow[];
@@ -186,6 +188,8 @@ export function LinksManager({
   tagsByLink?: Record<string, string[]>;
   /** v1.7 saved filters for the CURRENT admin account (private per user). */
   savedFilters?: Array<{ id: number; name: string; tags: string[] }>;
+  /** Page versioning: the active page's snapshot metadata (newest first). */
+  snapshots?: VersionSummary[];
   /** Page footerText — the source for 'page' popup footers (live preview). */
   pageFooterText?: string | null;
 }) {
@@ -206,6 +210,7 @@ export function LinksManager({
   const [editingSection, setEditingSection] = React.useState<LinkSectionRow | null>(null);
   const [deletingSection, setDeletingSection] = React.useState<LinkSectionRow | null>(null);
   const [deleteSectionOpen, setDeleteSectionOpen] = React.useState(false);
+  const [versionsOpen, setVersionsOpen] = React.useState(false);
 
   // Sync local state when the server passes fresh data (after router.refresh()).
   // Adjusting state during render avoids the setState-in-effect anti-pattern.
@@ -516,6 +521,11 @@ export function LinksManager({
         </div>
         {/* Vertical stack on mobile (right side), horizontal row on sm+. */}
         <div className="flex shrink-0 flex-col gap-2 sm:flex-row sm:items-center">
+          {pageId != null ? (
+            <Button variant="outline" onClick={() => setVersionsOpen(true)} aria-label={t("versionsOpenAria")}>
+              <History className="size-4" /><span className="hidden sm:inline">{t("versions")}</span>
+            </Button>
+          ) : null}
           <Button variant="outline" onClick={openCreateSection} aria-label={t("addSection")}>
             <FolderOpen className="size-4" /><span className="hidden sm:inline">{t("addSection")}</span>
           </Button>
@@ -766,6 +776,14 @@ export function LinksManager({
           if (!v) reloadPreview();
         }}
       />
+      {pageId != null ? (
+        <VersionHistorySheet
+          open={versionsOpen}
+          onOpenChange={setVersionsOpen}
+          pageId={pageId}
+          snapshots={snapshots}
+        />
+      ) : null}
       {toastMsg ? (
         <SuccessToast message={toastMsg} onDismiss={() => setToastMsg(null)} />
       ) : null}

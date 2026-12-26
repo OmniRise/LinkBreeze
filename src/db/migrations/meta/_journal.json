@@ -427,6 +427,13 @@
       "when": 1972800000600,
       "tag": "0061_blocks",
       "breakpoints": true
+    },
+    {
+      "idx": 61,
+      "version": "6",
+      "when": 1972800000650,
+      "tag": "0062_page_snapshots",
+      "breakpoints": true
     }
   ]
 }

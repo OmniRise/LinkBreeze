@@ -724,6 +724,36 @@ export const savedLinkFilters = sqliteTable("saved_link_filters", {
   createdAt: text("created_at").notNull().default(sql`(datetime('now'))`),
 });
 
+// ─── Page snapshots (page versioning, v2 arc) ─────────
+// Point-in-time content snapshots of one page, taken manually and
+// automatically before major edits (restore itself snapshots first, so
+// every restore stays undoable). `payload` carries the full content
+// state (page content columns, sections, blocks of every type, forms +
+// form_fields) — see src/lib/page-snapshot.ts for the shape and
+// src/server/queries/page-snapshots.ts for capture/restore. Retention
+// is capped per page (MAX_SNAPSHOTS_PER_PAGE, pruned on create).
+// Deleting a page cascades its history; deleting a user only detaches
+// the attribution (actor_username-style snapshots stay out — the list
+// reads attribution live, so it degrades to no name instead of drifting).
+export const pageSnapshots = sqliteTable(
+  "page_snapshots",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    pageId: integer("page_id")
+      .notNull()
+      .references(() => pages.id, { onDelete: "cascade" }),
+    /** manual | pre_restore | auto (future editor/bulk-op hooks). */
+    reason: text("reason").notNull().default("manual"),
+    /** Optional free-form name shown in the history list. */
+    label: text("label"),
+    createdBy: integer("created_by").references(() => users.id, { onDelete: "set null" }),
+    /** JSON PageSnapshotPayload — the full content state. */
+    payload: text("payload").notNull(),
+    createdAt: text("created_at").notNull().default(sql`(datetime('now'))`),
+  },
+  (t) => [index("page_snapshots_page_id_idx").on(t.pageId, t.id)],
+);
+
 // ─── Meta (internal) ──────────────────────────────────
 export const meta = sqliteTable("_meta", {
   key: text("key").primaryKey(),
