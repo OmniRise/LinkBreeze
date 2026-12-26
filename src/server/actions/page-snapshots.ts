@@ -14,6 +14,7 @@ import {
   unauthorizedError,
   validationError,
 } from "@/lib/errors";
+import { SNAPSHOT_REASONS, type SnapshotReason } from "@/lib/page-snapshot";
 import { getCapabilitiesForUser, getPageById } from "@/server/queries";
 import { rebuildCtaSlugMap } from "@/server/cta-slug-map";
 import {
@@ -68,9 +69,17 @@ export async function savePageSnapshot(formData: FormData): Promise<ActionResult
     return validationError(`Label must be at most ${MAX_SNAPSHOT_LABEL_LENGTH} characters`);
   }
 
+  // Reason: "manual" by default; the inline editor's first-mutation hook
+  // sends "auto". Unknown values are a validation error, not a silent write.
+  const rawReason = formData.has("reason") ? String(formData.get("reason")) : "manual";
+  if (!(SNAPSHOT_REASONS as readonly string[]).includes(rawReason)) {
+    return validationError("Invalid snapshot reason");
+  }
+  const reason = rawReason as SnapshotReason;
+
   try {
     const id = await createPageSnapshot(access.pageId, {
-      reason: "manual",
+      reason,
       label: rawLabel || null,
       createdBy: access.userId,
     });

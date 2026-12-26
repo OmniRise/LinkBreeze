@@ -9,8 +9,6 @@ import type { ElementRenderContext } from "@/components/public/elements/contract
 import {
   emailCaptureToElement,
   formToElement,
-  linkToElement,
-  sectionToHeaderElement,
 } from "@/components/public/elements/adapters";
 import {
   getPageBySlug,
@@ -19,6 +17,8 @@ import {
   getActiveTheme,
   getThemeById,
   getCustomFontById,
+  getCapabilitiesForUser,
+  getAllLinks,
   recordPageview,
   type SocialLink,
 } from "@/server/queries";
@@ -41,8 +41,17 @@ import { parseGoogleCreds } from "@/lib/wallet/google-pass";
 import { parseAppleCreds } from "@/lib/wallet/apple-pass";
 import { AuroraBackground } from "@/components/aurora/AuroraBackground";
 import { VideoBackground } from "@/components/public/VideoBackground";
-import { groupLinksBySection, sectionStaggerDelays } from "@/lib/link-sections";
 import { truthy } from "@/lib/utils";
+import { canEditPage } from "@/lib/ownership";
+import { PageFlow } from "@/components/public/elements/PageFlow";
+import { InlinePageEditorShell } from "@/components/public/elements/editor/InlinePageEditorShell";
+import {
+  EditBlockShell,
+  EditHeaderShell,
+  EditSectionDropShell,
+  EditSectionSortables,
+} from "@/components/public/elements/editor/EditBlockShells";
+import type { EditableBlockMeta } from "@/components/public/elements/editor/block-meta";
 import {
   resolveBackground,
   isAnimatedAurora,
@@ -197,6 +206,17 @@ export default async function PublicPage({ params, searchParams }: PageProps) {
   const isCrawler = isBot(userAgent);
   const hasSessionCookie = !!h.get("cookie")?.includes("lb_session");
   const isOwner = hasSessionCookie ? await getSession() : null;
+
+  // Inline page editor (v2 arc): signed-in admins who may edit THIS page
+  // get the edit affordances (?edit=1 enters the mode; the floating entry
+  // pill renders otherwise). The gate is the same capability check the
+  // admin actions run — the editor never widens who can write.
+  let editable = false;
+  if (isOwner) {
+    const { caps } = await getCapabilitiesForUser(isOwner.userId);
+    editable = canEditPage(caps, isOwner, page);
+  }
+  const editMode = editable && sp.edit === "1";
   try {
     const ip =
       (h.get("x-forwarded-for")?.split(",")[0] || "").trim() ||
@@ -260,6 +280,9 @@ export default async function PublicPage({ params, searchParams }: PageProps) {
   const theme = pageTheme ?? fallbackTheme;
 
   const activeLinks = await getActiveLinks(page.id);
+  // Edit mode needs the INACTIVE links too (they render muted so the owner
+  // can re-show them); the visitor path stays on the active set.
+  const editorLinks = editable ? await getAllLinks(page.id) : [];
   const sections = await getSectionsByPage(page.id);
   // Intake forms (#125): positioned elements in the same (section, order)
   // flow as links. Forms whose section has no rendered group (empty section
@@ -297,9 +320,8 @@ export default async function PublicPage({ params, searchParams }: PageProps) {
   const spSocialProofForCards = { showLinks: spShowLinks, min: spMin };
 
   // Group links: uncategorized first, then each section in order. Empty
-  // sections are dropped so no orphan headers render.
-  const groups = groupLinksBySection(activeLinks, sections);
-  const delays = sectionStaggerDelays(groups);
+  // sections are dropped so no orphan headers render. (PageFlow performs
+  // the same grouping for the render; the editor passes raw rows.)
   const animate = theme?.animationType !== "none";
   // Socials enter at 240ms, continuing the profile stagger
   // (avatar 0 → name 80 → bio 160 → socials 240 → sections 300+).
@@ -434,11 +456,10 @@ export default async function PublicPage({ params, searchParams }: PageProps) {
   };
 
   // Element contract (src/components/public/elements/): every flow and
-  // footer element renders through the registry. The stagger delay resolves
-  // per item at JSX-construction time, so the renderers see the exact delay
-  // the pre-contract flow computed for the same slot.
-  const elementDelay = { value: 0 };
-  const elementContext: ElementRenderContext = {
+  // footer element renders through the registry — via the shared PageFlow
+  // composition, or the inline editor (same renderers) in edit mode. The
+  // context is the serializable part; PageFlow owns the stagger resolver.
+  const elementContext: Omit<ElementRenderContext, "delayFor"> = {
     theme: themeInput,
     animationType: theme?.animationType || "lift",
     animate,
@@ -449,8 +470,67 @@ export default async function PublicPage({ params, searchParams }: PageProps) {
     pageFooterText: page.footerText,
     socialProof: spSocialProofForCards,
     autoOpenFormId: typeof sp.fs === "string" ? sp.fs : null,
-    delayFor: () => elementDelay.value,
   };
+  // The footer zone (email capture, footer forms, share block) renders
+  // outside the flow's stagger chain — its elements enter with no extra
+  // delay (previously they inherited the last flow item's delay through a
+  // mutable counter, an accident of the inline composition).
+  const footerContext: ElementRenderContext = { ...elementContext, delayFor: () => 0 };
+
+  // Inline page editor (v2 arc): the block CONTENT stays server-rendered
+  // (PageFlow + registry — server-only renderers keep working), while the
+  // edit chrome (drag handles, quick-edit sheets) is client chrome wrapped
+  // around each node. The metadata list below is the ONLY thing crossing
+  // to the client.
+  const editorFlowForms = editable ? visibleForms.filter((f) => f.form.placement !== "footer") : [];
+  const blockMetas: EditableBlockMeta[] = editable
+    ? [
+        ...editorLinks.map((l) => ({
+          key: `link:${l.id}`,
+          kind: "link" as const,
+          id: l.id,
+          sectionId: l.sectionId ?? null,
+          orderIndex: l.orderIndex ?? 0,
+          isActive: l.isActive,
+          title: l.title,
+          blockType: l.type,
+          url: l.url ?? "",
+        })),
+        ...editorFlowForms.map((f) => ({
+          key: `form:${f.form.id}`,
+          kind: "form" as const,
+          id: f.form.id,
+          sectionId: f.form.sectionId ?? null,
+          orderIndex: f.form.orderIndex,
+          isActive: true,
+          title: f.form.title,
+          blockType: "form",
+          url: "",
+        })),
+        ...sections.map((s) => ({
+          key: `section_header:${s.id}`,
+          kind: "section_header" as const,
+          id: s.id,
+          sectionId: s.id,
+          orderIndex: -1,
+          isActive: true,
+          title: s.title,
+          blockType: "section_header",
+          url: "",
+        })),
+      ]
+    : [];
+  const blockMetaByKey = new Map(blockMetas.map((m) => [m.key, m]));
+  const sortableIdsFor = (sectionId: number | null) => [
+    ...editorLinks
+      .filter((l) => (l.sectionId ?? null) === sectionId)
+      .sort((a, b) => a.orderIndex - b.orderIndex)
+      .map((l) => `link:${l.id}`),
+    ...editorFlowForms
+      .filter((f) => (f.form.sectionId ?? null) === sectionId)
+      .sort((a, b) => a.form.orderIndex - b.form.orderIndex)
+      .map((f) => `form:${f.form.id}`),
+  ];
 
   return (
     <>
@@ -482,6 +562,16 @@ export default async function PublicPage({ params, searchParams }: PageProps) {
       >
         Skip to content
       </a>
+      {editable && !editMode ? (
+        <a
+          href={`/${slug}?edit=1`}
+          className="fixed bottom-4 right-4 z-50 inline-flex items-center gap-1.5 rounded-full px-4 py-2 text-sm font-medium shadow-lg backdrop-blur"
+          style={{ background: "rgba(12,12,20,0.88)", color: "#ffffff" }}
+        >
+          <LucideIcon name="pencil" size={14} />
+          Edit page
+        </a>
+      ) : null}
       <main
         id="lb-main"
         style={{
@@ -503,7 +593,6 @@ export default async function PublicPage({ params, searchParams }: PageProps) {
         }}
       >
         <ProfileHeader profile={profileCompat as never} theme={themeInput} />
-
         {/* Social proof page-level stats row (header placement) */}
         {spPlacement === "header" && (spShowViews || spShowClicks) ? (
         <div
@@ -545,97 +634,54 @@ export default async function PublicPage({ params, searchParams }: PageProps) {
           </p>
         ) : null}
 
-        <div style={{ marginTop: "var(--lb-spacing)" }}>
-          {(() => {
-            // Flow forms only — footer forms render in the footer zone below.
-            const pageForms = visibleForms.filter((f) => f.form.placement !== "footer");
-            const formsFor = (sectionId: number | null) =>
-              pageForms
-                .filter((f) => (f.form.sectionId ?? null) === sectionId)
-                .sort((a, b) => a.form.orderIndex - b.form.orderIndex);
-            const renderForm = (f: (typeof pageForms)[number]) =>
-              buildElementNode(formToElement(f), elementContext);
-            const hasContent = activeLinks.length > 0 || pageForms.length > 0;
-            if (!hasContent) {
-              return (
-                <div
-                  className="lb-pixel-input-wrap lb-pixel-clip lb-pixel-shadow lb-gel-btn flex flex-col items-center gap-1 border px-4 py-8 text-center"
-                  style={{
-                    borderRadius: "var(--lb-card-radius)",
-                    borderColor: "var(--lb-card-border)",
-                    borderWidth: "var(--lb-border-width)",
-                    background: "color-mix(in srgb, var(--lb-accent) 14%, transparent)",
-                    color: "var(--lb-accent)",
-                  }}
-                >
-                  <LucideIcon name="link" size={20} />
-                  <p className="text-sm font-medium" style={{ color: "var(--lb-text)" }}>
-                    No links yet.
-                  </p>
-                  <p className="text-xs" style={{ color: "var(--lb-text-muted)" }}>
-                    Check back soon.
-                  </p>
-                </div>
-              );
-            }
-
-            const uncategorized = formsFor(null);
-            const orphanForms = pageForms.filter((f) => {
-              const sid = f.form.sectionId;
-              return sid !== null && !groups.some((g) => g.section?.id === sid);
-            });
-
-            return (
-              <>
-                {groups.map((group, gi) => {
-                  const groupForms = formsFor(group.section?.id ?? null);
-                  const items = [
-                    ...group.links.map((link, li) => {
-                      const el = linkToElement(link);
-                      return { order: el.position.orderIndex, delay: delays[gi]?.links[li] ?? 0, el };
-                    }),
-                    ...groupForms.map((f) => {
-                      const el = formToElement(f);
-                      return { order: el.position.orderIndex, delay: 0, el };
-                    }),
-                  ].sort((a, b) => a.order - b.order);
-
-                  return (
-                    <section
-                      key={group.section?.id ?? "uncategorized"}
-                      style={{ marginBottom: "calc(var(--lb-spacing) * 1.5)" }}
-                    >
-                      {group.section
-                        ? (() => {
-                            elementDelay.value = delays[gi]?.header ?? 0;
-                            return buildElementNode(sectionToHeaderElement(group.section), elementContext);
-                          })()
-                        : null}
-                      {items.map((item, ii) => (
-                        <React.Fragment key={ii}>
-                          {(() => {
-                            elementDelay.value = item.delay;
-                            return buildElementNode(item.el, elementContext);
-                          })()}
-                        </React.Fragment>
-                      ))}
-                    </section>
-                  );
-                })}
-                {orphanForms.length > 0 ? (
-                  <section style={{ marginBottom: "calc(var(--lb-spacing) * 1.5)" }}>
-                    {orphanForms.map((f) => renderForm(f))}
-                  </section>
-                ) : null}
-                {activeLinks.length === 0 && uncategorized.length > 0 ? (
-                  <section style={{ marginBottom: "calc(var(--lb-spacing) * 1.5)" }}>
-                    {uncategorized.map((f) => renderForm(f))}
-                  </section>
-                ) : null}
-              </>
-            );
-          })()}
-        </div>
+        {editMode ? (
+          <InlinePageEditorShell
+            pageId={page.id}
+            slug={slug}
+            links={blockMetas.filter((m) => m.kind !== "section_header")}
+            sectionIds={sections.map((s) => s.id)}
+            profile={{ title: page.title, bio: page.bio }}
+          >
+            <PageFlow
+              links={editorLinks}
+              forms={editorFlowForms}
+              sections={sections}
+              context={elementContext}
+              renderItem={(el, node) => {
+                const meta = blockMetaByKey.get(el.key);
+                return meta ? (
+                  <EditBlockShell key={el.key} meta={meta}>
+                    {node}
+                  </EditBlockShell>
+                ) : (
+                  node
+                );
+              }}
+              renderHeader={(el, node) => {
+                const meta = blockMetaByKey.get(el.key);
+                return meta ? (
+                  <EditHeaderShell key={el.key} meta={meta}>
+                    {node}
+                  </EditHeaderShell>
+                ) : (
+                  node
+                );
+              }}
+              renderSection={(section, node) => (
+                <EditSectionSortables key={section?.id ?? "uncategorized"} itemIds={sortableIdsFor(section?.id ?? null)}>
+                  <EditSectionDropShell sectionId={section?.id ?? null}>{node}</EditSectionDropShell>
+                </EditSectionSortables>
+              )}
+            />
+          </InlinePageEditorShell>
+        ) : (
+          <PageFlow
+            links={activeLinks}
+            forms={visibleForms.filter((f) => f.form.placement !== "footer")}
+            sections={sections}
+            context={elementContext}
+          />
+        )}
 
         {page.emailCapture || page.shareEnabled || footerForms.length > 0 ? (
           <div className="lb-footer-zone" data-lb-footer-zone>
@@ -646,11 +692,11 @@ export default async function PublicPage({ params, searchParams }: PageProps) {
             {page.emailCapture && !hasSubscribeForm
               ? buildElementNode(
                   emailCaptureToElement(await getSetting("consentText")),
-                  elementContext,
+                  footerContext,
                 )
               : null}
 
-            {footerForms.map((f) => buildElementNode(formToElement(f), elementContext))}
+            {footerForms.map((f) => buildElementNode(formToElement(f), footerContext))}
 
             {page.shareEnabled ? (
               <ShareBlock
