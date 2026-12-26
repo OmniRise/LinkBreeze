@@ -23,6 +23,13 @@ import { useRouter } from "next/navigation";
 import { reorderContent } from "@/server/actions/sections";
 import { setFormPositionAction } from "@/server/actions/forms";
 import { createDivider } from "@/server/actions/links";
+import {
+  bulkSetLinkActive,
+  bulkSetSchedule,
+  bulkSetTags,
+  bulkMoveLinks,
+  bulkSetUtm,
+} from "@/server/actions/bulk-links";
 import { saveCurrentFilter, deleteSavedFilterAction } from "@/server/actions/saved-filters";
 import type { LinkRow, LinkSectionRow, ThemeRow } from "@/server/queries";
 import { groupLinksBySection } from "@/lib/link-sections";
@@ -167,6 +174,7 @@ export function LinksManager({
   tagsByLink = {},
   savedFilters = [],
   pageFooterText,
+  pagesForMove,
 }: {
   initialLinks: LinkRow[];
   sections: LinkSectionRow[];
@@ -188,6 +196,8 @@ export function LinksManager({
   savedFilters?: Array<{ id: number; name: string; tags: string[] }>;
   /** Page footerText — the source for 'page' popup footers (live preview). */
   pageFooterText?: string | null;
+  /** Bulk operations: candidate target pages for the move action. */
+  pagesForMove?: Array<{ id: number; name: string }>;
 }) {
   const t = useTranslations("linksPage");
   const tCommon = useTranslations("common");
@@ -206,6 +216,45 @@ export function LinksManager({
   const [editingSection, setEditingSection] = React.useState<LinkSectionRow | null>(null);
   const [deletingSection, setDeletingSection] = React.useState<LinkSectionRow | null>(null);
   const [deleteSectionOpen, setDeleteSectionOpen] = React.useState(false);
+
+  // ── Bulk operations (roadmap): multi-select + action bar ──
+  const [selected, setSelected] = React.useState<Set<number>>(new Set());
+  const [bulkDialog, setBulkDialog] = React.useState<
+    null | "schedule" | "tags" | "move" | "utm"
+  >(null);
+  const [bulkBusy, setBulkBusy] = React.useState(false);
+  const toggleSelect = (id: number) =>
+    setSelected((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  const clearSelection = () => setSelected(new Set());
+  const runBulk = async (
+    action: (fd: FormData) => Promise<{ success: boolean; error?: string; updated?: number }>,
+    build: (fd: FormData) => void,
+    successMsg: string,
+  ): Promise<boolean> => {
+    setBulkBusy(true);
+    try {
+      const fd = new FormData();
+      fd.set("ids", JSON.stringify([...selected]));
+      build(fd);
+      const result = await action(fd);
+      if (result.success) {
+        setToastMsg(successMsg);
+        clearSelection();
+        setBulkDialog(null);
+        router.refresh();
+        return true;
+      }
+      setToastMsg(result.error ?? t("bulkErrorToast"));
+      return false;
+    } finally {
+      setBulkBusy(false);
+    }
+  };
 
   // Sync local state when the server passes fresh data (after router.refresh()).
   // Adjusting state during render avoids the setState-in-effect anti-pattern.
@@ -528,6 +577,90 @@ export function LinksManager({
         </div>
       </div>
 
+      {/* Bulk operations action bar (roadmap): appears when rows are
+          selected. All verbs run through the gated bulk-links actions. */}
+      {selected.size > 0 ? (
+        <div
+          className="sticky top-2 z-30 flex flex-wrap items-center gap-2 rounded-xl border border-violet/40 bg-card/95 px-3 py-2 shadow-[0_8px_30px_-12px_rgba(5,3,20,0.5)] backdrop-blur"
+          role="toolbar"
+          aria-label={t("bulkToolbarAria")}
+        >
+          <span className="text-xs font-medium text-foreground">
+            {t("bulkSelected", { count: selected.size })}
+          </span>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            disabled={bulkBusy}
+            onClick={() =>
+              void runBulk(bulkSetLinkActive, (fd) => fd.set("active", "false"), t("bulkPausedToast"))
+            }
+          >
+            {t("bulkPause")}
+          </Button>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            disabled={bulkBusy}
+            onClick={() =>
+              void runBulk(bulkSetLinkActive, (fd) => fd.set("active", "true"), t("bulkResumedToast"))
+            }
+          >
+            {t("bulkResume")}
+          </Button>
+          <Button type="button" variant="outline" size="sm" disabled={bulkBusy} onClick={() => setBulkDialog("schedule")}>
+            {t("bulkSchedule")}
+          </Button>
+          <Button type="button" variant="outline" size="sm" disabled={bulkBusy} onClick={() => setBulkDialog("tags")}>
+            {t("bulkTags")}
+          </Button>
+          {pagesForMove && pagesForMove.length > 1 ? (
+            <Button type="button" variant="outline" size="sm" disabled={bulkBusy} onClick={() => setBulkDialog("move")}>
+              {t("bulkMove")}
+            </Button>
+          ) : null}
+          <Button type="button" variant="outline" size="sm" disabled={bulkBusy} onClick={() => setBulkDialog("utm")}>
+            {t("bulkUtm")}
+          </Button>
+          <Button type="button" variant="ghost" size="sm" onClick={clearSelection}>
+            {t("bulkClear")}
+          </Button>
+        </div>
+      ) : null}
+
+      {/* Bulk parameter dialog: one compact form per verb. */}
+      {bulkDialog ? (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-label={t(`bulk_${bulkDialog}Title`)}
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setBulkDialog(null);
+          }}
+        >
+          <div className="w-full max-w-md rounded-xl border border-border bg-card p-4 shadow-xl">
+            <h2 className="font-heading text-base font-semibold">
+              {t(`bulk_${bulkDialog}Title`, { count: selected.size })}
+            </h2>
+            {bulkDialog === "schedule" ? (
+              <BulkScheduleForm busy={bulkBusy} onSubmit={(b) => void runBulk(bulkSetSchedule, b, t("bulkScheduleToast"))} onCancel={() => setBulkDialog(null)} />
+            ) : null}
+            {bulkDialog === "tags" ? (
+              <BulkTagsForm busy={bulkBusy} onSubmit={(b) => void runBulk(bulkSetTags, b, t("bulkTagsToast"))} onCancel={() => setBulkDialog(null)} />
+            ) : null}
+            {bulkDialog === "move" ? (
+              <BulkMoveForm pages={pagesForMove ?? []} busy={bulkBusy} onSubmit={(b) => void runBulk(bulkMoveLinks, b, t("bulkMoveToast"))} onCancel={() => setBulkDialog(null)} />
+            ) : null}
+            {bulkDialog === "utm" ? (
+              <BulkUtmForm busy={bulkBusy} onSubmit={(b) => void runBulk(bulkSetUtm, b, t("bulkUtmToast"))} onCancel={() => setBulkDialog(null)} />
+            ) : null}
+          </div>
+        </div>
+      ) : null}
+
       {/* Tag filter chips (v1.7): hidden until the page's links carry tags. */}
       {tagCounts.length > 0 ? (
         <div
@@ -698,6 +831,10 @@ export function LinksManager({
                               link={l}
                               onEdit={openEdit}
                               onDelete={openDelete}
+                              selectable={{
+                                checked: selected.has(l.id),
+                                onToggle: toggleSelect,
+                              }}
                             />
                           ),
                         })),
@@ -771,7 +908,211 @@ export function LinksManager({
       ) : null}
       {filterToast ? (
         <SuccessToast message={filterToast} onDismiss={() => setFilterToast(null)} />
-      ) : null}
-    </div>
-  );
+        ) : null}
+        </div>
+        );
+        }
+
+/** Bulk schedule form (roadmap): datetime-local pair; empty = clear bound. */
+function BulkScheduleForm({
+busy,
+onSubmit,
+onCancel,
+}: {
+busy: boolean;
+onSubmit: (build: (fd: FormData) => void) => void;
+onCancel: () => void;
+}) {
+const t = useTranslations("linksPage");
+const tCommon = useTranslations("common");
+const [start, setStart] = React.useState("");
+const [end, setEnd] = React.useState("");
+return (
+<form
+className="mt-3 flex flex-col gap-3"
+onSubmit={(e) => {
+e.preventDefault();
+onSubmit((fd) => {
+fd.set("start", start ? new Date(start).toISOString() : "");
+fd.set("end", end ? new Date(end).toISOString() : "");
+});
+}}
+>
+<label className="flex flex-col gap-1 text-sm">
+<span className="text-muted-foreground">{t("bulkScheduleStart")}</span>
+<input
+type="datetime-local"
+value={start}
+onChange={(e) => setStart(e.target.value)}
+className="h-9 rounded-md border border-input bg-transparent px-3 text-sm outline-none [color-scheme:light] dark:[color-scheme:dark]"
+/>
+</label>
+<label className="flex flex-col gap-1 text-sm">
+<span className="text-muted-foreground">{t("bulkScheduleEnd")}</span>
+<input
+type="datetime-local"
+value={end}
+onChange={(e) => setEnd(e.target.value)}
+className="h-9 rounded-md border border-input bg-transparent px-3 text-sm outline-none [color-scheme:light] dark:[color-scheme:dark]"
+/>
+</label>
+<div className="flex justify-end gap-2">
+<Button type="button" variant="outline" onClick={onCancel}>{tCommon("cancel")}</Button>
+<Button type="submit" disabled={busy}>{busy ? tCommon("saving") : t("bulkApply")}</Button>
+</div>
+</form>
+);
+}
+
+/** Bulk tags form: comma-separated + add/replace mode. */
+function BulkTagsForm({
+busy,
+onSubmit,
+onCancel,
+}: {
+busy: boolean;
+onSubmit: (build: (fd: FormData) => void) => void;
+onCancel: () => void;
+}) {
+const t = useTranslations("linksPage");
+const tCommon = useTranslations("common");
+const [tags, setTags] = React.useState("");
+const [mode, setMode] = React.useState<"add" | "replace">("add");
+return (
+<form
+className="mt-3 flex flex-col gap-3"
+onSubmit={(e) => {
+e.preventDefault();
+onSubmit((fd) => {
+fd.set("tags", JSON.stringify(tags.split(",").map((s) => s.trim()).filter(Boolean)));
+fd.set("mode", mode);
+});
+}}
+>
+<label className="flex flex-col gap-1 text-sm">
+<span className="text-muted-foreground">{t("bulkTagsLabel")}</span>
+<input
+value={tags}
+onChange={(e) => setTags(e.target.value)}
+placeholder={t("bulkTagsPlaceholder")}
+className="h-9 rounded-md border border-input bg-transparent px-3 text-sm outline-none"
+/>
+</label>
+<label className="flex flex-col gap-1 text-sm">
+<span className="text-muted-foreground">{t("bulkTagsMode")}</span>
+<select
+value={mode}
+onChange={(e) => setMode(e.target.value as "add" | "replace")}
+className="h-9 rounded-md border border-input bg-transparent px-3 text-sm outline-none [color-scheme:light] dark:[color-scheme:dark]"
+>
+<option value="add">{t("bulkTagsModeAdd")}</option>
+<option value="replace">{t("bulkTagsModeReplace")}</option>
+</select>
+</label>
+<div className="flex justify-end gap-2">
+<Button type="button" variant="outline" onClick={onCancel}>{tCommon("cancel")}</Button>
+<Button type="submit" disabled={busy || tags.trim() === ""}>{busy ? tCommon("saving") : t("bulkApply")}</Button>
+</div>
+</form>
+);
+}
+
+/** Bulk move form: target page picker. */
+function BulkMoveForm({
+pages,
+busy,
+onSubmit,
+onCancel,
+}: {
+pages: Array<{ id: number; name: string }>;
+busy: boolean;
+onSubmit: (build: (fd: FormData) => void) => void;
+onCancel: () => void;
+}) {
+const t = useTranslations("linksPage");
+const tCommon = useTranslations("common");
+const [target, setTarget] = React.useState("");
+return (
+<form
+className="mt-3 flex flex-col gap-3"
+onSubmit={(e) => {
+e.preventDefault();
+onSubmit((fd) => fd.set("targetPageId", target));
+}}
+>
+<label className="flex flex-col gap-1 text-sm">
+<span className="text-muted-foreground">{t("bulkTargetPage")}</span>
+<select
+value={target}
+onChange={(e) => setTarget(e.target.value)}
+className="h-9 rounded-md border border-input bg-transparent px-3 text-sm outline-none [color-scheme:light] dark:[color-scheme:dark]"
+>
+<option value="">{t("bulkTargetChoose")}</option>
+{pages.map((p) => (
+<option key={p.id} value={p.id}>{p.name}</option>
+))}
+</select>
+</label>
+<div className="flex justify-end gap-2">
+<Button type="button" variant="outline" onClick={onCancel}>{tCommon("cancel")}</Button>
+<Button type="submit" disabled={busy || target === ""}>{busy ? tCommon("saving") : t("bulkApply")}</Button>
+</div>
+</form>
+);
+}
+
+/** Bulk UTM form: any subset of the five standard params. */
+function BulkUtmForm({
+busy,
+onSubmit,
+onCancel,
+}: {
+busy: boolean;
+onSubmit: (build: (fd: FormData) => void) => void;
+onCancel: () => void;
+}) {
+const t = useTranslations("linksPage");
+const tCommon = useTranslations("common");
+const [source, setSource] = React.useState("");
+const [medium, setMedium] = React.useState("");
+const [campaign, setCampaign] = React.useState("");
+const [term, setTerm] = React.useState("");
+const [content, setContent] = React.useState("");
+return (
+<form
+className="mt-3 flex flex-col gap-2"
+onSubmit={(e) => {
+e.preventDefault();
+onSubmit((fd) => {
+fd.set("source", source);
+fd.set("medium", medium);
+fd.set("campaign", campaign);
+fd.set("term", term);
+fd.set("content", content);
+});
+}}
+>
+{([
+["source", source, setSource],
+["medium", medium, setMedium],
+["campaign", campaign, setCampaign],
+["term", term, setTerm],
+["content", content, setContent],
+] as const).map(([key, value, setter]) => (
+<label key={key} className="flex flex-col gap-1 text-sm">
+<span className="text-muted-foreground">{t(`bulkUtm_${key}`)}</span>
+<input
+value={value}
+onChange={(e) => setter(e.target.value)}
+className="h-9 rounded-md border border-input bg-transparent px-3 text-sm outline-none"
+/>
+</label>
+))}
+<p className="text-xs text-muted-foreground">{t("bulkUtmHint")}</p>
+<div className="flex justify-end gap-2">
+<Button type="button" variant="outline" onClick={onCancel}>{tCommon("cancel")}</Button>
+<Button type="submit" disabled={busy}>{busy ? tCommon("saving") : t("bulkApply")}</Button>
+</div>
+</form>
+);
 }

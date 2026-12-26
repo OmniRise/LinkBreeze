@@ -37,9 +37,15 @@ export interface SortableLinkProps {
   link: LinkRow;
   onEdit: (link: LinkRow) => void;
   onDelete: (link: LinkRow) => void;
+  /** Bulk operations (roadmap): row checkbox binding, when a selection mode
+      is active. Absent = no checkbox rendered. */
+  selectable?: {
+    checked: boolean;
+    onToggle: (id: number) => void;
+  };
 }
 
-export function SortableLink({ link, onEdit, onDelete }: SortableLinkProps) {
+export function SortableLink({ link, onEdit, onDelete, selectable }: SortableLinkProps) {
   const t = useTranslations("linksPage");
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } =
     useSortable({ id: link.id });
@@ -121,6 +127,16 @@ export function SortableLink({ link, onEdit, onDelete }: SortableLinkProps) {
       >
         <GripVertical className="size-4" />
       </button>
+
+      {selectable ? (
+        <input
+          type="checkbox"
+          className="size-4 shrink-0 accent-[var(--violet,#7c3aed)]"
+          checked={selectable.checked}
+          onChange={() => selectable.onToggle(link.id)}
+          aria-label={t("bulkSelectAria")}
+        />
+      ) : null}
 
       <Card className="flex-1 transition-[box-shadow] duration-200 hover:shadow-[0_0_20px_-8px_rgba(124,58,237,0.2)]">
         <CardContent className="flex items-center gap-3 py-3">

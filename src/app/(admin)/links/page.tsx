@@ -83,6 +83,7 @@ export default async function LinksPage({
       pageTheme={pageTheme}
       pageSlug={activePage.slug}
       pageFooterText={activePage.footerText}
+      pagesForMove={allPages.map((p) => ({ id: p.id, name: p.title || p.slug }))}
     />
   );
 }
