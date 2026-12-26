@@ -29,6 +29,7 @@ import {
   LINK_FAMILY_BLOCK_TYPES,
 } from "@/server/blocks";
 import { resolveCapabilities, type RoleCapabilities } from "@/lib/ownership";
+import { aggregateTrafficSources, type TrafficSourceRow } from "@/lib/traffic-sources";
 import { parseCtaConfig } from "@/lib/cta-config";
 import { normalizeSlug } from "@/lib/link-slug";
 import { PRESETS } from "@/lib/theme-presets";
@@ -1877,6 +1878,47 @@ export async function getAnalyticsBreakdown(
     devices: clean(deviceRows),
     countries: clean(countryRows),
   };
+}
+
+/** Traffic-source buckets (roadmap): views + clicks classified by referrer. */
+export async function getTrafficSources(
+  range: AnalyticsRange = "7d",
+  pageId?: number,
+  selfOrigin?: string | null,
+): Promise<TrafficSourceRow[]> {
+  const since = sinceExpr(range);
+
+  const viewRows = await db
+    .select({ referrer: analyticsPageviews.referrer, count: sql<number>`count(*)` })
+    .from(analyticsPageviews)
+    .where(
+      pageId !== undefined
+        ? and(gt(analyticsPageviews.createdAt, since), eq(analyticsPageviews.pageId, pageId))
+        : gt(analyticsPageviews.createdAt, since),
+    )
+    .groupBy(analyticsPageviews.referrer)
+    .orderBy(desc(sql`count(*)`))
+    .limit(200);
+
+  // Clicks carry no pageId — resolve the page through the link block.
+  const clickRows = await db
+    .select({ referrer: analyticsClicks.referrer, count: sql<number>`count(*)` })
+    .from(analyticsClicks)
+    .innerJoin(blocks, eq(analyticsClicks.linkId, blocks.id))
+    .where(
+      pageId !== undefined
+        ? and(gt(analyticsClicks.createdAt, since), eq(blocks.pageId, pageId))
+        : gt(analyticsClicks.createdAt, since),
+    )
+    .groupBy(analyticsClicks.referrer)
+    .orderBy(desc(sql`count(*)`))
+    .limit(200);
+
+  return aggregateTrafficSources(
+    viewRows.map((r) => ({ referrer: r.referrer, count: Number(r.count) })),
+    clickRows.map((r) => ({ referrer: r.referrer, count: Number(r.count) })),
+    selfOrigin,
+  );
 }
 
 /** Per-link drill-down: clicks over time + total + top referrers. */

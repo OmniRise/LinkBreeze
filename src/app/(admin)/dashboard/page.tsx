@@ -30,6 +30,7 @@ import {
   getSubscriberCount,
   getRecentSubscribers,
   getCapabilitiesForUser,
+  getTrafficSources,
   type AnalyticsRange,
   type BreakdownEntry,
 } from "@/server/queries";
@@ -337,11 +338,12 @@ export default async function DashboardPage({
     visiblePages[0];
   const pageId = activePage?.id;
 
-  const [stats, prevStats, links, breakdown, updateResult, profile, activeTheme, slug, retentionDays] = await Promise.all([
+  const [stats, prevStats, links, breakdown, trafficSources, updateResult, profile, activeTheme, slug, retentionDays] = await Promise.all([
     getDashboardStats(range, pageId),
     getPreviousStats(range, pageId),
     getAllLinks(pageId),
     getAnalyticsBreakdown(range, pageId),
+    getTrafficSources(range, pageId),
     checkForUpdates(),
     getProfile(),
     getActiveTheme(),
@@ -572,6 +574,66 @@ export default async function DashboardPage({
             </Card>
           }
           expanded={<TopLinksList links={stats.topLinks} noClicksLabel={t("noClicksYet")} />}
+        />
+
+        <ExpandableSection
+          title={t("trafficTitle")}
+          description={t("trafficDesc")}
+          compact={
+            <Card className="h-full">
+              <CardContent className="relative flex h-full flex-col gap-3">
+                <Share2
+                  className="pointer-events-none absolute -bottom-6 -right-6 size-16 text-violet/8"
+                  strokeWidth={1}
+                />
+                <div className="flex items-center justify-between">
+                  <span className="font-heading text-sm font-medium">{t("trafficTitle")}</span>
+                </div>
+                {trafficSources.length === 0 ? (
+                  <p className="text-sm text-muted-foreground">{t("noDataYet")}</p>
+                ) : (
+                  <div className="flex flex-col gap-2">
+                    {trafficSources.map((row) => (
+                      <div key={row.bucket} className="flex items-center justify-between text-sm">
+                        <span className="text-foreground">{t(`traffic_${row.bucket}`)}</span>
+                        <span className="flex items-center gap-3 tabular-nums">
+                          <span className="text-muted-foreground">
+                            {row.views} {t("trafficViews")}
+                          </span>
+                          <span className="text-muted-foreground">
+                            {row.clicks} {t("trafficClicks")}
+                          </span>
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </CardContent>
+            </Card>
+          }
+          expanded={
+            <div className="rounded-xl border border-border">
+              <div className="flex items-center justify-between border-b border-border px-4 py-2 text-xs font-medium text-muted-foreground">
+                <span>{t("trafficTitle")}</span>
+                <span className="flex gap-6">
+                  <span>{t("trafficViews")}</span>
+                  <span>{t("trafficClicks")}</span>
+                </span>
+              </div>
+              {trafficSources.map((row) => (
+                <div
+                  key={row.bucket}
+                  className="flex items-center justify-between border-b border-border/60 px-4 py-2 text-sm last:border-b-0"
+                >
+                  <span className="text-foreground">{t(`traffic_${row.bucket}`)}</span>
+                  <span className="flex gap-6 tabular-nums text-muted-foreground">
+                    <span className="w-12 text-right">{row.views}</span>
+                    <span className="w-12 text-right">{row.clicks}</span>
+                  </span>
+                </div>
+              ))}
+            </div>
+          }
         />
 
         <ExpandableSection
