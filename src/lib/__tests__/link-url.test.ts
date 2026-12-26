@@ -105,6 +105,26 @@ describe("buildMapsUrl", () => {
   });
 });
 
+describe("location links", () => {
+  it("accepts every Google Maps link that buildMapsUrl passes through", () => {
+    for (const link of [
+      "https://www.google.com/maps/place/Koutoubia+Mosque/",
+      "https://google.com/maps/place/Koutoubia+Mosque/",
+      "https://maps.google.com/?q=Casablanca",
+      "https://maps.app.goo.gl/AbCdEf123",
+      "https://goo.gl/maps/AbCdEf123",
+      "Koutoubia Mosque",
+    ]) {
+      expect(isAllowedLinkUrl("location", buildMapsUrl(link)), link).toBe(true);
+    }
+  });
+
+  it("still rejects other hosts", () => {
+    expect(isAllowedLinkUrl("location", "https://example.com/maps")).toBe(false);
+    expect(isAllowedLinkUrl("location", "https://maps.app.goo.gl.example.com/x")).toBe(false);
+  });
+});
+
 describe("mapEmbedSrc", () => {
   it("reads the query param from our constructed search URLs", () => {
     expect(mapEmbedSrc("https://www.google.com/maps/search/?api=1&query=Koutoubia%20Mosque")).toBe(

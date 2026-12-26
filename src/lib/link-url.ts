@@ -187,8 +187,9 @@ export function isAllowedLinkUrl(type: string, value: string): boolean {
       return url.hostname === "wa.me";
     }
     // Location cards only ever point at Google Maps (the CTA is directions).
+    // Same hosts as buildMapsUrl, or links it lets through can't be saved.
     if (type === "location" && url.protocol === "https:") {
-      return url.hostname === "www.google.com" || url.hostname === "maps.google.com";
+      return GOOGLE_MAPS_HOSTS.has(url.hostname) || MAPS_SHORT_HOSTS.has(url.hostname);
     }
     return allowedSchemes.has(url.protocol);
   } catch {
