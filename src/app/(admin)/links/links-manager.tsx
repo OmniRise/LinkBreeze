@@ -30,7 +30,6 @@ import { LucideIcon, isLucideIconName } from "@/components/public/LucideIcon";
 import { Button } from "@/components/ui/button";
 import { useTranslations } from "next-intl";
 import { Card, CardContent } from "@/components/ui/card";
-import { usePreview } from "@/components/admin/PreviewPane";
 import { SortableLink } from "./components/sortable-link";
 import { SortableFormRow } from "./components/sortable-form-row";
 import { LinkDialog } from "./components/link-dialog";
@@ -195,7 +194,6 @@ export function LinksManager({
 }) {
   const t = useTranslations("linksPage");
   const tCommon = useTranslations("common");
-  const { reload: reloadPreview } = usePreview();
   const [items, setItems] = React.useState<LinkRow[]>(initialLinks);
   const [sectionList, setSectionList] = React.useState<LinkSectionRow[]>(sections);
   const [formItems, setFormItems] = React.useState(forms ?? []);
@@ -300,7 +298,6 @@ export function LinksManager({
         linkOrder: items.map((l) => ({ id: l.id, sectionId: l.sectionId })),
         sectionOrder: reordered.map((s) => s.id),
       });
-      reloadPreview();
       return;
     }
 
@@ -358,7 +355,6 @@ export function LinksManager({
       fd.set("sectionId", targetSectionId === null ? "" : String(targetSectionId));
       fd.set("orderIndex", String(newOrder));
       await setFormPositionAction(fd);
-      reloadPreview();
       return;
     }
 
@@ -408,7 +404,6 @@ export function LinksManager({
       linkOrder: without.map((l) => ({ id: l.id, sectionId: l.sectionId })),
       sectionOrder: sectionList.map((s) => s.id),
     });
-    reloadPreview();
   };
 
   const openEdit = (link: LinkRow) => {
@@ -488,7 +483,6 @@ export function LinksManager({
       const result = await createDivider(pageId);
       if (result.success) {
         router.refresh();
-        reloadPreview();
       }
     } finally {
       setDividerPending(false);
@@ -732,7 +726,6 @@ export function LinksManager({
         open={dialogOpen}
         onOpenChange={(v) => {
           setDialogOpen(v);
-          if (!v) reloadPreview();
         }}
         onSaved={({ created }) => {
           setToastMsg(
@@ -756,14 +749,12 @@ export function LinksManager({
         open={deleteOpen}
         onOpenChange={(v) => {
           setDeleteOpen(v);
-          if (!v) reloadPreview();
         }}
       />
       <SectionDialog
         open={sectionDialogOpen}
         onOpenChange={(v) => {
           setSectionDialogOpen(v);
-          if (!v) reloadPreview();
         }}
         editing={editingSection}
         pageId={pageId}
@@ -773,7 +764,6 @@ export function LinksManager({
         open={deleteSectionOpen}
         onOpenChange={(v) => {
           setDeleteSectionOpen(v);
-          if (!v) reloadPreview();
         }}
       />
       {pageId != null ? (

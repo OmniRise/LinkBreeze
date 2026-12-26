@@ -11,7 +11,6 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { PreviewButton } from "@/components/admin/PreviewPane";
 import { useTranslations } from "next-intl";
 import type { Messages } from "@/locales/en";
 
@@ -21,21 +20,19 @@ type DockTab = {
   icon: LucideIcon;
 };
 
-const LEFT_TABS: DockTab[] = [
+const DOCK_TABS: DockTab[] = [
   { href: "/dashboard", label: "dashboard", icon: LayoutDashboard },
   { href: "/links", label: "links", icon: LinkIcon },
-];
-
-const RIGHT_TABS: DockTab[] = [
   { href: "/theme", label: "theme", icon: Palette },
   { href: "/profile", label: "profile", icon: User },
 ];
 
-/** Fixed bottom dock (mobile only), always visible without scrolling: two
- *  tabs left (Dashboard/Links), the raised aurora Preview circle center, two
- *  tabs right (Theme/Profile) — 2+2 around the center, symmetric. Settings
- *  is configuration, not a destination: it lives in the mobile top bar
- *  (MobileHeaderActions, incl. sign-out). ?page= is preserved. */
+/** Fixed bottom dock (mobile only), always visible without scrolling: the
+ *  four destination tabs (Dashboard/Links/Theme/Profile). Settings is
+ *  configuration, not a destination: it lives in the mobile top bar
+ *  (MobileHeaderActions, incl. sign-out). ?page= is preserved. (The raised
+ *  center Live-preview button was retired with the preview pane — the
+ *  public page edits itself now.) */
 export function MobileTabBar() {
   const t = useTranslations("nav");
   const pathname = usePathname();
@@ -76,13 +73,7 @@ export function MobileTabBar() {
       className="fixed inset-x-0 bottom-0 z-40 border-t border-lavender/12 bg-background/95 px-2 pb-[env(safe-area-inset-bottom)] shadow-[0_-12px_30px_-12px_rgba(5,3,20,0.85)] backdrop-blur-md md:hidden"
     >
       <div className="flex items-end">
-        <div className="flex flex-1 items-start">{LEFT_TABS.map(renderTab)}</div>
-        <div className="flex-none px-1">
-          <PreviewButton variant="dock" />
-        </div>
-        <div className="flex flex-1 items-start justify-end">
-          {RIGHT_TABS.map(renderTab)}
-        </div>
+        {DOCK_TABS.map(renderTab)}
       </div>
     </nav>
   );

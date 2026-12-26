@@ -12,7 +12,6 @@ import { getCapabilitiesForUser } from "@/server/queries";
 import { filterVisiblePages } from "@/lib/ownership";
 import { AdminSidebar } from "@/components/admin/admin-sidebar";
 import { getUpdateStatus } from "@/lib/update-check";
-import { PreviewProvider } from "@/components/admin/PreviewPane";
 import { getLocale } from "@/i18n/server";
 import { LOCALE_HTML_LANG, localeDir } from "@/i18n/config";
 import { getTranslations } from "next-intl/server";
@@ -77,7 +76,6 @@ export default async function AdminLayout({
 
   return (
     <NextIntlClientProvider>
-    <PreviewProvider pages={pageList}>
       <React.Suspense fallback={null}>
       <div
         lang={htmlLang}
@@ -133,10 +131,9 @@ export default async function AdminLayout({
               </div>
             </header>
 
-            {/* pb-32 reserves space for the fixed mobile dock (its raised
-                center Preview button adds ~28px above the bar) so content is
+            {/* pb-24 reserves space for the fixed mobile dock so content is
                 never hidden behind it; md:pb-8 restores desktop padding. */}
-            <main className="flex-1 p-4 pb-32 md:p-6 md:pb-6">
+            <main className="flex-1 p-4 pb-24 md:p-6 md:pb-6">
               <div className="w-full">
                 {isDemoMode && (
                   <div className="mb-4 shrink-0 rounded-lg border border-violet/30 bg-violet/10 px-4 py-3 text-sm text-lavender">
@@ -160,7 +157,6 @@ export default async function AdminLayout({
         </div>
       </div>
       </React.Suspense>
-      </PreviewProvider>
     </NextIntlClientProvider>
   );
 }

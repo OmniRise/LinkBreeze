@@ -2,28 +2,27 @@
 
 import * as React from "react";
 import { useRouter } from "next/navigation";
-import { usePreview } from "@/components/admin/PreviewPane";
 
 /**
- * Shared save-flow wiring (Spec: "Preview follows edits").
+ * Shared save-flow wiring.
  *
  * Wraps the standard admin save flow — call a server action (ActionResult),
- * then on success `router.refresh()` AND reload the live preview with a
- * cache-busted iframe URL. Every mutating admin form goes through this; there
- * is no per-form preview logic anywhere.
+ * then on success `router.refresh()`. Every mutating admin form goes
+ * through this; there is no per-form refresh logic anywhere. (The admin
+ * live-preview pane this hook used to reload was retired with the inline
+ * page editor — the public page edits itself now; the refresh here is what
+ * repaints every server-rendered admin surface.)
  *
  * Returns:
  *  - `run(action, ...args)` — invokes the action inside a transition; resolves
  *    with the ActionResult so callers can surface errors inline (role=alert).
- *    On success the router refresh and the cache-busted preview reload are
- *    already done — callers must NOT call reloadPreview()/router.refresh()
- *    again around it. Rejections are caught internally and returned as an
- *    ActionResult-shaped failure.
+ *    On success the router refresh is already done — callers must NOT call
+ *    router.refresh() again around it. Rejections are caught internally and
+ *    returned as an ActionResult-shaped failure.
  *  - `pending` — true while the transition runs (wire to Save buttons).
  */
 export function useSavedAction() {
   const router = useRouter();
-  const { reload: reloadPreview } = usePreview();
   const [pending, startTransition] = React.useTransition();
 
   const run = React.useCallback(
@@ -52,11 +51,10 @@ export function useSavedAction() {
         const res = result as { success?: boolean } | undefined;
         if (res && typeof res === "object" && res.success === false) return;
         router.refresh();
-        reloadPreview();
       });
       return outer;
     },
-    [router, reloadPreview],
+    [router],
   );
 
   // Stable identity: run/pending/cancel never change across renders, so

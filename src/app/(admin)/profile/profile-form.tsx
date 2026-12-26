@@ -28,7 +28,6 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 import { Separator } from "@/components/ui/separator";
-import { usePreview } from "@/components/admin/PreviewPane";
 import {
   ImagePositionPicker,
   pickerValueFrom,
@@ -73,7 +72,6 @@ export function ProfileForm({ profile, pageId }: ProfileFormProps) {
   const t = useTranslations("profile");
   const tA = useTranslations("settings.appearance");
   const tErr = useTranslations("errors");
-  const { reload: reloadPreview } = usePreview();
   const savedAction = useSavedAction();
   const [socialLinks, setSocialLinks] = React.useState<SocialLink[]>(
     profile?.socialLinks ?? [],
@@ -160,7 +158,6 @@ export function ProfileForm({ profile, pageId }: ProfileFormProps) {
         // tool immediately (auto-open on upload) and reset stale metadata.
         setAvatarAdj(pickerValueFrom(null, null, null, null));
         setAvatarAdjOpen(true);
-        reloadPreview();
         // Persist the new URL through the same autosave path as typing.
         // rAF lets React commit the controlled input value before the
         // flush reads FormData (same pattern as addSocialPlatform).
@@ -189,7 +186,6 @@ export function ProfileForm({ profile, pageId }: ProfileFormProps) {
         setBannerUrl(res.url);
         setBannerAdj(pickerValueFrom(null, null, null, null));
         setBannerAdjOpen(true);
-        reloadPreview();
         // Same autosave contract as the avatar upload above.
         requestAnimationFrame(schedule);
       } else {

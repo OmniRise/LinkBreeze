@@ -28,7 +28,6 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
-import { usePreview } from "@/components/admin/PreviewPane";
 import { useSavedAction, useAutosavedForm } from "@/hooks/use-saved-action";
 import { LanguageCard } from "./language-card";
 
@@ -735,7 +734,6 @@ export function AppearanceTab({
   const t = useTranslations("settings.appearance");
   const savedAction = useSavedAction();
   const startTransition = (fn: () => Promise<void>) => void fn();
-  const { reload: reloadPreview } = usePreview();
   const router = useRouter();
   const [selectedTheme, setSelectedTheme] = React.useState<string>(
     activeThemeId ? String(activeThemeId) : "",
@@ -748,7 +746,6 @@ export function AppearanceTab({
 
   const handleFaviconUploaded = (url: string) => {
     setFaviconUrl(url);
-    reloadPreview();
     // The hidden faviconUrl input just changed — flush it through the same
     // autosave path as any field (rAF so React commits the value before the
     // flush reads FormData).

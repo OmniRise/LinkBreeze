@@ -25,7 +25,6 @@ import {
 import { PresetGallery } from "./components/preset-gallery";
 import { ThemeCustomizer } from "./components/theme-customizer";
 import { ThemeActions } from "./components/theme-actions";
-import { usePreview } from "@/components/admin/PreviewPane";
 import { useSavedAction, createAutosaver, sameFormData, cloneFormData } from "@/hooks/use-saved-action";
 import type { CustomFontMeta } from "@/lib/custom-fonts";
 
@@ -53,7 +52,6 @@ export function ThemeManager({
 }: ThemeManagerProps) {
   const t = useTranslations("theme");
   const tErr = useTranslations("errors");
-  const { reload: reloadPreview } = usePreview();
   // Shared save flow (Spec A): every success refreshes the router AND
   // cache-bust-reloads the preview. No per-form preview logic anywhere.
   const savedAction = useSavedAction();
@@ -74,7 +72,6 @@ export function ThemeManager({
         return;
       }
       router.refresh();
-      reloadPreview();
     } finally {
       setSelecting(null);
     }
@@ -123,7 +120,6 @@ export function ThemeManager({
         await activateTheme(dup.themeId);
       }
       router.refresh();
-      reloadPreview();
     } catch {
       setCustomError("Failed to save theme. Please try again.");
     } finally {
@@ -137,7 +133,6 @@ export function ThemeManager({
     try {
       await deleteCustomTheme(id);
       router.refresh();
-      reloadPreview();
     } finally {
       setDelPending(null);
     }
@@ -147,8 +142,7 @@ export function ThemeManager({
   // but the client tree needs a refresh for the new chips + usage counts.
   const refreshAfterFontChange = React.useCallback(() => {
     router.refresh();
-    reloadPreview();
-  }, [router, reloadPreview]);
+  }, [router]);
 
   // ── Debounced autosave (Spec B) — custom themes only ────────────────────
   // Each customizer change re-schedules a flush ~600ms out; the flush runs

@@ -14,7 +14,6 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { PreviewButton } from "@/components/admin/PreviewPane";
 import {
   SETTINGS_GROUP_PATHS,
   visibleSettingsGroup,
@@ -290,12 +289,6 @@ export function AdminNav({
         )}
       </div>
 
-      <div className={cn("mt-1 border-t border-border pt-1", rail && "flex")}>
-        <PreviewButton
-          labelHidden={rail}
-          className={rail ? "flex-1 justify-center px-0" : undefined}
-        />
-      </div>
     </nav>
   );
 }

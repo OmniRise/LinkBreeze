@@ -160,7 +160,6 @@ const en = {
     demoBannerLead: "Live demo.",
     demoBannerVisit: "Visit LinkBreeze",
     demoBannerDeploy: "Deploy your own instance",
-    livePreview: "Live preview",
   },
 
   login: {
@@ -1577,12 +1576,6 @@ privacyPlaceholder: "# Privacy Policy\n\nThis page uses privacy-respecting analy
     dismiss: "Dismiss",
   },
 
-  preview: {
-    refresh: "Refresh preview",
-    openNewTab: "Open in new tab",
-    close: "Close preview",
-    livePreview: "Live preview",
-  },
 
   errors: {
     errorBoundary: {
