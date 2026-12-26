@@ -227,6 +227,7 @@ describe("gel link style", () => {
         autoIcon: false,
         imageUrl: null,
         isHighlighted: false,
+        goal: null,
         isActive: true,
         title: "Gel test",
         url: "https://example.com",

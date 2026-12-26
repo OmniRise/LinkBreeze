@@ -322,6 +322,12 @@ export const links = sqliteTable("links", {
   // (validation in src/lib/link-slug.ts). NULL = numeric-id form only.
   // Pure numbers are rejected so /go/<ref> never has two meanings.
   redirectSlug: text("redirect_slug").unique(),
+  // ─── Conversion goal — TYPE SHADOW ONLY ───
+  // blocks.goal (0063) is the canonical, migrated column; the links table
+  // is UNREAD since 0061 and gains no migration. This model field exists
+  // so the LinkRow type carries goal through the projection without the
+  // retired table being queried.
+  goal: text("goal"),
   // #81 A/B testing: JSON config (see src/lib/ab-test.ts for the shape +
   // zod schema). NULL = no test. Variant A is this row's `url`; the config
   // carries variant B's destination, labels, integer weights (sum 100),
@@ -412,6 +418,11 @@ export const blocks = sqliteTable(
     // UNIQUE column — /go resolution and backup-restore slug dedupe rely
     // on the DB-level rule, so it must not live inside content_json.
     redirectSlug: text("redirect_slug").unique(),
+    // ─── Conversion goal (v2 arc): funnel marking for the dashboard ───
+    // 'primary' | 'signup' | 'purchase' | 'newsletter'; NULL = no goal.
+    // REAL column — the dashboard aggregates search it and the dialog
+    // writes it transactionally (column-split rule).
+    goal: text("goal"),
     // ─── Link guardian (v1.7): scheduled health checks ───
     // Same columns and semantics as the links table had; the guardian
     // scheduler writes these back via updateLinkGuardianState.

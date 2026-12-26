@@ -126,6 +126,33 @@ export interface LinkDialogProps {
   onSaved?: (info: { created: boolean }) => void;
 }
 
+/** Conversion goal picker (v2 arc): None + the four funnel marks. FULLY
+ *  UNCONTROLLED native select: React owns nothing after mount — the DOM
+ *  value is the truth and rides the FormData directly ("" = none → the
+ *  server stores NULL). The session-key remount re-reads defaultValue on
+ *  every dialog open, replacing the per-session reset other fields need.
+ *  (A controlled select here duplicated its DOM node on selection — a
+ *  React reconciliation pathology in the dialog's deep fragment tree.) */
+function GoalSelect({ initialGoal, sessionKey }: { initialGoal: string; sessionKey: string }) {
+  const t = useTranslations("linksPage");
+  return (
+    <FormField label={t("goalLabel")} hint={t("goalHint")}>
+      <select
+        key={sessionKey}
+        name="goal"
+        defaultValue={initialGoal}
+        className="h-9 w-full rounded-md border border-input bg-transparent px-3 text-sm shadow-sm outline-none transition-colors focus-visible:border-violet focus-visible:ring-2 focus-visible:ring-violet/20 [color-scheme:light] dark:[color-scheme:dark]"
+      >
+        <option value="">{t("goalNone")}</option>
+        <option value="primary">{t("goalPrimary")}</option>
+        <option value="signup">{t("goalSignup")}</option>
+        <option value="purchase">{t("goalPurchase")}</option>
+        <option value="newsletter">{t("goalNewsletter")}</option>
+      </select>
+    </FormField>
+  );
+}
+
 function SectionSelect({
   value,
   onValueChange,
@@ -1088,6 +1115,7 @@ export function LinkDialog({ open, onOpenChange, editing, editingTags = [], page
       calendarConfig: editing?.calendarConfig ?? null,
       createdAt: editing?.createdAt ?? "2026-01-01 00:00:00",
       isHighlighted: highlighted,
+      goal: null,
     }),
     [editing, pageId, type, titleValue, urlValue, descValue, iconMode, lucidePick,
       customIconUrl, hasNewIconFile, imageValue, active, cardStyle, popupText, highlighted,
@@ -1943,6 +1971,16 @@ export function LinkDialog({ open, onOpenChange, editing, editingTags = [], page
               ) : (
                 cardStyleField ?? sectionField
               )}
+
+              {/* Conversion goal (v2 arc): funnel marking for the dashboard
+                  Goals card. Create + edit, non-divider only. Uncontrolled —
+                  the session-key remount re-reads the stored goal. */}
+              {!isDivider ? (
+                <GoalSelect
+                  sessionKey={sessionKey}
+                  initialGoal={editing?.goal ?? ""}
+                />
+              ) : null}
 
               {/* Link guardian (v1.7): health status, check-now, SSL expiry,
                   change detection old-vs-new, and the safe-fallback toggle.

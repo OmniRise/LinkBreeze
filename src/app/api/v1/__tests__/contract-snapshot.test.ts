@@ -55,7 +55,7 @@ const LINK_ROW_KEYS = [
   "isHighlighted", "isActive", "scheduleStart", "scheduleEnd", "ctaScheduleStart",
   "ctaScheduleEnd", "clicksCount", "cardStyle", "popupText",
   "ctaLabel", "ctaConfig", "popupFooterSource", "popupFooterText",
-  "redirectSlug", "abConfig", "vcardConfig", "calendarConfig",
+  "redirectSlug", "goal", "abConfig", "vcardConfig", "calendarConfig",
   "healthStatus", "healthCheckedAt", "healthChanged", "guardianFallback",
   "guardianSnapshot", "guardianPrevSnapshot", "certExpiresAt",
   "createdAt",

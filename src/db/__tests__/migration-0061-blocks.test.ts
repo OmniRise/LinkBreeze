@@ -30,7 +30,13 @@ const journal = JSON.parse(
 ) as { entries: { idx: number; tag: string; when: number }[] };
 
 const UNDER_TEST = "0061_blocks";
-const PRIOR_TAGS = journal.entries.map((e) => e.tag).filter((t) => t !== UNDER_TEST);
+// Apply only the tags PRECEDING the one under test (idx order) — the whole
+// journal minus one now includes LATER migrations (0063+) whose ALTERs
+// assume tables this pre-0061 database must not have yet.
+const UNDER_TEST_IDX = journal.entries.find((e) => e.tag === UNDER_TEST)!.idx;
+const PRIOR_TAGS = journal.entries
+  .filter((e) => e.idx < UNDER_TEST_IDX)
+  .map((e) => e.tag);
 
 function applyTag(db: DB, tag: string): void {
   const sql = readFileSync(join(migrationsFolder, `${tag}.sql`), "utf8");

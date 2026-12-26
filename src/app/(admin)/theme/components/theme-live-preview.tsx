@@ -54,6 +54,7 @@ function mockLinks(tDemo: ReturnType<typeof useTranslations>): LinkRow[] {
     vcardConfig: null,
     calendarConfig: null,
     redirectSlug: null,
+    goal: null,
     createdAt: "2026-01-01 00:00:00",
   };
   return [

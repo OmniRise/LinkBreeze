@@ -316,6 +316,8 @@ export async function createLink(formData: FormData): Promise<ActionResult> {
     ctaScheduleEnd: formData.get("ctaScheduleEnd") || undefined,
     // Multi-CTA list (JSON) — tri-state on update: absent keeps the column.
     ctaConfig: formData.has("ctaConfig") ? String(formData.get("ctaConfig")) : undefined,
+    // Conversion goal (v2 arc): tri-state — absent = unchanged; "" = clear.
+    goal: formData.has("goal") ? String(formData.get("goal")) : undefined,
     // Custom vCard raw fields — encoded canonically below (create path).
     vcardOrganization: formData.get("vcardOrganization") || undefined,
     vcardJobTitle: formData.get("vcardJobTitle") || undefined,
@@ -441,6 +443,7 @@ export async function createLink(formData: FormData): Promise<ActionResult> {
       ),
       ctaConfig: ctaConfig.value ?? null,
       redirectSlug: slug.slug,
+      goal: d.goal ?? null,
       vcardConfig,
       calendarConfig,
     });
@@ -489,6 +492,8 @@ export async function updateLink(formData: FormData): Promise<ActionResult> {
     ctaScheduleEnd: formData.get("ctaScheduleEnd") || undefined,
     // Multi-CTA list (JSON) — tri-state on update: absent keeps the column.
     ctaConfig: formData.has("ctaConfig") ? String(formData.get("ctaConfig")) : undefined,
+    // Conversion goal (v2 arc): tri-state — absent = unchanged; "" = clear.
+    goal: formData.has("goal") ? String(formData.get("goal")) : undefined,
     // Custom vCard raw fields (update path — encoded canonically below).
     vcardData: formData.has("vcardData") ? String(formData.get("vcardData")) : undefined,
     vcardOrganization: formData.get("vcardOrganization") || undefined,
@@ -639,6 +644,8 @@ export async function updateLink(formData: FormData): Promise<ActionResult> {
       ...(ctaConfig.value !== undefined ? { ctaConfig: ctaConfig.value } : {}),
       // #96: only included when the form carried the field (tri-state).
       ...(redirectSlug !== undefined ? { redirectSlug } : {}),
+      // Conversion goal (v2 arc): only when the form carried it (tri-state).
+      ...(d.goal !== undefined ? { goal: d.goal } : {}),
       ...(vcardConfig !== undefined ? { vcardConfig } : {}),
       ...(calendarConfig !== undefined ? { calendarConfig } : {}),
       // Link guardian fallback (v1.7): only included when the form carried

@@ -10,6 +10,7 @@ import { truthy } from "@/lib/utils";
 import { isAllowedLinkUrl, buildMapsUrl } from "@/lib/link-url";
 import { safeMediaUrl } from "@/lib/theme-schema";
 import { normalizeScheduleValue } from "@/lib/schedule";
+import { normalizeGoal } from "@/lib/link-goals";
 import { ctaConfigInputSchema, normalizeCtaButtons } from "@/lib/cta-config";
 
 /** Canonicalize a submitted window bound; undefined stays undefined (no write). */
@@ -92,6 +93,10 @@ export const linkSchema = z
     // Form data sends an empty string when "No section" is selected; coerce
     // that to null before numeric parsing, otherwise Number("") === 0 and the
     // insert fails on the section_id foreign key (issue #86).
+    goal: z
+      .union([z.enum(["primary", "signup", "purchase", "newsletter"]), z.literal(""), z.null()])
+      .optional()
+      .transform((v) => (v === undefined ? undefined : normalizeGoal(v))),
     sectionId: z.preprocess(
       (v) => (v === "" || v === null || v === undefined ? null : v),
       z.coerce.number().nullable().optional()

@@ -26,6 +26,7 @@ import {
 } from "@/lib/errors";
 import { normalizeSlug, slugError } from "@/lib/link-slug";
 import { isAllowedLinkUrl } from "@/lib/link-url";
+import { normalizeGoal } from "@/lib/link-goals";
 import { parseAbConfig, serializeAbConfig } from "@/lib/ab-test";
 import { rebuildCtaSlugMap } from "@/server/cta-slug-map";
 import { parseCustomFontId } from "@/lib/custom-fonts";
@@ -88,6 +89,9 @@ const linkRowSchema = z.object({
   // invalid entries become null and duplicates collapse first-wins, because
   // the column's UNIQUE index would otherwise reject the whole restore.
   redirectSlug: z.string().nullable().optional(),
+  // Conversion goal (v2 arc): optional so pre-goal backups restore cleanly;
+  // sanitized below (unknown values → null).
+  goal: z.string().nullable().optional(),
   // #81: optional so pre-A/B backups restore cleanly. Sanitized below —
   // malformed JSON, invalid weights, or a non-allowlisted variant B URL
   // drops the config to null (link keeps working, test data in archived
@@ -230,6 +234,7 @@ const blockRowSchema = z.object({
   scheduleEnd: z.string().nullable().optional(),
   clicksCount: z.number().optional(),
   redirectSlug: z.string().nullable().optional(),
+  goal: z.string().nullable().optional(),
   healthStatus: z.string().nullable().optional(),
   healthCheckedAt: z.string().nullable().optional(),
   healthChanged: z.boolean().optional(),
@@ -281,6 +286,7 @@ function backupBlockToLinkRow(row: z.infer<typeof blockRowSchema>): LinkRow {
     scheduleEnd: row.scheduleEnd ?? null,
     clicksCount: row.clicksCount ?? 0,
     redirectSlug: row.redirectSlug ?? null,
+    goal: row.goal ?? null,
     healthStatus: row.healthStatus ?? null,
     healthCheckedAt: row.healthCheckedAt ?? null,
     healthChanged: row.healthChanged ?? false,
@@ -329,6 +335,7 @@ export async function getBackupPayload(): Promise<BackupPayload> {
         scheduleEnd: row.scheduleEnd,
         clicksCount: row.clicksCount,
         redirectSlug: row.redirectSlug,
+        goal: row.goal,
         healthStatus: row.healthStatus,
         healthCheckedAt: row.healthCheckedAt,
         healthChanged: row.healthChanged,
@@ -419,6 +426,10 @@ export async function applyBackupPayload(
   parsed.links = parsed.links.filter(
     (link) => link.type !== undefined && isAllowedLinkUrl(link.type, link.url),
   );
+
+  // Conversion goals (v2 arc): unknown values (hand-edited payloads) drop
+  // to null — the dashboard only aggregates the known set.
+  parsed.links = parsed.links.map((link) => ({ ...link, goal: normalizeGoal(link.goal) }));
 
   // #96 redirect slugs: never reject the restore over a bad/duplicate slug —
   // numeric /go/:id keeps working without one. Normalize; invalid → null;

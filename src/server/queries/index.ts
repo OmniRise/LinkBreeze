@@ -450,6 +450,7 @@ export async function createLink(
         | "popupFooterSource"
         | "popupFooterText"
         | "redirectSlug"
+        | "goal"
         | "vcardConfig"
         | "calendarConfig"
         | "guardianFallback"
@@ -477,6 +478,7 @@ export async function createLink(
       scheduleStart: data.scheduleStart ?? null,
       scheduleEnd: data.scheduleEnd ?? null,
       redirectSlug: data.redirectSlug ?? null,
+      goal: data.goal ?? null,
       guardianFallback: data.guardianFallback ?? false,
     })
     .returning();
@@ -514,6 +516,7 @@ export async function updateLink(
       | "popupFooterSource"
       | "popupFooterText"
       | "redirectSlug"
+      | "goal"
       | "abConfig"
       | "vcardConfig"
       | "guardianFallback"

@@ -81,6 +81,7 @@ const LINK_COLUMN_KEYS = [
   "scheduleEnd",
   "redirectSlug",
   "guardianFallback",
+  "goal",
 ] as const;
 
 /**
@@ -205,6 +206,8 @@ export function projectBlockToLinkRow(block: BlockRow): LinkRowShape {
     ctaScheduleEnd: (content.ctaScheduleEnd as string | null) ?? null,
     ctaConfig: (content.ctaConfig as string | null) ?? null,
     redirectSlug: block.redirectSlug ?? null,
+    // Conversion goal (v2 arc): NULL = none.
+    goal: block.goal ?? null,
     abConfig: (content.abConfig as string | null) ?? null,
     vcardConfig: (content.vcardConfig as string | null) ?? null,
     calendarConfig: (content.calendarConfig as string | null) ?? null,
@@ -245,6 +248,7 @@ export function linkRowToBlockValues(link: LinkRowShape): typeof blocks.$inferIn
     scheduleEnd: link.scheduleEnd,
     clicksCount: link.clicksCount,
     redirectSlug: link.redirectSlug,
+    goal: link.goal,
     healthStatus: link.healthStatus,
     healthCheckedAt: link.healthCheckedAt,
     healthChanged: link.healthChanged,
@@ -290,6 +294,8 @@ export interface LinkRowShape {
   ctaScheduleEnd: string | null;
   ctaConfig: string | null;
   redirectSlug: string | null;
+  /** Conversion goal ('primary'|'signup'|'purchase'|'newsletter'); null = none. */
+  goal: string | null;
   abConfig: string | null;
   vcardConfig: string | null;
   calendarConfig: string | null;

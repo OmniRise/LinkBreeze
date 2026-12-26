@@ -24,6 +24,7 @@ const baseLink: LinkRow = {
   autoIcon: false,
   imageUrl: null,
   isHighlighted: false,
+  goal: null,
   isActive: true,
   scheduleStart: null,
   scheduleEnd: null,

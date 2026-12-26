@@ -20,6 +20,7 @@ const baseLink: LinkRow = {
   iconMode: "auto",
   isActive: true,
   isHighlighted: false,
+  goal: null,
   scheduleStart: null,
   scheduleEnd: null,
   clicksCount: 0,

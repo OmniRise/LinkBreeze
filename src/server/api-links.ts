@@ -286,6 +286,7 @@ export const LINK_FIELDS = [
   "popupFooterSource",
   "popupFooterText",
   "redirectSlug",
+  "goal",
   "createdAt",
 ] as const;
 

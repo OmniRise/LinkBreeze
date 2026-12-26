@@ -48,11 +48,21 @@ import { Card, CardContent } from "@/components/ui/card";
 import { ViewsChart } from "./views-chart";
 import { RangePicker } from "./range-picker";
 import { ExpandableSection } from "./expandable-section";
+import { getGoalsOverview } from "@/server/queries/goals";
+import type { LinkGoal } from "@/lib/link-goals";
 import { getTranslations } from "next-intl/server";
 import { getLocale } from "@/i18n/server";
 import { formatNumber } from "@/i18n/format";
 
 export const dynamic = "force-dynamic";
+
+/** Dashboard label key per goal — keeps t() calls statically typed. */
+const GOAL_LABEL_KEY: Record<LinkGoal, "goalPrimary" | "goalSignup" | "goalPurchase" | "goalNewsletter"> = {
+  primary: "goalPrimary",
+  signup: "goalSignup",
+  purchase: "goalPurchase",
+  newsletter: "goalNewsletter",
+};
 
 const VALID_RANGES: AnalyticsRange[] = ["7d", "30d", "90d"];
 
@@ -337,7 +347,7 @@ export default async function DashboardPage({
     visiblePages[0];
   const pageId = activePage?.id;
 
-  const [stats, prevStats, links, breakdown, updateResult, profile, activeTheme, slug, retentionDays] = await Promise.all([
+  const [stats, prevStats, links, breakdown, updateResult, profile, activeTheme, slug, retentionDays, goalsOverview] = await Promise.all([
     getDashboardStats(range, pageId),
     getPreviousStats(range, pageId),
     getAllLinks(pageId),
@@ -347,6 +357,7 @@ export default async function DashboardPage({
     getActiveTheme(),
     getSetting("slug"),
     getAnalyticsRetentionDays(),
+    pageId != null ? getGoalsOverview(pageId) : Promise.resolve(null),
   ]);
 
   const activeCount = links.filter((l) => l.isActive).length;
@@ -548,6 +559,65 @@ export default async function DashboardPage({
           <ViewsChart data={stats.viewsPerDay} locale={locale} />
         </div>
       </div>
+
+      {/* Conversion goals (v2 arc) — all-time funnel numbers per marked goal. */}
+      {goalsOverview && goalsOverview.goals.length > 0 ? (
+        <SpotlightCard className="shrink-0 bg-card backdrop-blur-xl">
+          <CardContent className="flex flex-col gap-3 p-4">
+            <div className="flex items-baseline justify-between">
+              <span className="font-heading text-base font-medium">{t("goalsTitle")}</span>
+              <span className="text-xs text-muted-foreground">{t("goalsAllTime")}</span>
+            </div>
+            <div className="overflow-x-auto">
+              <table className="w-full min-w-[560px] text-sm">
+                <thead>
+                  <tr className="text-left text-xs uppercase tracking-wide text-muted-foreground">
+                    <th className="py-1.5 pr-4 font-medium">{t("goalCol")}</th>
+                    <th className="py-1.5 pr-4 font-medium">{t("markedCol")}</th>
+                    <th className="py-1.5 pr-4 font-medium">{t("clicksCol")}</th>
+                    <th className="py-1.5 pr-4 font-medium">{t("ctrCol")}</th>
+                    <th className="py-1.5 pr-4 font-medium">{t("conversionsCol")}</th>
+                    <th className="py-1.5 font-medium">{t("rateCol")}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {goalsOverview.goals.map((g) => {
+                    const conversions =
+                      g.goal === "signup"
+                        ? goalsOverview.submissions
+                        : g.goal === "newsletter"
+                          ? goalsOverview.subscribers
+                          : null;
+                    const ctr =
+                      goalsOverview.pageViews > 0
+                        ? `${((g.clicks / goalsOverview.pageViews) * 100).toFixed(1)}%`
+                        : "—";
+                    const rate =
+                      g.goal === "purchase"
+                        ? t("goalsPending")
+                        : conversions !== null && g.clicks > 0
+                          ? `${((conversions / g.clicks) * 100).toFixed(1)}%`
+                          : "—";
+                    return (
+                      <tr key={g.goal} className="border-t border-border">
+                        <td className="py-2 pr-4 font-medium">{t(GOAL_LABEL_KEY[g.goal as LinkGoal])}</td>
+                        <td className="py-2 pr-4">{g.links}</td>
+                        <td className="py-2 pr-4">{formatNumber(g.clicks, locale)}</td>
+                        <td className="py-2 pr-4">{ctr}</td>
+                        <td className="py-2 pr-4">
+                          {conversions === null ? t("goalsPending") : formatNumber(conversions, locale)}
+                        </td>
+                        <td className="py-2">{rate}</td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+            <p className="text-xs text-muted-foreground">{t("goalsHint")}</p>
+          </CardContent>
+        </SpotlightCard>
+      ) : null}
 
       {/* Bottom row: top links + referrers + devices + countries */}
       <div className="grid shrink-0 gap-3 lg:grid-cols-4">

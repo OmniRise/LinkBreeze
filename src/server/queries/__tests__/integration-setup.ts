@@ -161,6 +161,7 @@ export function seedLink(overrides: Partial<typeof schema.links.$inferInsert> = 
       scheduleEnd: values.scheduleEnd ?? null,
       clicksCount: values.clicksCount ?? 0,
       redirectSlug: values.redirectSlug ?? null,
+      goal: values.goal ?? null,
       healthStatus: values.healthStatus ?? null,
       healthCheckedAt: values.healthCheckedAt ?? null,
       healthChanged: values.healthChanged ?? false,
