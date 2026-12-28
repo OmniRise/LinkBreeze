@@ -10,6 +10,7 @@ import {
   emailCaptureToElement,
   formToElement,
   linkToElement,
+  messageFormToElement,
   sectionToHeaderElement,
 } from "@/components/public/elements/adapters";
 import {
@@ -23,6 +24,7 @@ import {
   type SocialLink,
 } from "@/server/queries";
 import { getVisitorHash, getDeviceType, stripReferrer } from "@/lib/visitor";
+import { MESSAGE_FORM_ENABLED_KEY } from "@/lib/inbox-message";
 import { rateLimit } from "@/lib/rate-limit";
 import { getCountry } from "@/lib/geo";
 import { isBot } from "@/lib/bot-detect";
@@ -274,6 +276,11 @@ export default async function PublicPage({ params, searchParams }: PageProps) {
     ? allForms
     : allForms.filter((f) => f.form.kind !== "subscribe");
   const hasSubscribeForm = allForms.some((f) => f.form.kind === "subscribe");
+
+  // Async messaging inbox (#10): the footer message form is toggled
+  // instance-level through the settings KV (messageFormEnabled).
+  const messageFormEnabled =
+    (await getSetting(MESSAGE_FORM_ENABLED_KEY)) === "true";
   // Footer placement renders in the footer zone (after email capture),
   // ordered within the zone; the flow ignores these forms entirely.
   const footerForms = visibleForms
@@ -637,8 +644,23 @@ export default async function PublicPage({ params, searchParams }: PageProps) {
           })()}
         </div>
 
-        {page.emailCapture || page.shareEnabled || footerForms.length > 0 ? (
+        {page.emailCapture ||
+        page.shareEnabled ||
+        footerForms.length > 0 ||
+        messageFormEnabled ? (
           <div className="lb-footer-zone" data-lb-footer-zone>
+            {/* Async messaging inbox (#10): the optional visitor message
+                form (instance-level toggle); replies go by email (#130). */}
+            {messageFormEnabled
+              ? buildElementNode(
+                  messageFormToElement({
+                    pageId: page.id,
+                    success: String(sp.fs ?? "") === "message",
+                  }),
+                  elementContext,
+                )
+              : null}
+
             {/* Legacy capture element = edge fallback only: capture is on but
                 the page's subscribe-kind form row is missing (never migrated
                 or deleted). When the form exists it renders below through the

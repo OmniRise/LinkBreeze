@@ -41,6 +41,7 @@ export const ELEMENT_TYPES = [
   "intake_form",
   "subscribe_form",
   "email_capture",
+  "message_form",
 ] as const;
 export type ElementTypeId = (typeof ELEMENT_TYPES)[number];
 
@@ -136,6 +137,13 @@ export type ElementConfig =
       type: "email_capture";
       /** Setting value; NULL/empty → the component's default consent text. */
       consentText: string | null;
+    }
+  | {
+      /** Async messaging inbox (#10): the footer message form. The toggle is
+       *  instance-level (settings KV); success reflects the page's ?fs= param. */
+      type: "message_form";
+      pageId: number;
+      success: boolean;
     };
 
 /** One page element, storage-agnostic. */

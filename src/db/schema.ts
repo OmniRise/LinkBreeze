@@ -585,6 +585,24 @@ export const subscribers = sqliteTable("subscribers", {
   source: text("source"),
 });
 
+// ─── Async messaging inbox (#10) ──────────────────────
+// Visitor messages from the public message form element (one row per
+// submission). Replies ride the #130 SMTP transport and are recorded on the
+// row (replied_at / reply_body); read_at marks the owner has seen it.
+export const inboxMessages = sqliteTable("inbox_messages", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  pageId: integer("page_id")
+    .notNull()
+    .references(() => pages.id, { onDelete: "cascade" }),
+  name: text("name"),
+  email: text("email").notNull(),
+  body: text("body").notNull(),
+  readAt: text("read_at"),
+  repliedAt: text("replied_at"),
+  replyBody: text("reply_body"),
+  createdAt: text("created_at").notNull().default(sql`(datetime('now'))`),
+});
+
 // ─── Webhook notifications (#13) ──────────────────────
 // Per-page webhook configs. A NULL threshold = that metric is off for the
 // config. Delivery attempts (including failures) land in

@@ -11,6 +11,7 @@ import {
   Settings,
   ChevronDown,
   ClipboardList,
+  Inbox,
   type LucideIcon,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -33,6 +34,7 @@ const TOP_ITEMS: NavItem[] = [
   { href: "/dashboard", label: "dashboard", icon: LayoutDashboard },
   { href: "/links", label: "links", icon: LinkIcon },
   { href: "/forms", label: "forms", icon: ClipboardList },
+  { href: "/inbox", label: "inbox", icon: Inbox },
   { href: "/profile", label: "profile", icon: User },
 ];
 

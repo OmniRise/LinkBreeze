@@ -91,6 +91,28 @@ export function emailCaptureToElement(consentText: string | null): PageElement {
   };
 }
 
+/**
+ * Build the footer-zone message-form element (#10, async messaging inbox).
+ * orderIndex -2 → renders just above the legacy email capture (-1) when
+ * both are on. The toggle is instance-level (settings KV messageFormEnabled).
+ */
+export function messageFormToElement(params: {
+  pageId: number;
+  success: boolean;
+}): PageElement {
+  return {
+    key: "message_form",
+    type: "message_form",
+    position: { sectionId: null, orderIndex: -2, zone: "footer" },
+    schedule: { startAt: null, endAt: null },
+    config: {
+      type: "message_form",
+      pageId: params.pageId,
+      success: params.success,
+    },
+  };
+}
+
 /** Sort elements the way the flow renders them: (section), then order. */
 export function byPosition(a: PageElement, b: PageElement): number {
   return a.position.orderIndex - b.position.orderIndex;

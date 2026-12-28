@@ -20,6 +20,7 @@ import { LinkCard } from "@/components/public/LinkCard";
 import { DividerElement } from "@/components/public/DividerElement";
 import { EmbedWidget } from "@/components/public/EmbedWidget";
 import { EmailCapture } from "@/components/public/EmailCapture";
+import { MessageForm } from "@/components/public/MessageForm";
 import { FormBar } from "@/components/public/FormBar";
 import { FormBlock } from "@/components/public/FormBlock";
 import { SubscribeCapture } from "@/components/public/SubscribeCapture";
@@ -134,6 +135,11 @@ const renderEmailCaptureElement: ElementRenderer = (element) => {
   return <EmailCapture consentText={config.consentText} />;
 };
 
+const renderMessageFormElement: ElementRenderer = (element) => {
+  const config = element.config as Extract<ElementConfig, { type: "message_form" }>;
+  return <MessageForm success={config.success} pageId={config.pageId} ts={Date.now()} />;
+};
+
 /** The closed renderer map — one renderer per element type, no fallback. */
 export const elementRenderers: Record<ElementTypeId, ElementRenderer> = {
   link: renderLinkElement,
@@ -144,6 +150,7 @@ export const elementRenderers: Record<ElementTypeId, ElementRenderer> = {
   subscribe_form: renderSubscribeFormElement,
   section_header: renderSectionHeaderElement,
   email_capture: renderEmailCaptureElement,
+  message_form: renderMessageFormElement,
 };
 
 /** Render any element through the registry (exhaustive — new types fail tsc). */
@@ -165,5 +172,6 @@ const _assertRendererCoverage: Record<ElementTypeId, true> & Record<_RendererKey
   subscribe_form: true,
   section_header: true,
   email_capture: true,
+  message_form: true,
 };
 void _assertRendererCoverage;

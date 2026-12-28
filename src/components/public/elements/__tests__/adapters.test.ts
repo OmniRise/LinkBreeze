@@ -15,6 +15,7 @@ import {
 import {
   byPosition,
   emailCaptureToElement,
+  messageFormToElement,
   formToElement,
   linkToElement,
   sectionToHeaderElement,
@@ -212,6 +213,16 @@ describe("sectionToHeaderElement / emailCaptureToElement", () => {
     expect(el.type).toBe("email_capture");
     expect(el.position.zone).toBe("footer");
     expect(el.config).toEqual({ type: "email_capture", consentText: "Consent text" });
+  });
+
+  it("message form is a footer-zone element above the email capture", () => {
+    const el = messageFormToElement({ pageId: 9, success: true });
+    expect(el.type).toBe("message_form");
+    expect(el.key).toBe("message_form");
+    expect(el.position).toEqual({ sectionId: null, orderIndex: -2, zone: "footer" });
+    expect(el.config).toEqual({ type: "message_form", pageId: 9, success: true });
+    // Renders above the legacy email capture (-1) when both are on.
+    expect(el.position.orderIndex).toBeLessThan(emailCaptureToElement(null).position.orderIndex);
   });
 });
 
