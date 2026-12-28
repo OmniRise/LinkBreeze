@@ -22,6 +22,7 @@ const mocks = vi.hoisted(() => ({
   updateProfile: vi.fn(async () => {}),
   updateSetting: vi.fn(async () => {}),
   updatePage: vi.fn(async () => {}),
+  seedPageTemplate: vi.fn(async () => ({ sections: 3, links: 8 })),
 }));
 
 vi.mock("@/server/access", () => ({ requireInstanceAdminOrThrow: mocks.gate }));
@@ -39,11 +40,18 @@ vi.mock("@/server/queries", () => ({
 vi.mock("@/server/actions/data", () => ({
   exportBackupPayload: mocks.exportBackupPayload,
 }));
+vi.mock("@/server/page-templates", () => ({
+  seedPageTemplate: mocks.seedPageTemplate,
+}));
 
 import { GET as exportGET } from "@/app/api/subscribers/export/route";
 import { DELETE as clearDELETE } from "@/app/api/subscribers/clear/route";
 import { GET as backupGET } from "@/app/api/backup/route";
-import { PUT as onboardingPUT, POST as onboardingPOST } from "@/app/api/onboarding/route";
+import {
+  PUT as onboardingPUT,
+  POST as onboardingPOST,
+  PATCH as onboardingPATCH,
+} from "@/app/api/onboarding/route";
 
 const putRequest = (themeId: number) =>
   new NextRequest("http://localhost/api/onboarding", {
@@ -155,5 +163,53 @@ describe("onboarding POST — instance-admin gate (GHSA-r952-rjr8-pj4r)", () => 
       bio: "hello",
       slug: "new-slug",
     });
+  });
+});
+
+describe("onboarding PATCH — template apply (ROADMAP #15)", () => {
+  const patchRequest = (body: Record<string, unknown>) =>
+    new NextRequest("http://localhost/api/onboarding", {
+      method: "PATCH",
+      body: JSON.stringify(body),
+    });
+
+  it("returns 403 for a non-admin member and never seeds", async () => {
+    mocks.gate.mockRejectedValueOnce(new Error("Forbidden"));
+    const res = await onboardingPATCH(patchRequest({ templateId: "creator" }));
+    expect(res.status).toBe(403);
+    expect(mocks.seedPageTemplate).not.toHaveBeenCalled();
+  });
+
+  it("returns 401 without a session", async () => {
+    mocks.gate.mockRejectedValueOnce(new Error("Unauthorized"));
+    const res = await onboardingPATCH(patchRequest({ templateId: "creator" }));
+    expect(res.status).toBe(401);
+    expect(mocks.seedPageTemplate).not.toHaveBeenCalled();
+  });
+
+  it("seeds nothing in demo mode, even for an admin", async () => {
+    mocks.demoBlock.mockReturnValueOnce("This is a read-only demo.");
+    const res = await onboardingPATCH(patchRequest({ templateId: "creator" }));
+    expect(res.status).toBe(403);
+    expect(mocks.gate).not.toHaveBeenCalled();
+    expect(mocks.seedPageTemplate).not.toHaveBeenCalled();
+  });
+
+  it("returns 400 on a malformed body", async () => {
+    const res = await onboardingPATCH(patchRequest({ templateId: 42 }));
+    expect(res.status).toBe(400);
+    expect(mocks.seedPageTemplate).not.toHaveBeenCalled();
+  });
+
+  it("seeds the default page for an instance admin", async () => {
+    const res = await onboardingPATCH(patchRequest({ templateId: "creator" }));
+    expect(res.status).toBe(200);
+    expect(mocks.seedPageTemplate).toHaveBeenCalledWith("creator", 1);
+  });
+
+  it("returns 500 when the template id is unknown (fails closed)", async () => {
+    mocks.seedPageTemplate.mockRejectedValueOnce(new Error("Unknown page template: nope"));
+    const res = await onboardingPATCH(patchRequest({ templateId: "nope" }));
+    expect(res.status).toBe(500);
   });
 });

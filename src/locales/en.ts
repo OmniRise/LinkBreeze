@@ -222,6 +222,11 @@ const en = {
     allSet: "You're all set!",
     pageLiveDesc: "Your page is live. Add your first link to get started.",
     goToDashboard: "Go to dashboard",
+    pickTemplate: "Add starter content?",
+    templateStepNote: "Pick a template to prefill your page with sections and links. Everything stays editable.",
+    startBlank: "Start blank",
+    startBlankDesc: "An empty page",
+    applyingTemplate: "Applying…",
   },
 
   dashboard: {
@@ -662,6 +667,20 @@ const en = {
     savedToast: "Saved!",
   },
 
+  templates: {
+    templateCreator: "Creator",
+    templateCreatorDesc: "Videos, socials and support links",
+    templateBusiness: "Business",
+    templateBusinessDesc: "Services, booking and contact",
+    templateEvent: "Event",
+    templateEventDesc: "Tickets, schedule and venue info",
+    templatePortfolio: "Portfolio",
+    templatePortfolioDesc: "Work, about and hiring",
+    templateLinkHub: "Link hub",
+    templateLinkHubDesc: "A simple list of all your links",
+    startBlank: "Blank",
+    startBlankDesc: "No starter content",
+  },
   pages: {
 
     thePageRsquoSLinksAreDeletedWithItInclud: "The page's links are deleted with it, including their click history.",
@@ -685,6 +704,8 @@ const en = {
     cancel: "Cancel",
     title: "Pages",
     newPageDesc: "Create a new page with its own links, profile, and theme.",
+    startFromTemplate: "Start from a template",
+    startFromTemplateDesc: "Optional: prefill the page with sections and links you can edit right away.",
     detailsTitle: "Page details",
     titleOptional: "Title (optional)",
     titlePagePlaceholder: "My Music Page",

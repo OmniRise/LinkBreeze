@@ -11,6 +11,7 @@ import {
   updatePage,
 } from "@/server/queries";
 import { setActiveTheme } from "@/server/queries";
+import { seedPageTemplate } from "@/server/page-templates";
 
 const profileSchema = z.object({
   displayName: z.string().min(1).max(80),
@@ -113,6 +114,56 @@ export async function PUT(req: NextRequest) {
   } catch {
     return NextResponse.json(
       { success: false, error: "Failed to set theme" },
+      { status: 500 },
+    );
+  }
+}
+
+// ── PATCH: apply a gallery template to the default page (ROADMAP #15) ────
+// The setup wizard's content step calls this after the profile step has
+// personalized the default page. Instance-wide write like POST/PUT, so the
+// same gate trio applies: demo block, instance-admin role row, session.
+const templateSchema = z.object({
+  templateId: z.string().min(1).max(40),
+});
+
+export async function PATCH(req: NextRequest) {
+  const blocked = demoBlock();
+  if (blocked) {
+    return NextResponse.json({ success: false, error: blocked }, { status: 403 });
+  }
+  try {
+    await requireInstanceAdminOrThrow();
+  } catch (err) {
+    return NextResponse.json(
+      { success: false, error: err instanceof Error ? err.message : "Unauthorized" },
+      { status: err instanceof Error && err.message === "Forbidden" ? 403 : 401 },
+    );
+  }
+
+  const session = await getSession();
+  if (!session) {
+    return NextResponse.json({ success: false, error: "Unauthorized" }, { status: 401 });
+  }
+
+  try {
+    const body = await req.json();
+    const parsed = templateSchema.safeParse(body);
+    if (!parsed.success) {
+      return NextResponse.json(
+        { success: false, error: "Invalid template ID" },
+        { status: 400 },
+      );
+    }
+
+    const defaultPage = await getDefaultPage();
+    const seeded = await seedPageTemplate(parsed.data.templateId, defaultPage.id);
+
+    return NextResponse.json({ success: true, ...seeded });
+  } catch {
+    // Unknown template ids fail closed here too (seedPageTemplate throws).
+    return NextResponse.json(
+      { success: false, error: "Failed to apply template" },
       { status: 500 },
     );
   }

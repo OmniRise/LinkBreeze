@@ -15,7 +15,17 @@ import {
   User,
   Palette,
   Link2,
+  LayoutTemplate,
+  CircleSlash,
+  Clapperboard,
+  Briefcase,
+  CalendarDays,
+  Camera,
 } from "lucide-react";
+import {
+  PAGE_TEMPLATES,
+  type PageTemplateId,
+} from "@/lib/page-templates";
 import type { ThemeRow } from "@/server/queries";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -35,12 +45,41 @@ interface SetupWizardProps {
   activeThemeId: number | null;
 }
 
-type Step = "credentials" | "profile" | "theme" | "done";
+type Step = "credentials" | "profile" | "theme" | "template" | "done";
+
+// Template card chrome per registry id: display icon + i18n keys in the
+// `templates` namespace (narrow unions of that namespace's keys, so
+// useTranslations stays fully type-checked). Template CONTENT lives in
+// the registry — only these labels translate.
+type TemplateLabelKey =
+  | "templateCreator"
+  | "templateBusiness"
+  | "templateEvent"
+  | "templatePortfolio"
+  | "templateLinkHub";
+type TemplateDescKey =
+  | "templateCreatorDesc"
+  | "templateBusinessDesc"
+  | "templateEventDesc"
+  | "templatePortfolioDesc"
+  | "templateLinkHubDesc";
+
+const TEMPLATE_META: Record<
+  PageTemplateId,
+  { nameKey: TemplateLabelKey; descKey: TemplateDescKey; icon: typeof Clapperboard }
+> = {
+  creator: { nameKey: "templateCreator", descKey: "templateCreatorDesc", icon: Clapperboard },
+  business: { nameKey: "templateBusiness", descKey: "templateBusinessDesc", icon: Briefcase },
+  event: { nameKey: "templateEvent", descKey: "templateEventDesc", icon: CalendarDays },
+  portfolio: { nameKey: "templatePortfolio", descKey: "templatePortfolioDesc", icon: Camera },
+  "link-hub": { nameKey: "templateLinkHub", descKey: "templateLinkHubDesc", icon: Link2 },
+};
 
 const STEPS: { id: Step; label: string; icon: typeof User }[] = [
   { id: "credentials", label: "Account", icon: User },
   { id: "profile", label: "Profile", icon: Sparkles },
   { id: "theme", label: "Theme", icon: Palette },
+  { id: "template", label: "Content", icon: LayoutTemplate },
 ];
 
 export function SetupWizard({
@@ -50,6 +89,7 @@ export function SetupWizard({
 }: SetupWizardProps) {
   const t = useTranslations("setup");
   const tCommon = useTranslations("common");
+  const tTemplates = useTranslations("templates");
   const router = useRouter();
   const [step, setStep] = React.useState<Step>("credentials");
   const [selectedTheme, setSelectedTheme] = React.useState<number | null>(
@@ -128,7 +168,7 @@ export function SetupWizard({
 
   const handleThemeSubmit = async () => {
     if (!selectedTheme) {
-      setStep("done");
+      setStep("template");
       return;
     }
     setThemePending(true);
@@ -141,7 +181,7 @@ export function SetupWizard({
       });
       const data = await res.json();
       if (data.success) {
-        setStep("done");
+        setStep("template");
       } else {
         setThemeError(data.error);
       }
@@ -149,6 +189,39 @@ export function SetupWizard({
       setThemeError(t("networkError"));
     } finally {
       setThemePending(false);
+    }
+  };
+
+  // ── Step 4: content template ─────────────────────────────────────────
+  // null = "Start blank" (skip the PATCH entirely).
+  const [selectedTemplate, setSelectedTemplate] =
+    React.useState<PageTemplateId | null>(null);
+  const [templatePending, setTemplatePending] = React.useState(false);
+  const [templateError, setTemplateError] = React.useState<string | null>(null);
+
+  const handleTemplateSubmit = async () => {
+    if (!selectedTemplate) {
+      setStep("done");
+      return;
+    }
+    setTemplatePending(true);
+    setTemplateError(null);
+    try {
+      const res = await fetch("/api/onboarding", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ templateId: selectedTemplate }),
+      });
+      const data = await res.json();
+      if (data.success) {
+        setStep("done");
+      } else {
+        setTemplateError(data.error);
+      }
+    } catch {
+      setTemplateError(t("networkError"));
+    } finally {
+      setTemplatePending(false);
     }
   };
 
@@ -445,6 +518,107 @@ export function SetupWizard({
                   </>
                 ) : (
                   <>
+                    {tCommon("next")} <ChevronRight className="size-4" />
+                  </>
+                )}
+              </Button>
+            </CardFooter>
+          </Card>
+        )}
+
+        {/* ── Step 4: Content template ────────────────────────────────── */}
+        {step === "template" && (
+          <Card>
+            <CardHeader>
+              <CardTitle className="text-base">{t("pickTemplate")}</CardTitle>
+              <p className="text-sm text-muted-foreground">
+                {t("templateStepNote")}
+              </p>
+            </CardHeader>
+            <CardContent>
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={() => setSelectedTemplate(null)}
+                  className={`group relative overflow-hidden rounded-lg border-2 p-3 text-left transition ${
+                    selectedTemplate === null
+                      ? "border-violet ring-1 ring-violet"
+                      : "border-border hover:border-muted-foreground/40"
+                  }`}
+                >
+                  <div className="mb-2 flex h-10 items-center justify-center rounded bg-muted/40">
+                    <CircleSlash className="size-4 text-muted-foreground" />
+                  </div>
+                  <span className="block text-xs font-medium text-foreground">
+                    {t("startBlank")}
+                  </span>
+                  <span className="mt-0.5 block text-[11px] leading-snug text-muted-foreground">
+                    {t("startBlankDesc")}
+                  </span>
+                  {selectedTemplate === null && (
+                    <div className="absolute right-2 top-2 rounded-full bg-violet p-0.5">
+                      <Check className="size-3 text-white" />
+                    </div>
+                  )}
+                </button>
+                {PAGE_TEMPLATES.map((template) => {
+                  const meta = TEMPLATE_META[template.id];
+                  const Icon = meta.icon;
+                  const selected = selectedTemplate === template.id;
+                  return (
+                    <button
+                      key={template.id}
+                      type="button"
+                      onClick={() => setSelectedTemplate(template.id)}
+                      className={`group relative overflow-hidden rounded-lg border-2 p-3 text-left transition ${
+                        selected
+                          ? "border-violet ring-1 ring-violet"
+                          : "border-border hover:border-muted-foreground/40"
+                      }`}
+                    >
+                      <div className="mb-2 flex h-10 items-center justify-center rounded bg-violet/10">
+                        <Icon className="size-4 text-violet" />
+                      </div>
+                      <span className="block text-xs font-medium text-foreground">
+                        {tTemplates(meta.nameKey)}
+                      </span>
+                      <span className="mt-0.5 block text-[11px] leading-snug text-muted-foreground">
+                        {tTemplates(meta.descKey)}
+                      </span>
+                      {selected && (
+                        <div className="absolute right-2 top-2 rounded-full bg-violet p-0.5">
+                          <Check className="size-3 text-white" />
+                        </div>
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+              {templateError ? (
+                <p className="mt-3 text-sm text-destructive">{templateError}</p>
+              ) : null}
+            </CardContent>
+            <CardFooter className="gap-3">
+              <Button
+                type="button"
+                variant="ghost"
+                onClick={() => setStep("theme")}
+              >
+                <ChevronLeft className="size-4" /> {tCommon("back")}
+              </Button>
+              <Button
+                type="button"
+                className="flex-1"
+                disabled={templatePending}
+                onClick={handleTemplateSubmit}
+              >
+                {templatePending ? (
+                  <>
+                    <Loader2 className="size-4 animate-spin" />{" "}
+                    {t("applyingTemplate")}
+                  </>
+                ) : (
+                  <>
                     {t("finishSetup")} <Check className="size-4" />
                   </>
                 )}
@@ -453,7 +627,7 @@ export function SetupWizard({
           </Card>
         )}
 
-        {/* ── Step 4: Done ────────────────────────────────────────────── */}
+        {/* ── Step 5: Done ────────────────────────────────────────────── */}
         {step === "done" && (
           <Card>
             <CardContent className="flex flex-col items-center gap-4 py-10 text-center">
