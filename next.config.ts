@@ -212,7 +212,7 @@ const nextConfig: NextConfig = {
         // route-group section (security audit CD-4: pages, domains,
         // accounts and audit were missing and inherited the public
         // s-maxage from the catch-all above).
-        source: "/(dashboard|links|profile|theme|settings|pages|domains|accounts|audit|forms)(:path*)?",
+        source: "/(dashboard|links|profile|theme|settings|pages|domains|accounts|audit|forms|webhooks|shortener)(:path*)?",
         headers: [
           ...securityHeaders,
           buildCsp(),

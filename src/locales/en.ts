@@ -57,6 +57,7 @@ const en = {
     app: "App",
     dashboard: "Dashboard",
     links: "Links",
+    shortener: "Shortener",
     forms: "Forms",
     webhooks: 'Webhooks',
     theme: "Theme",
@@ -1900,6 +1901,24 @@ privacyPlaceholder: "# Privacy Policy\n\nThis page uses privacy-respecting analy
     updateCommand: "docker pull omnirise/linkbreeze:latest && docker restart linkbreeze",
     orScript: "or one-shot: curl -fsSL https://linkbreeze.omnirise.dev/update.sh | sh",
     dismiss: "Dismiss update notification",
+  },
+
+  shortenerPage: {
+  title: "Shortener",
+  description: "Shorten any URL to a /s/ slug — QR codes, click counts and channel labels for social posts and ads.",
+  slugLabel: "Slug",
+  slugPlaceholder: "launch",
+  urlLabel: "Target URL",
+  titleLabel: "Title (optional)",
+  channelLabel: "Channel (optional)",
+  channelPlaceholder: "instagram, newsletter",
+  create: "Create short link",
+  createdHint: "Short link /s/{slug} is live.",
+  allChannels: "All channels",
+  empty: "No short links yet.",
+  clicks: "clicks",
+  qr: "QR",
+  errorToast: "Something went wrong — the short link was not saved.",
   },
 };
 

@@ -5,6 +5,8 @@ import { rateLimit } from "@/lib/rate-limit";
 import { isBot } from "@/lib/bot-detect";
 import { getSession } from "@/lib/auth";
 import { findCtaButtonBySlug, getLinkByRef, getPageById, getThemeById, getActiveTheme, recordClick } from "@/server/queries";
+import { isNumericRef } from "@/lib/link-slug";
+import { getShortLinkBySlug, incrementShortLinkClicks } from "@/server/queries/short-links";
 import { maybeRunScheduledBackup } from "@/server/backup-scheduler";
 import { maybeRunScheduledGuardian } from "@/server/guardian-scheduler";
 import { isWithinScheduleWindow } from "@/lib/schedule";
@@ -56,7 +58,38 @@ export async function GET(
     }
   }
 
+  // Standalone short links (roadmap): slug namespace LAST — after block
+  // links and CTA buttons, so an existing /go/<slug> keeps its target and
+  // a short link can never hijack it. Numeric refs never reach this
+  // namespace (they are block ids), which is also why short slugs may
+  // safely carry digits. Redirects 302 to the target and counts an
+  // aggregate click (rate-limited per IP; no visitor rows on this
+  // surface — aggregate-only privacy posture).
   if (!link) {
+    const shortHit = isNumericRef(rawRef) ? null : await getShortLinkBySlug(rawRef);
+    if (shortHit) {
+      // Defense-in-depth parity with the block path: only http(s) targets,
+      // even for a stale or hand-edited row.
+      try {
+        const parsed = new URL(shortHit.url);
+        if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
+          return NextResponse.json({ error: "Invalid link URL" }, { status: 400 });
+        }
+      } catch {
+        return NextResponse.json({ error: "Invalid link URL" }, { status: 400 });
+      }
+      try {
+        const h = await headers();
+        const rl = rateLimit(`go-short:${clientIp(h)}`, 60, 60_000);
+        if (rl.ok) await incrementShortLinkClicks(shortHit.id);
+      } catch (err) {
+        console.error("[/go/:id] failed to count short-link click", err);
+      }
+      return NextResponse.redirect(shortHit.url, {
+        status: 302,
+        headers: { "Cache-Control": "no-store" },
+      });
+    }
     return NextResponse.json({ error: "Link not found" }, { status: 404 });
   }
 

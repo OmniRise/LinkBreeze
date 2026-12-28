@@ -13,6 +13,8 @@ const mocks = vi.hoisted(() => ({
   findCtaButtonBySlug: vi.fn(async (): Promise<{ link: unknown; index: number } | null> => null),
   recordClick: vi.fn(async () => {}),
   getSession: vi.fn(async () => null),
+  getShortLinkBySlug: vi.fn(async (): Promise<Record<string, unknown> | null> => null),
+  incrementShortLinkClicks: vi.fn(async () => {}),
 }));
 
 vi.mock("@/server/queries", () => ({
@@ -31,6 +33,10 @@ vi.mock("@/lib/rate-limit", () => ({
 vi.mock("@/lib/bot-detect", () => ({ isBot: vi.fn(() => false) }));
 vi.mock("@/server/backup-scheduler", () => ({ maybeRunScheduledBackup: vi.fn() }));
 vi.mock("@/server/guardian-scheduler", () => ({ maybeRunScheduledGuardian: vi.fn() }));
+vi.mock("@/server/queries/short-links", () => ({
+  getShortLinkBySlug: mocks.getShortLinkBySlug,
+  incrementShortLinkClicks: mocks.incrementShortLinkClicks,
+}));
 vi.mock("@/server/ab-auto-promote", () => ({ maybeAutoPromoteAbTests: vi.fn() }));
 vi.mock("@/lib/visitor", () => ({
   getVisitorHash: vi.fn(() => "hash"),
@@ -311,6 +317,107 @@ describe("GET /go/[ref] (#96)", () => {
     mocks.getPageById.mockResolvedValue(null);
     const res = await GET(makeRequest("orphan-slug"), { params: Promise.resolve({ id: "orphan-slug" }) });
     expect(res.status).toBe(404);
+  });
+});
+
+/**
+ * Standalone short links (roadmap): /go/<slug> consults the short_links
+ * table LAST — after block links and CTA buttons — 302s to the target and
+ * counts an aggregate (rate-limited) click. Numeric refs never reach the
+ * namespace; a short link can never hijack an existing /go ref.
+ */
+describe("GET /go/[ref] standalone short links", () => {
+  const shortRow = (overrides: Record<string, unknown> = {}) => ({
+    id: 42,
+    slug: "launch",
+    url: "https://example.com/launch",
+    ...overrides,
+  });
+
+  beforeEach(() => {
+    mocks.getLinkByRef.mockResolvedValue(null);
+    mocks.findCtaButtonBySlug.mockResolvedValue(null);
+    mocks.getShortLinkBySlug.mockReset();
+    mocks.getShortLinkBySlug.mockResolvedValue(null);
+    mocks.incrementShortLinkClicks.mockClear();
+  });
+
+  it("a short-link slug 302s to its target and counts an aggregate click", async () => {
+    mocks.getShortLinkBySlug.mockResolvedValue(shortRow());
+    const res = await GET(makeRequest("launch"), { params: Promise.resolve({ id: "launch" }) });
+    expect(res.status).toBe(302);
+    expect(res.headers.get("location")).toBe("https://example.com/launch");
+    expect(res.headers.get("cache-control")).toBe("no-store");
+    expect(mocks.getShortLinkBySlug).toHaveBeenCalledWith("launch");
+    expect(mocks.incrementShortLinkClicks).toHaveBeenCalledTimes(1);
+    expect(mocks.incrementShortLinkClicks).toHaveBeenCalledWith(42);
+    // Aggregate-only posture: no visitor-level analytics write.
+    expect(mocks.recordClick).not.toHaveBeenCalled();
+  });
+
+  it("digit-bearing slugs still resolve (only PURE numbers are block ids)", async () => {
+    mocks.getShortLinkBySlug.mockResolvedValue(
+      shortRow({ slug: "promo2026", url: "https://example.com/2026" }),
+    );
+    const res = await GET(makeRequest("promo2026"), { params: Promise.resolve({ id: "promo2026" }) });
+    expect(res.status).toBe(302);
+    expect(res.headers.get("location")).toBe("https://example.com/2026");
+  });
+
+  it("numeric refs never consult the short-link table", async () => {
+    const res = await GET(makeRequest("999999"), { params: Promise.resolve({ id: "999999" }) });
+    expect(res.status).toBe(404);
+    expect(mocks.getShortLinkBySlug).not.toHaveBeenCalled();
+  });
+
+  it("block links keep their ref: a hit short-circuits before the short lookup", async () => {
+    mocks.getLinkByRef.mockResolvedValue(
+      activeLink({ id: 7, url: "https://example.com/block", redirectSlug: "launch" }),
+    );
+    mocks.getShortLinkBySlug.mockResolvedValue(shortRow());
+    const res = await GET(makeRequest("launch"), { params: Promise.resolve({ id: "launch" }) });
+    expect(res.status).toBe(302);
+    expect(res.headers.get("location")).toBe("https://example.com/block");
+    expect(mocks.getShortLinkBySlug).not.toHaveBeenCalled();
+    expect(mocks.incrementShortLinkClicks).not.toHaveBeenCalled();
+  });
+
+  it("CTA button slugs also outrank short links", async () => {
+    mocks.findCtaButtonBySlug.mockResolvedValueOnce({
+      link: activeLink({
+        url: "https://example.com/main",
+        ctaConfig: JSON.stringify([{ id: 3, label: "A", url: "https://example.org/cta", row: 0 }]),
+      }),
+      index: 0,
+    });
+    mocks.getShortLinkBySlug.mockResolvedValue(shortRow());
+    const res = await GET(makeRequest("launch"), { params: Promise.resolve({ id: "launch" }) });
+    expect(res.status).toBe(302);
+    expect(res.headers.get("location")).toBe("https://example.org/cta");
+    expect(mocks.getShortLinkBySlug).not.toHaveBeenCalled();
+    expect(mocks.incrementShortLinkClicks).not.toHaveBeenCalled();
+  });
+
+  it("a poisoned non-http(s) short-link target 400s at the serve boundary", async () => {
+    mocks.getShortLinkBySlug.mockResolvedValue(shortRow({ url: "javascript:alert(1)" }));
+    const res = await GET(makeRequest("launch"), { params: Promise.resolve({ id: "launch" }) });
+    expect(res.status).toBe(400);
+    expect(mocks.incrementShortLinkClicks).not.toHaveBeenCalled();
+  });
+
+  it("a rate-limited short click still redirects — it is just not counted", async () => {
+    vi.mocked(rateLimit).mockReturnValueOnce({
+      ok: false,
+      remaining: 0,
+      resetAt: Date.now() + 60_000,
+    });
+    mocks.getShortLinkBySlug.mockResolvedValue(shortRow());
+    const res = await GET(makeRequest("launch"), { params: Promise.resolve({ id: "launch" }) });
+    expect(res.status).toBe(302);
+    expect(res.headers.get("location")).toBe("https://example.com/launch");
+    expect(res.headers.get("cache-control")).toBe("no-store");
+    expect(mocks.incrementShortLinkClicks).not.toHaveBeenCalled();
+    expect(vi.mocked(rateLimit)).toHaveBeenCalledWith("go-short:direct", 60, 60_000);
   });
 });
 

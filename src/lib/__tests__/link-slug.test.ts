@@ -85,6 +85,8 @@ describe("slugError", () => {
       "api",
       "calendar",
       "webhooks",
+      "shortener",
+      "s",
       "sitemap.xml",
       "robots.txt",
     ]);

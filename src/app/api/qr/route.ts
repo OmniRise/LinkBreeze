@@ -284,6 +284,44 @@ export async function GET(request: NextRequest) {
     return await handleVcardQr(request, slug, dataMode, searchParams, format, download);
   }
 
+  // Short-link QR mode (roadmap link shortener): data=short&slug=<short-slug>
+  // encodes /s/<slug> with the shared customizer params (fg/bg/logo/size),
+  // default page style — short links carry no page theme.
+  if (dataMode === "short") {
+    const targetUrl = `${getOrigin(request)}/s/${slug}`;
+    const style = mergeStyle(parseQrStyle(null), searchParams);
+    const dlHeaders: Record<string, string> = download
+      ? { "Content-Disposition": `attachment; filename="linkbreeze-${slug}.svg"` }
+      : {};
+    try {
+      if (format === "png") {
+        const png = await generateQrPng(targetUrl, style, null);
+        return new NextResponse(new Uint8Array(png), {
+          status: 200,
+          headers: {
+            "Content-Type": "image/png",
+            "Cache-Control": "public, max-age=3600, s-maxage=86400",
+            ...(download
+              ? { "Content-Disposition": `attachment; filename="linkbreeze-${slug}.png"` }
+              : {}),
+          },
+        });
+      }
+      const svg = await generateQrSvg(targetUrl, style, null);
+      return new NextResponse(svg, {
+        status: 200,
+        headers: {
+          "Content-Type": "image/svg+xml",
+          "Cache-Control": "public, max-age=3600, s-maxage=86400",
+          ...dlHeaders,
+        },
+      });
+    } catch (err) {
+      console.error("[qr] short-link error", err);
+      return NextResponse.json({ error: "Failed to generate QR code" }, { status: 500 });
+    }
+  }
+
   const targetUrl = `${getOrigin(request)}/${slug}`;
 
   // Saved per-page style (absent/garbage → defaults), then query overrides.

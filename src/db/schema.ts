@@ -555,6 +555,22 @@ export const analyticsClicks = sqliteTable("analytics_clicks", {
   createdAt: text("created_at").notNull().default(sql`(datetime('now'))`),
 });
 
+// ─── Standalone link shortener (roadmap "Next") ───
+// Any URL shortened to a /s/ slug (redirected through /go/<slug>), with
+// aggregate clicks and a free-form channel label. Independent of page
+// blocks; no visitor-level rows — aggregate-only privacy posture.
+export const shortLinks = sqliteTable("short_links", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  slug: text("slug").notNull().unique(),
+  url: text("url").notNull(),
+  title: text("title").notNull().default(""),
+  channel: text("channel").notNull().default(""),
+  clicksCount: integer("clicks_count").notNull().default(0),
+  createdAt: text("created_at")
+    .notNull()
+    .default(sql`(strftime('%Y-%m-%dT%H:%M:%fZ','now'))`),
+});
+
 // ─── CTA vanity-slug map (migration 0049) ────────────────────────────────────
 // Indexed /go/<slug> resolution + the UNIQUE race backstop for the shared
 // /go namespace. slug is the PRIMARY KEY, so two concurrent saves claiming
