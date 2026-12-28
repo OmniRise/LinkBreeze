@@ -24,13 +24,21 @@ export function linkToElement(row: LinkRow): PageElement {
   const schedule = { startAt: row.scheduleStart ?? null, endAt: row.scheduleEnd ?? null };
   if ((LIFTED_LINK_TYPES as readonly string[]).includes(row.type)) {
     const type =
-      row.type === "embed" ? "embed" : row.type === "calendar" ? "calendar" : "divider";
+      row.type === "embed"
+        ? "embed"
+        : row.type === "calendar"
+          ? "calendar"
+          : row.type === "product"
+            ? "product"
+            : "divider";
     const config =
       type === "embed"
         ? ({ type: "embed", url: row.url, title: row.title, row } satisfies ElementConfig)
         : type === "calendar"
           ? ({ type: "calendar", title: row.title, row } satisfies ElementConfig)
-          : ({ type: "divider", row } satisfies ElementConfig);
+          : type === "product"
+            ? ({ type: "product", url: row.url, title: row.title, row } satisfies ElementConfig)
+            : ({ type: "divider", row } satisfies ElementConfig);
     return { key: `link:${row.id}`, type, position, schedule, config };
   }
   return {

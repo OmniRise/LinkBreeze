@@ -20,6 +20,7 @@ import {
   parseVCardDataPayload,
 } from "@/lib/vcard-link";
 import { encodeCalendarLinkConfig } from "@/lib/calendar-ics";
+import { encodeProductLinkConfig } from "@/lib/product-card";
 import { parseTagsFieldValue } from "@/lib/link-tags";
 import { setLinkTags } from "@/server/queries/tags";
 import {
@@ -329,6 +330,8 @@ export async function createLink(formData: FormData): Promise<ActionResult> {
     calendarLocation: formData.get("calendarLocation") || undefined,
     calendarDisplay: formData.get("calendarDisplay") || undefined,
     calendarClick: formData.get("calendarClick") || undefined,
+    // Product (#17) raw config field — encoded canonically below (create path).
+    productPrice: formData.has("productPrice") ? String(formData.get("productPrice")) : undefined,
     redirectSlug: formData.has("redirectSlug") ? String(formData.get("redirectSlug")) : undefined,
     sectionId: formData.get("sectionId") !== null ? formData.get("sectionId") : undefined,
   });
@@ -443,6 +446,11 @@ export async function createLink(formData: FormData): Promise<ActionResult> {
       redirectSlug: slug.slug,
       vcardConfig,
       calendarConfig,
+      // Product (#17): encode the display price canonically (the codec
+      // trims + caps; a non-product link stores null).
+      productConfig: d.type === "product"
+        ? encodeProductLinkConfig({ price: d.productPrice })
+        : null,
     });
     // Link tags (v1.7): TRI-STATE hidden field from the dialog — present =
     // write the tag set (empty array = none), absent = untouched.
@@ -503,6 +511,9 @@ export async function updateLink(formData: FormData): Promise<ActionResult> {
     calendarLocation: formData.get("calendarLocation") || undefined,
     calendarDisplay: formData.get("calendarDisplay") || undefined,
     calendarClick: formData.get("calendarClick") || undefined,
+    // Product (#17) raw config field (update path — written through the
+    // productPresent tri-state below).
+    productPrice: formData.has("productPrice") ? String(formData.get("productPrice")) : undefined,
     // #96 TRI-STATE: field present = write the slug (empty string clears it —
     // a deleted slug is a legitimate save); absent from the form = unchanged.
     redirectSlug: formData.has("redirectSlug") ? String(formData.get("redirectSlug")) : undefined,
@@ -602,6 +613,17 @@ export async function updateLink(formData: FormData): Promise<ActionResult> {
           : null)
       : undefined;
 
+    // Product (#17), TRI-STATE like the calendar config: the dialog submits
+    // productPresent on every product save, so present = write (the price
+    // encodes canonically here, exactly like the create path); absent
+    // (older clients, REST partial forms) = unchanged.
+    const productPresent = formData.has("productPresent");
+    const productConfig = productPresent
+      ? (d.type === "product"
+          ? encodeProductLinkConfig({ price: d.productPrice })
+          : null)
+      : undefined;
+
     await updateLinkQuery(Number(d.id), {
       title: d.title,
       url: popup.url,
@@ -641,6 +663,7 @@ export async function updateLink(formData: FormData): Promise<ActionResult> {
       ...(redirectSlug !== undefined ? { redirectSlug } : {}),
       ...(vcardConfig !== undefined ? { vcardConfig } : {}),
       ...(calendarConfig !== undefined ? { calendarConfig } : {}),
+      ...(productConfig !== undefined ? { productConfig } : {}),
       // Link guardian fallback (v1.7): only included when the form carried
       // the checkbox (tri-state, same shape as the slug).
       ...(guardianFallbackPresent ? { guardianFallback: guardianFallbackValue } : {}),

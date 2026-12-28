@@ -18,6 +18,7 @@ import {
   Image as ImageIcon,
   Code2,
   Calendar,
+  ShoppingBag,
   Minus,
   MoreVertical,
 } from "lucide-react";
@@ -77,6 +78,8 @@ export function SortableLink({ link, onEdit, onDelete }: SortableLinkProps) {
     if (link.type === "custom") return { displayIcon: Link2, displaySrc: null, letter: null };
     // Calendar (v1.7): no URL, so no favicon source — show the calendar glyph.
     if (link.type === "calendar") return { displayIcon: Calendar, displaySrc: null, letter: null };
+    // Product (#17): the buy glyph — the payment page is not a favicon source.
+    if (link.type === "product") return { displayIcon: ShoppingBag, displaySrc: null, letter: null };
     if (link.url.startsWith("mailto:")) return { displayIcon: Mail, displaySrc: null, letter: null };
     if (link.url.startsWith("tel:")) return { displayIcon: Phone, displaySrc: null, letter: null };
 

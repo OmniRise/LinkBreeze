@@ -22,6 +22,7 @@ import {
 import { getLink, updateLink, deleteLink } from "@/server/queries";
 import { linkSchema } from "@/lib/validation/link";
 import { encodeCtaConfigForStorage, validateCtaButtons } from "@/lib/cta-config";
+import { encodeProductLinkConfig } from "@/lib/product-card";
 import { ctaSlugError } from "@/server/cta-slugs";
 import { parsePopupFooterInput } from "@/lib/popup-footer";
 import { resolveApiRedirectSlug, resolveApiIconFields } from "@/server/api-links";
@@ -138,6 +139,12 @@ export async function PUT(request: NextRequest, { params }: Params) {
       merged[key] = bodyRecord[key];
     }
   }
+  // Product (#17): productPrice is a WRITE-ONLY input (the canonical config
+  // lands in productConfig) — the row-shaped candidate never carries it, so
+  // inject it into the merged candidate before the schema parse.
+  if (Object.prototype.hasOwnProperty.call(bodyRecord, "productPrice")) {
+    merged.productPrice = bodyRecord.productPrice;
+  }
 
   const parsed = linkSchema.safeParse(merged);
   if (!parsed.success) {
@@ -238,6 +245,16 @@ export async function PUT(request: NextRequest, { params }: Params) {
       patch.popupFooterText = pair.popupFooterText;
     }
     if (has("isHighlighted")) patch.isHighlighted = d.isHighlighted;
+    if (has("productPrice") || (has("type") && d.type !== "product")) {
+      // Product (#17): written when the price field is present; an explicit
+      // type switch away from product clears the stale config. The route's
+      // merged-candidate parse means d.type is the row's REAL type unless
+      // the body switches it — so a price-only PUT on a product row encodes.
+      patch.productConfig =
+        d.type === "product"
+          ? encodeProductLinkConfig({ price: d.productPrice })
+          : null;
+    }
     if (has("isActive")) patch.isActive = d.isActive;
     if (has("scheduleStart")) patch.scheduleStart = d.scheduleStart || null;
     if (has("scheduleEnd")) patch.scheduleEnd = d.scheduleEnd || null;

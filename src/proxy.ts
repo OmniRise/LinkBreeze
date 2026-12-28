@@ -49,6 +49,7 @@ const PROTECTED_PREFIXES = [
   "/audit",
   "/forms",
   "/webhooks",
+  "/orders",
 ];
 
 const PUBLIC_EXACT = new Set([
@@ -74,6 +75,7 @@ const ADMIN_RESERVED = new Set([
   "/accounts",
   "/audit",
   "/forms",
+  "/orders",
 ]);
 
 export async function proxy(request: NextRequest) {

@@ -16,6 +16,7 @@
  */
 import { buildMapsUrl } from "@/lib/link-url";
 import { encodeCtaConfigForStorage, validateCtaButtons } from "@/lib/cta-config";
+import { encodeProductLinkConfig } from "@/lib/product-card";
 import { ctaSlugError } from "@/server/cta-slugs";
 import {
   normalizeSlug,
@@ -117,6 +118,11 @@ export function normalizeApiPopupFields(d: {
   // Calendar links (v1.7): no URL — mirrors resolvePopupFields.
   if (d.type === "calendar") {
     return { url: "", ctaLabel: null };
+  }
+  // Product (#17): keep the payment page URL as stored (the schema's
+  // scheme allowlist already constrained it).
+  if (d.type === "product") {
+    return { url: d.url, ctaLabel: null };
   }
   return { url: d.url, ctaLabel: null };
 }
@@ -244,6 +250,13 @@ export async function createLinkFromRaw(raw: unknown): Promise<CreateLinkOutcome
         : null,
     ...parsePopupFooterInput(d, d.type),
     redirectSlug: slug.value,
+    // Product (#17): encode the display price canonically (the codec trims
+    // + caps; absent field falls back to "" — a price-less product).
+    productConfig: d.type === "product"
+      ? encodeProductLinkConfig({
+          price: d.productPrice,
+        })
+      : null,
   });
 
   return { ok: true, row };
@@ -287,6 +300,7 @@ export const LINK_FIELDS = [
   "popupFooterText",
   "redirectSlug",
   "createdAt",
+  "productConfig",
 ] as const;
 
 export interface ListParams {

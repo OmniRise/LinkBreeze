@@ -169,6 +169,7 @@ export function isAdminPath(pathname: string): boolean {
     "/domains",
     "/accounts",
     "/audit",
+    "/orders",
   ];
   const adminExact = new Set(["/login", "/setup"]);
   const adminApiPrefixes = ["/api/setup", "/api/onboarding", "/api/backup"];

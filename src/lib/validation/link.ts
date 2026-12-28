@@ -31,7 +31,7 @@ export const linkSchema = z
     // URL is rendered in <img src> on the public page (write-boundary defense,
     // same choke point as pages/theme media URLs).
     imageUrl: safeMediaUrl.optional().nullable(),
-    type: z.enum(["url", "email", "phone", "whatsapp", "sms", "vcard", "file", "embed", "text", "location", "custom", "calendar", "divider"]).default("url"),
+    type: z.enum(["url", "email", "phone", "whatsapp", "sms", "vcard", "file", "embed", "text", "location", "custom", "calendar", "product", "divider"]).default("url"),
     // #93 popup cards: long body + optional CTA label (target = url column).
     popupText: z.string().max(5000).optional().nullable(),
     ctaLabel: z.string().max(80).optional().nullable(),
@@ -70,6 +70,9 @@ export const linkSchema = z
     calendarLocation: z.string().max(300).optional().nullable(),
     calendarDisplay: z.enum(["card", "icon"]).optional(),
     calendarClick: z.enum(["download", "page"]).optional(),
+    // Product block (#17): display price string, encoded canonically by the
+    // action layer (encodeProductLinkConfig) — only product links store any.
+    productPrice: z.string().max(40).optional(),
     isHighlighted: z
       .union([z.string(), z.boolean()])
       .transform(truthy)

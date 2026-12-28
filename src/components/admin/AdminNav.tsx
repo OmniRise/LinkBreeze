@@ -11,6 +11,7 @@ import {
   Settings,
   ChevronDown,
   ClipboardList,
+  Receipt,
   type LucideIcon,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -33,6 +34,7 @@ const TOP_ITEMS: NavItem[] = [
   { href: "/dashboard", label: "dashboard", icon: LayoutDashboard },
   { href: "/links", label: "links", icon: LinkIcon },
   { href: "/forms", label: "forms", icon: ClipboardList },
+  { href: "/orders", label: "orders", icon: Receipt },
   { href: "/profile", label: "profile", icon: User },
 ];
 

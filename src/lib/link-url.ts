@@ -1,5 +1,8 @@
 const ALLOWED_SCHEMES_BY_TYPE: Record<string, Set<string>> = {
   url: new Set(["http:", "https:"]),
+  // Product blocks (#17): the url column carries the hosted payment page
+  // (Stripe payment link or Gumroad product) — always http(s).
+  product: new Set(["http:", "https:"]),
   email: new Set(["mailto:"]),
   phone: new Set(["tel:"]),
   whatsapp: new Set(["https:", "whatsapp:"]),

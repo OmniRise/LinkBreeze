@@ -38,6 +38,7 @@ export const ELEMENT_TYPES = [
   "divider",
   "embed",
   "calendar",
+  "product",
   "intake_form",
   "subscribe_form",
   "email_capture",
@@ -49,7 +50,7 @@ export const ELEMENT_ZONES = ["flow", "footer"] as const;
 export type ElementZone = (typeof ELEMENT_ZONES)[number];
 
 /** Link `type` values that lift to their own element type (not plain links). */
-export const LIFTED_LINK_TYPES = ["embed", "divider", "calendar"] as const;
+export const LIFTED_LINK_TYPES = ["embed", "divider", "calendar", "product"] as const;
 export type LiftedLinkType = (typeof LIFTED_LINK_TYPES)[number];
 
 /** Link `type` values that render as a LinkCard. */
@@ -107,6 +108,15 @@ export type ElementConfig =
     }
   | {
       type: "calendar";
+      title: string;
+      row: LinkRow;
+    }
+  | {
+      /** Product card (#17): the url column carries the payment page URL
+       *  (Stripe payment link or Gumroad); the display price rides
+       *  productConfig, image + description the existing columns. */
+      type: "product";
+      url: string;
       title: string;
       row: LinkRow;
     }

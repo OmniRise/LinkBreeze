@@ -724,6 +724,35 @@ export const savedLinkFilters = sqliteTable("saved_link_filters", {
   createdAt: text("created_at").notNull().default(sql`(datetime('now'))`),
 });
 
+// ─── Orders ledger (#17) ──────────────────────────────
+// Inbound provider webhook events recorded append-only (Stripe checkout
+// sessions today; `source` names the driver). Idempotent on event_id
+// (UNIQUE index, migration 0067) — redelivered events update nothing.
+// product_block_id is a best-effort, FK-less reference: the ledger row must
+// survive the product block being deleted or moved.
+export const orders = sqliteTable("orders", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  /** Which inbound integration recorded the row ('stripe' today). */
+  source: text("source").notNull().default("stripe"),
+  /** Provider event id (unique) — the dedupe key for retries. */
+  eventId: text("event_id"),
+  /** Provider checkout session id, when the event carries one. */
+  sessionId: text("session_id"),
+  /** Provider payment-link id, when the session was created from one. */
+  paymentLinkId: text("payment_link_id"),
+  /** Best-effort product mapping (metadata/client_reference_id, validated). */
+  productBlockId: integer("product_block_id"),
+  /** Provider amount_total: integer minor units of `currency`. */
+  amountTotal: integer("amount_total"),
+  currency: text("currency"),
+  paymentStatus: text("payment_status"),
+  /** Customer email when the checkout collected one. */
+  email: text("email"),
+  /** Raw event JSON, capped — the audit trail for the row. */
+  payload: text("payload"),
+  receivedAt: text("received_at").notNull().default(sql`(datetime('now'))`),
+});
+
 // ─── Meta (internal) ──────────────────────────────────
 export const meta = sqliteTable("_meta", {
   key: text("key").primaryKey(),

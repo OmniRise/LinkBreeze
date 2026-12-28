@@ -8,7 +8,7 @@
 export type LinkTypeKey =
   | "ltUrl" | "ltEmail" | "ltPhone" | "ltWhatsapp" | "ltSms"
   | "ltVcard" | "ltFile" | "ltEmbed" | "ltText" | "ltLocation"
-  | "ltCalendar" | "ltCustom" | "ltDivider";
+  | "ltCalendar" | "ltProduct" | "ltCustom" | "ltDivider";
 
 export const LINK_TYPES = [
   { value: "url", label: "ltUrl" },
@@ -22,6 +22,7 @@ export const LINK_TYPES = [
   { value: "text", label: "ltText" },
   { value: "location", label: "ltLocation" },
   { value: "calendar", label: "ltCalendar" },
+  { value: "product", label: "ltProduct" },
   { value: "custom", label: "ltCustom" },
   { value: "divider", label: "ltDivider" },
 ] as const;
@@ -32,6 +33,7 @@ const LINK_LABELS: Record<string, LinkLabelKey> = {
   whatsapp: "ltWhatsappLabel",
   sms: "ltPhoneLabel",
   custom: "ltCustomLabel",
+  product: "ltProductUrl",
 };
 
 const LINK_PLACEHOLDERS: Record<string, LinkPhKey> = {
@@ -40,10 +42,17 @@ const LINK_PLACEHOLDERS: Record<string, LinkPhKey> = {
   whatsapp: "phPhone",
   sms: "phPhone",
   custom: "phCustom",
+  product: "phProduct",
 };
 
-export type LinkLabelKey = "ltEmailLabel" | "ltPhoneLabel" | "ltWhatsappLabel" | "ltUrl" | "ltCustomLabel";
-export type LinkPhKey = "phEmail" | "phPhone" | "phUrl" | "phCustom";
+export type LinkLabelKey =
+  | "ltEmailLabel"
+  | "ltPhoneLabel"
+  | "ltWhatsappLabel"
+  | "ltUrl"
+  | "ltCustomLabel"
+  | "ltProductUrl";
+export type LinkPhKey = "phEmail" | "phPhone" | "phUrl" | "phCustom" | "phProduct";
 
 export function getUrlLabel(type: string): LinkLabelKey {
   return LINK_LABELS[type] ?? "ltUrl";

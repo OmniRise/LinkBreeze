@@ -63,6 +63,7 @@ import {
 } from "@/lib/link-slug";
 import { parseVCardLinkConfig } from "@/lib/vcard-link";
 import { parseCalendarLinkConfig } from "@/lib/calendar-ics";
+import { parseProductLinkConfig } from "@/lib/product-card";
 import {
   VcardLayoutEditor,
   VcardLayoutPreview,
@@ -497,6 +498,10 @@ export function LinkDialog({ open, onOpenChange, editing, editingTags = [], page
   // Calendar (v1.7): no URL field either — the href resolves to the
   // generated .ics (or the calendar page) at render time.
   const isCalendar = type === "calendar";
+  // Product block (#17): the URL field IS the payment page URL (Stripe
+  // payment link or Gumroad product); the display price rides the
+  // product-specific field below it.
+  const isProduct = type === "product";
   const storedUrl = editing?.url ?? "";
   const hadUTM = isUrlType && hasUTM(storedUrl);
   const [showUTM, setShowUTM] = React.useState(hadUTM);
@@ -609,6 +614,12 @@ export function LinkDialog({ open, onOpenChange, editing, editingTags = [], page
   const [calendarClick, setCalendarClick] = React.useState<"download" | "page">(
     storedCalendar?.click ?? "page",
   );
+  // Product (#17): display price, stored canonically in the link's
+  // productConfig (parse defensively — same posture as calendar).
+  const storedProduct = parseProductLinkConfig(editing?.productConfig ?? null);
+  const [productPrice, setProductPrice] = React.useState<string>(
+    storedProduct?.price ?? "",
+  );
   const [vcardLayout, setVcardLayout] = React.useState<VcNode[]>(() =>
     withUids((storedVCard?.layout ?? []) as Array<Record<string, unknown>>),
   );
@@ -669,6 +680,7 @@ export function LinkDialog({ open, onOpenChange, editing, editingTags = [], page
     setCalendarLocation(storedCalendar?.location ?? "");
     setCalendarDisplay(storedCalendar?.display ?? "card");
     setCalendarClick(storedCalendar?.click ?? "page");
+    setProductPrice(storedProduct?.price ?? "");
     setVcardLayout(withUids((storedVCard?.layout ?? []) as Array<Record<string, unknown>>));
     setVcardPhoto(storedVCard?.photoUrl ?? "");
     setDraftRestored(false);
@@ -699,6 +711,7 @@ export function LinkDialog({ open, onOpenChange, editing, editingTags = [], page
         if (typeof draft.calendarLocation === "string") setCalendarLocation(draft.calendarLocation);
         if (draft.calendarDisplay === "card" || draft.calendarDisplay === "icon") setCalendarDisplay(draft.calendarDisplay);
         if (draft.calendarClick === "download" || draft.calendarClick === "page") setCalendarClick(draft.calendarClick);
+        if (typeof draft.productPrice === "string") setProductPrice(draft.productPrice);
         if (Array.isArray(draft.vcardLayout)) setVcardLayout(withUids(draft.vcardLayout as Array<Record<string, unknown>>));
         if (typeof draft.vcardPhoto === "string") setVcardPhoto(draft.vcardPhoto);
         if (typeof draft.advancedOpen === "boolean") setAdvancedOpen(draft.advancedOpen);
@@ -768,6 +781,7 @@ export function LinkDialog({ open, onOpenChange, editing, editingTags = [], page
       calendarLocation,
       calendarDisplay,
       calendarClick,
+      productPrice,
       vcardLayout,
       vcardPhoto,
     };
@@ -784,7 +798,7 @@ export function LinkDialog({ open, onOpenChange, editing, editingTags = [], page
       descValue, imageValue, showUTM, popupText, ctaLabelValue, extraCtas, firstCtaRow, firstCtaSlug,
       popupFooterEnabled, popupFooterSource, popupFooterText, sectionValue,
       slugValue, vcardMode, vcardOrg, vcardJob, vcardLayout, vcardPhoto, calendarStart, calendarEnd,
-      calendarTimezone, calendarLocation, calendarDisplay, calendarClick]);
+      calendarTimezone, calendarLocation, calendarDisplay, calendarClick, productPrice]);
 
   // If user switches away from "url" type, collapse UTM (values preserved).
   const utmVisible = isUrlType && showUTM;
@@ -830,6 +844,16 @@ export function LinkDialog({ open, onOpenChange, editing, editingTags = [], page
       formData.set("calendarClick", calendarClick);
     } else {
       formData.delete("calendarPresent");
+    }
+
+    // Product (#17): tri-state like calendar — the flag tells the server
+    // THIS form owns the product config; the field unmounts for other types.
+    if (isProduct) {
+      formData.set("productPresent", "1");
+      formData.set("productPrice", productPrice);
+    } else {
+      formData.delete("productPresent");
+      formData.delete("productPrice");
     }
 
     // Append UTM params for URL-type links when the builder is open.
@@ -1574,6 +1598,23 @@ export function LinkDialog({ open, onOpenChange, editing, editingTags = [], page
                 />
               </FormField>
               )}
+
+              {/* Product (#17): display price. The URL field above IS the
+                  payment page URL (Stripe payment link / Gumroad product);
+                  the price is a free-text display string — the authoritative
+                  charge lives at the payment provider. */}
+              {isProduct ? (
+                <FormField label={t("productPrice")} htmlFor="productPrice" hint={t("productPriceHint")}>
+                  <Input
+                    id="productPrice"
+                    name="productPrice"
+                    value={productPrice}
+                    onChange={(e) => setProductPrice(e.target.value)}
+                    maxLength={40}
+                    placeholder={t("phProductPrice")}
+                  />
+                </FormField>
+              ) : null}
 
               {/* #93 popup cards: ONE merged block — the body (with the #145
                   formatting toolbar) and, attached below a hairline, the

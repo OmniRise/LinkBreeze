@@ -59,6 +59,8 @@ export interface LinkDraft {
   calendarLocation: string;
   calendarDisplay: string;
   calendarClick: string;
+  /** Product block (#17): the raw dialog price string. */
+  productPrice?: string;
   vcardLayout: unknown[];
   vcardPhoto: string;
   // vCard 2.0: block rows ride as one JSON string (VcardDataState shape),

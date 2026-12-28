@@ -25,6 +25,7 @@ import { FormBlock } from "@/components/public/FormBlock";
 import { SubscribeCapture } from "@/components/public/SubscribeCapture";
 import { SectionHeader } from "@/components/public/SectionHeader";
 import { CalendarElement } from "@/components/public/CalendarElement";
+import { ProductCardElement } from "@/components/public/ProductCardElement";
 
 const renderLinkElement: ElementRenderer = (element, context) => {
   const config = element.config as Extract<ElementConfig, { type: "link" }>;
@@ -90,6 +91,23 @@ const renderCalendarElement: ElementRenderer = (element, context) => {
 };
 
 /**
+ * Product card (#17): server-rendered product card — image, display price,
+ * description, one buy button riding /go for server-side click recording.
+ * Pure markup, zero client JavaScript.
+ */
+const renderProductElement: ElementRenderer = (element, context) => {
+  const config = element.config as Extract<ElementConfig, { type: "product" }>;
+  return (
+    <ProductCardElement
+      link={config.row}
+      baseDelayMs={context.delayFor(element)}
+      theme={context.theme}
+      animationType={context.animationType}
+    />
+  );
+};
+
+/**
  * Intake form. Flow placement = popup bar (auto-opens on ?fs=<id>).
  * Footer placement follows the owner's displayMode: inline renders the
  * static block (success state via ?fs=), otherwise the popup bar.
@@ -140,6 +158,7 @@ export const elementRenderers: Record<ElementTypeId, ElementRenderer> = {
   embed: renderEmbedElement,
   divider: renderDividerElement,
   calendar: renderCalendarElement,
+  product: renderProductElement,
   intake_form: renderIntakeFormElement,
   subscribe_form: renderSubscribeFormElement,
   section_header: renderSectionHeaderElement,
@@ -161,6 +180,7 @@ const _assertRendererCoverage: Record<ElementTypeId, true> & Record<_RendererKey
   embed: true,
   divider: true,
   calendar: true,
+  product: true,
   intake_form: true,
   subscribe_form: true,
   section_header: true,
