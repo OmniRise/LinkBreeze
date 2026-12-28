@@ -106,7 +106,7 @@ describe("buildMapsUrl", () => {
 });
 
 describe("location links", () => {
-  it("accepts every Google Maps link that buildMapsUrl passes through", () => {
+  it("accepts every https Google Maps link that buildMapsUrl passes through", () => {
     for (const link of [
       "https://www.google.com/maps/place/Koutoubia+Mosque/",
       "https://google.com/maps/place/Koutoubia+Mosque/",
