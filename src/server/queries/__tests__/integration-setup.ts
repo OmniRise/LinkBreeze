@@ -107,7 +107,9 @@ export function seedTheme(overrides: Partial<typeof schema.themes.$inferInsert> 
     .get();
 }
 
-export function seedLink(overrides: Partial<typeof schema.links.$inferInsert> = {}) {
+export function seedLink(
+  overrides: (Partial<typeof schema.links.$inferInsert> & { flowConfig?: string | null }) = {},
+) {
   // Block system foundation (0061): links live in `blocks` — seed a
   // link-family block (kind -> block type, full content_json) and return the
   // projected LinkRow, exactly what createLink produces. Callers keep their
@@ -122,7 +124,7 @@ export function seedLink(overrides: Partial<typeof schema.links.$inferInsert> = 
     ...overrides,
   };
   const kind = String(values.type);
-  const lifted = ["embed", "divider", "calendar"];
+  const lifted = ["embed", "divider", "calendar", "flow"];
   const contentJson = JSON.stringify({
     type: kind,
     title: values.title,
@@ -146,6 +148,7 @@ export function seedLink(overrides: Partial<typeof schema.links.$inferInsert> = 
     abConfig: values.abConfig ?? null,
     vcardConfig: values.vcardConfig ?? null,
     calendarConfig: values.calendarConfig ?? null,
+    flowConfig: values.flowConfig ?? null,
   });
   const block = db
     .insert(schema.blocks)

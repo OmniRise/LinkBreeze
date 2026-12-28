@@ -37,7 +37,7 @@ interface EmbedWidgetProps {
  * providers inherit every theme without per-provider styling.
  */
 
-function PixelFrame({
+export function PixelFrame({
   reveal,
   delay,
   children,

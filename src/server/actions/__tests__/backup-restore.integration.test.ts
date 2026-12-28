@@ -432,12 +432,19 @@ describe("[integration] restore fidelity: non-default page + empty-url kinds", (
       { id: 902, kind: "vcard", title: "Save contact", url: "", vcardConfig: '{"v":1}' },
       { id: 903, kind: "calendar", title: "Event", url: "", calendarConfig: '{"v":1}' },
       { id: 904, kind: "divider", title: "", url: "" },
+      {
+        id: 905,
+        kind: "flow",
+        title: "Choose your path",
+        url: "",
+        flowConfig: '{"v":1,"steps":[{"title":"One","options":[{"label":"Go","url":"https://example.com","next":null}]}]}',
+      },
     ];
     for (const l of seed) {
-      // Kind -> block type per the element contract: only embed/divider/
-      // calendar lift to their own block type; vcard is a LINK kind and
+      // Kind -> block type per the element contract: embed/divider/calendar/
+      // flow lift to their own block type; vcard is a LINK kind and
       // rides content_json.type inside a 'link' block (production shape).
-      const blockType = ["embed", "divider", "calendar"].includes(l.kind) ? l.kind : "link";
+      const blockType = ["embed", "divider", "calendar", "flow"].includes(l.kind) ? l.kind : "link";
       db.insert(schema.blocks)
         .values({
           id: l.id,
@@ -449,6 +456,7 @@ describe("[integration] restore fidelity: non-default page + empty-url kinds", (
             url: l.url,
             ...(l.kind === "vcard" ? { vcardConfig: l.vcardConfig } : {}),
             ...(l.kind === "calendar" ? { calendarConfig: l.calendarConfig } : {}),
+            ...(l.kind === "flow" ? { flowConfig: l.flowConfig } : {}),
           }),
           sectionId: l.kind === "url" ? 9 : null,
           orderIndex: 1,
@@ -462,16 +470,16 @@ describe("[integration] restore fidelity: non-default page + empty-url kinds", (
     const result = await restoreBackup(backupFormData(payload));
     expect(result.success).toBe(true);
 
-    // All four link-family blocks survive, ON PAGE 2 (not collapsed to 1).
+    // All five link-family blocks survive, ON PAGE 2 (not collapsed to 1).
     const page2 = db
       .select()
       .from(schema.blocks)
       .all()
       .filter((b) => b.pageId === 2 && b.type !== "section_header");
-    expect(page2).toHaveLength(4);
-    // vcard is a LINK kind (content_json.type), calendar/divider lift.
+    expect(page2).toHaveLength(5);
+    // vcard is a LINK kind (content_json.type); calendar/divider/flow lift.
     expect(new Set(page2.map((b) => b.type))).toEqual(
-      new Set(["link", "calendar", "divider"]),
+      new Set(["link", "calendar", "divider", "flow"]),
     );
     // The url link keeps its section; content round-trips.
     const urlBlock = page2.find(
@@ -491,6 +499,9 @@ describe("[integration] restore fidelity: non-default page + empty-url kinds", (
     });
     expect(JSON.parse(page2.find((b) => b.type === "calendar")!.contentJson!)).toMatchObject({
       calendarConfig: '{"v":1}',
+    });
+    expect(JSON.parse(page2.find((b) => b.type === "flow")!.contentJson!)).toMatchObject({
+      flowConfig: '{"v":1,"steps":[{"title":"One","options":[{"label":"Go","url":"https://example.com","next":null}]}]}',
     });
     // The section + its header block survive together.
     expect(db.select().from(schema.linkSections).all().some((s) => s.id === 9)).toBe(true);

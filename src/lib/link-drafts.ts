@@ -59,6 +59,8 @@ export interface LinkDraft {
   calendarLocation: string;
   calendarDisplay: string;
   calendarClick: string;
+  /** Guided visitor flows (#19): the screens draft (raw dialog shape). */
+  flowSteps?: unknown;
   vcardLayout: unknown[];
   vcardPhoto: string;
   // vCard 2.0: block rows ride as one JSON string (VcardDataState shape),

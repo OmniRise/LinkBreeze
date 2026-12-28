@@ -16,6 +16,7 @@
  */
 import { buildMapsUrl } from "@/lib/link-url";
 import { encodeCtaConfigForStorage, validateCtaButtons } from "@/lib/cta-config";
+import { encodeFlowConfig } from "@/lib/flow-config";
 import { ctaSlugError } from "@/server/cta-slugs";
 import {
   normalizeSlug,
@@ -116,6 +117,10 @@ export function normalizeApiPopupFields(d: {
   }
   // Calendar links (v1.7): no URL — mirrors resolvePopupFields.
   if (d.type === "calendar") {
+    return { url: "", ctaLabel: null };
+  }
+  // Guided visitor flows (#19): no URL — mirrors resolvePopupFields.
+  if (d.type === "flow") {
     return { url: "", ctaLabel: null };
   }
   return { url: d.url, ctaLabel: null };
@@ -244,6 +249,9 @@ export async function createLinkFromRaw(raw: unknown): Promise<CreateLinkOutcome
         : null,
     ...parsePopupFooterInput(d, d.type),
     redirectSlug: slug.value,
+    // Guided visitor flows (#19): canonicalize the screens draft (the codec
+    // clamps and drops; nothing valid → null = no flow).
+    flowConfig: d.type === "flow" ? encodeFlowConfig(d.flowConfig) : null,
   });
 
   return { ok: true, row };
@@ -287,6 +295,7 @@ export const LINK_FIELDS = [
   "popupFooterText",
   "redirectSlug",
   "createdAt",
+  "flowConfig",
 ] as const;
 
 export interface ListParams {

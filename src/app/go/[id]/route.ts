@@ -9,6 +9,7 @@ import { maybeRunScheduledBackup } from "@/server/backup-scheduler";
 import { maybeRunScheduledGuardian } from "@/server/guardian-scheduler";
 import { isWithinScheduleWindow } from "@/lib/schedule";
 import { ctaButtonTarget, parseCtaConfig, type CtaButton } from "@/lib/cta-config";
+import { parseFlowConfig, resolveFlowOptionUrl } from "@/lib/flow-config";
 import { maybeAutoPromoteAbTests } from "@/server/ab-auto-promote";
 import { buildUnavailablePage } from "@/lib/guardian-unavailable";
 import type { ThemeInput } from "@/lib/theme-tokens";
@@ -118,6 +119,24 @@ export async function GET(
     return degrade();
   }
 
+  // Guided visitor flows (#19): a flow block has no url-column target. The
+  // `?s=&o=` pair (screen, option) addresses ONE terminal option of the
+  // config; anything else — missing params, an advancing option, out-of-range
+  // indices, a corrupt config — degrades to the page, where the flow renders
+  // its first screen (same shareable-slug posture as a deactivated link).
+  let flowTarget: string | null = null;
+  if (link.type === "flow") {
+    const sParam = request.nextUrl.searchParams.get("s");
+    const oParam = request.nextUrl.searchParams.get("o");
+    const flow = parseFlowConfig(link.flowConfig ?? null);
+    const optionUrl =
+      flow && sParam && oParam && /^\d+$/.test(sParam) && /^\d+$/.test(oParam)
+        ? resolveFlowOptionUrl(flow, Number(sParam), Number(oParam))
+        : null;
+    if (!optionUrl) return degrade();
+    flowTarget = optionUrl;
+  }
+
   let buttonTarget: string | null = null;
   if (wantsButton) {
     if (!button || !isWithinScheduleWindow(button.scheduleStart, button.scheduleEnd)) {
@@ -165,7 +184,7 @@ export async function GET(
   // variant is computed for EVERYONE, only the analytics write is gated.
   const abActive = isAbActive(abConfig);
   let variant: AbVariant | null = null;
-  let targetUrl = buttonTarget ?? link.url;
+  let targetUrl = buttonTarget ?? flowTarget ?? link.url;
   // A/B splits the link's own target only - a popup CTA button is a fixed
   // destination and never participates in the test.
   if (abActive && abConfig && buttonTarget === null) {

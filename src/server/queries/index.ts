@@ -57,7 +57,11 @@ import {
 // ─── Types ────────────────────────────────────────────────────────────────────
 
 export type ProfileRow = typeof profile.$inferSelect;
-export type LinkRow = typeof links.$inferSelect;
+// The projected LinkRow gains ONE key the legacy links table never had:
+// flowConfig (#19 guided visitor flows, stored in content_json only).
+// Optional so legacy-shaped fixtures and rows keep satisfying the type;
+// consumers read `link.flowConfig ?? null`.
+export type LinkRow = typeof links.$inferSelect & { flowConfig?: string | null };
 export type ThemeRow = typeof themes.$inferSelect;
 export type UserRow = typeof users.$inferSelect;
 export type PageRow = typeof pages.$inferSelect;
@@ -452,6 +456,7 @@ export async function createLink(
         | "redirectSlug"
         | "vcardConfig"
         | "calendarConfig"
+        | "flowConfig"
         | "guardianFallback"
       >
     >,
@@ -516,6 +521,7 @@ export async function updateLink(
       | "redirectSlug"
       | "abConfig"
       | "vcardConfig"
+      | "flowConfig"
       | "guardianFallback"
     >
   >,
@@ -1681,7 +1687,7 @@ export async function getDashboardStats(
 
   const pageFilter = pageId !== undefined ? eq(analyticsPageviews.pageId, pageId) : undefined;
   const clickPageFilter = pageId !== undefined
-    ? sql`${analyticsClicks.linkId} IN (SELECT ${blocks.id} FROM ${blocks} WHERE ${blocks.pageId} = ${pageId} AND ${blocks.type} IN ('link', 'embed', 'divider', 'calendar'))`
+    ? sql`${analyticsClicks.linkId} IN (SELECT ${blocks.id} FROM ${blocks} WHERE ${blocks.pageId} = ${pageId} AND ${blocks.type} IN ('link', 'embed', 'divider', 'calendar', 'flow'))`
     : undefined;
   // #93: dashboard click metrics count real outbound clicks only — popup
   // opens (event_type='open') must never inflate CTR or top-links.
@@ -1801,7 +1807,7 @@ export async function getPreviousStats(
 
   const pageFilter = pageId !== undefined ? eq(analyticsPageviews.pageId, pageId) : undefined;
   const clickPageFilter = pageId !== undefined
-    ? sql`${analyticsClicks.linkId} IN (SELECT ${blocks.id} FROM ${blocks} WHERE ${blocks.pageId} = ${pageId} AND ${blocks.type} IN ('link', 'embed', 'divider', 'calendar'))`
+    ? sql`${analyticsClicks.linkId} IN (SELECT ${blocks.id} FROM ${blocks} WHERE ${blocks.pageId} = ${pageId} AND ${blocks.type} IN ('link', 'embed', 'divider', 'calendar', 'flow'))`
     : undefined;
 
   const viewRows = pageFilter

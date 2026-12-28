@@ -758,3 +758,75 @@ describe("GET /go/[ref] guardian safe fallback (v1.7)", () => {
     expect(res.status).toBe(302);
   });
 });
+
+describe("GET /go/[ref] guided visitor flows (#19)", () => {
+  const flowConfig = JSON.stringify({
+    v: 1,
+    steps: [
+      {
+        title: "Who are you?",
+        options: [
+          { label: "A fan", url: null, next: 1 },
+          { label: "Hire me", url: "https://example.com/hire", next: null },
+        ],
+      },
+      { title: "For fans", options: [{ label: "Newsletter", url: "https://example.com/sub", next: null }] },
+    ],
+  });
+
+  function makeFlowRequest(ref: string, query = "") {
+    return new NextRequest(`http://localhost:3000/go/${ref}${query}`);
+  }
+
+  function flowLink(overrides: Partial<Record<string, unknown>> = {}) {
+    return activeLink({ type: "flow", url: "", flowConfig, redirectSlug: "my-flow", ...overrides });
+  }
+
+  it("302s to the addressed terminal option's URL", async () => {
+    mocks.getLinkByRef.mockResolvedValue(flowLink());
+    const res = await GET(makeFlowRequest("7", "?s=0&o=1"), { params: Promise.resolve({ id: "7" }) });
+    expect(res.status).toBe(302);
+    expect(res.headers.get("location")).toBe("https://example.com/hire");
+  });
+
+  it("addresses terminal options on later screens too", async () => {
+    mocks.getLinkByRef.mockResolvedValue(flowLink());
+    const res = await GET(makeFlowRequest("7", "?s=1&o=0"), { params: Promise.resolve({ id: "7" }) });
+    expect(res.status).toBe(302);
+    expect(res.headers.get("location")).toBe("https://example.com/sub");
+  });
+
+  it("degrades to the page without params (a flow has no bare url)", async () => {
+    mocks.getLinkByRef.mockResolvedValue(flowLink({ pageId: 3 }));
+    mocks.getPageById.mockResolvedValue({ id: 3, slug: "jane" });
+    const res = await GET(makeFlowRequest("7"), { params: Promise.resolve({ id: "7" }) });
+    expect(res.status).toBe(302);
+    expect(res.headers.get("location")).toBe("http://localhost:3000/jane");
+  });
+
+  it("degrades when the addressed option advances instead of terminating", async () => {
+    mocks.getLinkByRef.mockResolvedValue(flowLink({ pageId: 3 }));
+    mocks.getPageById.mockResolvedValue({ id: 3, slug: "jane" });
+    const res = await GET(makeFlowRequest("7", "?s=0&o=0"), { params: Promise.resolve({ id: "7" }) });
+    expect(res.status).toBe(302);
+    expect(res.headers.get("location")).toBe("http://localhost:3000/jane");
+  });
+
+  it("degrades on out-of-range screen/option indices and junk params", async () => {
+    mocks.getLinkByRef.mockResolvedValue(flowLink({ pageId: 3 }));
+    mocks.getPageById.mockResolvedValue({ id: 3, slug: "jane" });
+    for (const query of ["?s=5&o=0", "?s=0&o=9", "?s=abc&o=1", "?s=0", "?o=1", "?s=-1&o=0"]) {
+      const res = await GET(makeFlowRequest("7", query), { params: Promise.resolve({ id: "7" }) });
+      expect(res.status).toBe(302);
+      expect(res.headers.get("location")).toBe("http://localhost:3000/jane");
+    }
+  });
+
+  it("degrades on a corrupt config instead of redirecting", async () => {
+    mocks.getLinkByRef.mockResolvedValue(flowLink({ pageId: 3, flowConfig: "{broken" }));
+    mocks.getPageById.mockResolvedValue({ id: 3, slug: "jane" });
+    const res = await GET(makeFlowRequest("7", "?s=0&o=1"), { params: Promise.resolve({ id: "7" }) });
+    expect(res.status).toBe(302);
+    expect(res.headers.get("location")).toBe("http://localhost:3000/jane");
+  });
+});

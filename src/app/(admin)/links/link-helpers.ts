@@ -8,7 +8,7 @@
 export type LinkTypeKey =
   | "ltUrl" | "ltEmail" | "ltPhone" | "ltWhatsapp" | "ltSms"
   | "ltVcard" | "ltFile" | "ltEmbed" | "ltText" | "ltLocation"
-  | "ltCalendar" | "ltCustom" | "ltDivider";
+  | "ltCalendar" | "ltFlow" | "ltCustom" | "ltDivider";
 
 export const LINK_TYPES = [
   { value: "url", label: "ltUrl" },
@@ -22,6 +22,7 @@ export const LINK_TYPES = [
   { value: "text", label: "ltText" },
   { value: "location", label: "ltLocation" },
   { value: "calendar", label: "ltCalendar" },
+  { value: "flow", label: "ltFlow" },
   { value: "custom", label: "ltCustom" },
   { value: "divider", label: "ltDivider" },
 ] as const;

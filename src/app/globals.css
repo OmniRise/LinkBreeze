@@ -615,6 +615,12 @@ dialog.lb-vcard-selecting .lb-vcard-pick-head { padding: 0 34px 4px 0; margin-bo
   font-family: var(--lb-font);
 }
 .lb-embed-open:hover .lb-embed-open-title { color: var(--lb-accent); }
+
+/* Guided visitor flow options (#19): theme-token option buttons inside the
+   FlowElement card. CSS-only hover — the element itself has zero client JS. */
+.lb-flow-option { transition: border-color .15s ease, color .15s ease; }
+.lb-flow-option:hover { border-color: var(--lb-accent); color: var(--lb-accent); }
+.lb-flow-option:hover span { color: inherit; }
 .lb-embed-open-icon {
   width: 40px;
   height: 40px;

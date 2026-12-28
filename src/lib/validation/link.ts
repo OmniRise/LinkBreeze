@@ -31,7 +31,7 @@ export const linkSchema = z
     // URL is rendered in <img src> on the public page (write-boundary defense,
     // same choke point as pages/theme media URLs).
     imageUrl: safeMediaUrl.optional().nullable(),
-    type: z.enum(["url", "email", "phone", "whatsapp", "sms", "vcard", "file", "embed", "text", "location", "custom", "calendar", "divider"]).default("url"),
+    type: z.enum(["url", "email", "phone", "whatsapp", "sms", "vcard", "file", "embed", "text", "location", "custom", "calendar", "flow", "divider"]).default("url"),
     // #93 popup cards: long body + optional CTA label (target = url column).
     popupText: z.string().max(5000).optional().nullable(),
     ctaLabel: z.string().max(80).optional().nullable(),
@@ -70,6 +70,13 @@ export const linkSchema = z
     calendarLocation: z.string().max(300).optional().nullable(),
     calendarDisplay: z.enum(["card", "icon"]).optional(),
     calendarClick: z.enum(["download", "page"]).optional(),
+    // Guided visitor flows (#19): the dialog submits the screens draft as
+    // one JSON string; REST bodies may send the object directly. The action
+    // layer canonicalizes it (encodeFlowConfig) — only flow links store any.
+    flowConfig: z
+      .union([z.string().max(20000), z.record(z.string(), z.unknown())])
+      .optional()
+      .nullable(),
     isHighlighted: z
       .union([z.string(), z.boolean()])
       .transform(truthy)
@@ -110,7 +117,9 @@ export const linkSchema = z
   // no URL input, the href is resolved at render time.
   // Calendar links carry no URL either — the href resolves to the generated
   // .ics (or the calendar page) at render time.
-  .refine((link) => link.type === "text" || link.type === "divider" || link.type === "vcard" || link.type === "calendar" || !!link.url.trim(), {
+  // Guided visitor flows (#19) carry no URL either — screen navigation
+  // anchors to the page itself; terminal options carry their own URLs.
+  .refine((link) => link.type === "text" || link.type === "divider" || link.type === "vcard" || link.type === "calendar" || link.type === "flow" || !!link.url.trim(), {
     path: ["url"],
     message: "URL is required",
   })

@@ -64,6 +64,11 @@ import {
 import { parseVCardLinkConfig } from "@/lib/vcard-link";
 import { parseCalendarLinkConfig } from "@/lib/calendar-ics";
 import {
+  parseFlowConfig,
+  FLOW_MAX_STEPS,
+  FLOW_MAX_OPTIONS,
+} from "@/lib/flow-config";
+import {
   VcardLayoutEditor,
   VcardLayoutPreview,
   withUids,
@@ -297,6 +302,82 @@ function toCtaDraft(button: CtaButton): CtaExtraDraft {
   };
 }
 
+// ── Guided visitor flows (#19): dialog draft plumbing ──────────────────────
+// Uids keep each uncontrolled input's identity stable across add/remove
+// (defaultValue survives index shifts); the server codec canonicalizes the
+// submitted JSON anyway.
+
+type FlowOptionDraft = {
+  uid: string;
+  label: string;
+  mode: "url" | "screen";
+  url: string;
+  next: number;
+};
+type FlowStepDraft = { uid: string; title: string; options: FlowOptionDraft[] };
+
+let flowUidCounter = 0;
+function flowUid(): string {
+  flowUidCounter += 1;
+  return `flow-${flowUidCounter}`;
+}
+
+/** Raw (uid-free) draft rows → drafts with fresh uids. */
+function withFlowUids(raw: unknown): FlowStepDraft[] {
+  const list = Array.isArray(raw) ? raw : [];
+  return list.map((s) => {
+    const step = (s ?? {}) as { title?: unknown; options?: unknown };
+    const options = Array.isArray(step.options) ? step.options : [];
+    return {
+      uid: flowUid(),
+      title: typeof step.title === "string" ? step.title : "",
+      options: options.map((o) => {
+        const opt = (o ?? {}) as { label?: unknown; mode?: unknown; url?: unknown; next?: unknown };
+        return {
+          uid: flowUid(),
+          label: typeof opt.label === "string" ? opt.label : "",
+          mode: opt.mode === "screen" ? ("screen" as const) : ("url" as const),
+          url: typeof opt.url === "string" ? opt.url : "",
+          next: typeof opt.next === "number" ? opt.next : 0,
+        };
+      }),
+    };
+  });
+}
+
+/** Canonical config → dialog drafts (blank flow = one screen, one option). */
+function flowDraftsFromConfig(
+  config: ReturnType<typeof parseFlowConfig>,
+): FlowStepDraft[] {
+  return withFlowUids(
+    config?.steps.map((s) => ({
+      title: s.title,
+      options: s.options.map((o) => ({
+        label: o.label,
+        mode: o.url !== null ? "url" : "screen",
+        url: o.url ?? "",
+        next: o.next ?? 0,
+      })),
+    })) ?? [{ title: "", options: [{ label: "", mode: "url", url: "", next: 0 }] }],
+  );
+}
+
+/** Drafts → the raw JSON string the server codec canonicalizes. */
+function flowDraftsToJson(steps: FlowStepDraft[]): string {
+  return JSON.stringify({
+    steps: steps.map((s) => ({
+      title: s.title,
+      options: s.options
+        .filter((o) => o.label.trim())
+        .map((o) =>
+          o.mode === "url"
+            ? { label: o.label, url: o.url }
+            : { label: o.label, next: o.next },
+        ),
+    })),
+  });
+}
+
 /** One draggable extra-CTA card (dnd-kit, same pattern as the vCard editor). */
 function SortableCtaCard({
   id,
@@ -497,6 +578,10 @@ export function LinkDialog({ open, onOpenChange, editing, editingTags = [], page
   // Calendar (v1.7): no URL field either — the href resolves to the
   // generated .ics (or the calendar page) at render time.
   const isCalendar = type === "calendar";
+  // Guided visitor flows (#19): no URL field either — advancing options
+  // anchor to the page itself; terminal options carry their URLs in the
+  // screens draft (flowConfig).
+  const isFlow = type === "flow";
   const storedUrl = editing?.url ?? "";
   const hadUTM = isUrlType && hasUTM(storedUrl);
   const [showUTM, setShowUTM] = React.useState(hadUTM);
@@ -609,6 +694,15 @@ export function LinkDialog({ open, onOpenChange, editing, editingTags = [], page
   const [calendarClick, setCalendarClick] = React.useState<"download" | "page">(
     storedCalendar?.click ?? "page",
   );
+  // Guided visitor flows (#19): the screens draft (uids keep the uncontrolled
+  // inputs stable across add/remove; the server codec canonicalizes).
+  const storedFlow = React.useMemo(
+    () => parseFlowConfig(editing?.flowConfig ?? null),
+    [editing],
+  );
+  const [flowSteps, setFlowSteps] = React.useState<FlowStepDraft[]>(() =>
+    flowDraftsFromConfig(storedFlow),
+  );
   const [vcardLayout, setVcardLayout] = React.useState<VcNode[]>(() =>
     withUids((storedVCard?.layout ?? []) as Array<Record<string, unknown>>),
   );
@@ -669,6 +763,7 @@ export function LinkDialog({ open, onOpenChange, editing, editingTags = [], page
     setCalendarLocation(storedCalendar?.location ?? "");
     setCalendarDisplay(storedCalendar?.display ?? "card");
     setCalendarClick(storedCalendar?.click ?? "page");
+    setFlowSteps(flowDraftsFromConfig(storedFlow));
     setVcardLayout(withUids((storedVCard?.layout ?? []) as Array<Record<string, unknown>>));
     setVcardPhoto(storedVCard?.photoUrl ?? "");
     setDraftRestored(false);
@@ -699,6 +794,7 @@ export function LinkDialog({ open, onOpenChange, editing, editingTags = [], page
         if (typeof draft.calendarLocation === "string") setCalendarLocation(draft.calendarLocation);
         if (draft.calendarDisplay === "card" || draft.calendarDisplay === "icon") setCalendarDisplay(draft.calendarDisplay);
         if (draft.calendarClick === "download" || draft.calendarClick === "page") setCalendarClick(draft.calendarClick);
+        if (Array.isArray(draft.flowSteps)) setFlowSteps(withFlowUids(draft.flowSteps));
         if (Array.isArray(draft.vcardLayout)) setVcardLayout(withUids(draft.vcardLayout as Array<Record<string, unknown>>));
         if (typeof draft.vcardPhoto === "string") setVcardPhoto(draft.vcardPhoto);
         if (typeof draft.advancedOpen === "boolean") setAdvancedOpen(draft.advancedOpen);
@@ -768,6 +864,11 @@ export function LinkDialog({ open, onOpenChange, editing, editingTags = [], page
       calendarLocation,
       calendarDisplay,
       calendarClick,
+      // Uid-free rows (sessionStorage keeps plain JSON).
+      flowSteps: flowSteps.map((s) => ({
+        title: s.title,
+        options: s.options.map((o) => ({ label: o.label, mode: o.mode, url: o.url, next: o.next })),
+      })),
       vcardLayout,
       vcardPhoto,
     };
@@ -784,7 +885,7 @@ export function LinkDialog({ open, onOpenChange, editing, editingTags = [], page
       descValue, imageValue, showUTM, popupText, ctaLabelValue, extraCtas, firstCtaRow, firstCtaSlug,
       popupFooterEnabled, popupFooterSource, popupFooterText, sectionValue,
       slugValue, vcardMode, vcardOrg, vcardJob, vcardLayout, vcardPhoto, calendarStart, calendarEnd,
-      calendarTimezone, calendarLocation, calendarDisplay, calendarClick]);
+      calendarTimezone, calendarLocation, calendarDisplay, calendarClick, flowSteps]);
 
   // If user switches away from "url" type, collapse UTM (values preserved).
   const utmVisible = isUrlType && showUTM;
@@ -830,6 +931,17 @@ export function LinkDialog({ open, onOpenChange, editing, editingTags = [], page
       formData.set("calendarClick", calendarClick);
     } else {
       formData.delete("calendarPresent");
+    }
+
+    // Guided visitor flows (#19): tri-state like calendar — the flag tells
+    // the server THIS form owns the flow config; the fields unmount for
+    // other types. The JSON is canonicalized server-side by the codec.
+    if (isFlow) {
+      formData.set("flowPresent", "1");
+      formData.set("flowConfig", flowDraftsToJson(flowSteps));
+    } else {
+      formData.delete("flowPresent");
+      formData.delete("flowConfig");
     }
 
     // Append UTM params for URL-type links when the builder is open.
@@ -1555,6 +1667,247 @@ export function LinkDialog({ open, onOpenChange, editing, editingTags = [], page
                       </button>
                     </div>
                   </FormField>
+                </>
+              ) : isFlow ? (
+                <>
+                  <p className="rounded-lg border border-dashed border-border/70 px-3 py-2.5 text-xs text-muted-foreground">
+                    {t("flowHint")}
+                  </p>
+                  {flowSteps.map((step, si) => (
+                    <div key={step.uid} className="space-y-3 rounded-lg border border-border/70 p-3">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                          {t("flowScreen")} {si + 1}
+                        </span>
+                        {flowSteps.length > 1 ? (
+                          <button
+                            type="button"
+                            aria-label={t("flowRemoveScreen")}
+                            onClick={() =>
+                              setFlowSteps((prev) => prev.filter((s) => s.uid !== step.uid))
+                            }
+                            className="rounded-md px-2 py-1 text-xs text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+                          >
+                            &#10005;
+                          </button>
+                        ) : null}
+                      </div>
+                      <Input
+                        aria-label={`${t("flowStepTitle")} ${si + 1}`}
+                        placeholder={t("phFlowStepTitle")}
+                        defaultValue={step.title}
+                        maxLength={120}
+                        onChange={(e) =>
+                          setFlowSteps((prev) =>
+                            prev.map((s) =>
+                              s.uid === step.uid ? { ...s, title: e.target.value } : s,
+                            ),
+                          )
+                        }
+                      />
+                      {step.options.map((opt, oi) => (
+                        <div key={opt.uid} className="space-y-1.5 border-l-2 border-border/60 pl-3">
+                          <div className="flex items-center gap-1.5">
+                            <Input
+                              aria-label={`${t("flowOptionLabel")} ${oi + 1}`}
+                              placeholder={t("phFlowOptionLabel")}
+                              defaultValue={opt.label}
+                              maxLength={80}
+                              onChange={(e) =>
+                                setFlowSteps((prev) =>
+                                  prev.map((s) =>
+                                    s.uid === step.uid
+                                      ? {
+                                          ...s,
+                                          options: s.options.map((o) =>
+                                            o.uid === opt.uid ? { ...o, label: e.target.value } : o,
+                                          ),
+                                        }
+                                      : s,
+                                  ),
+                                )
+                              }
+                            />
+                            {step.options.length > 1 ? (
+                              <button
+                                type="button"
+                                aria-label={t("flowRemoveOption")}
+                                onClick={() =>
+                                  setFlowSteps((prev) =>
+                                    prev.map((s) =>
+                                      s.uid === step.uid
+                                        ? { ...s, options: s.options.filter((o) => o.uid !== opt.uid) }
+                                        : s,
+                                    ),
+                                  )
+                                }
+                                className="shrink-0 rounded-md px-2 py-1 text-xs text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+                              >
+                                &#10005;
+                              </button>
+                            ) : null}
+                          </div>
+                          <div role="radiogroup" aria-label={t("flowTarget")} className="flex flex-wrap gap-1.5">
+                            <button
+                              type="button"
+                              role="radio"
+                              aria-checked={opt.mode === "url"}
+                              onClick={() =>
+                                setFlowSteps((prev) =>
+                                  prev.map((s) =>
+                                    s.uid === step.uid
+                                      ? {
+                                          ...s,
+                                          options: s.options.map((o) =>
+                                            o.uid === opt.uid ? { ...o, mode: "url" } : o,
+                                          ),
+                                        }
+                                      : s,
+                                  ),
+                                )
+                              }
+                              className={`inline-flex items-center rounded-full border px-3 py-1 text-xs font-medium transition-colors ${
+                                opt.mode === "url"
+                                  ? "border-violet-bright/60 bg-violet/15 text-foreground"
+                                  : "border-border bg-accent/50 text-muted-foreground hover:text-foreground"
+                              }`}
+                            >
+                              {t("flowToUrl")}
+                            </button>
+                            {flowSteps.length > 1 ? (
+                              <button
+                                type="button"
+                                role="radio"
+                                aria-checked={opt.mode === "screen"}
+                                onClick={() =>
+                                  setFlowSteps((prev) =>
+                                    prev.map((s) =>
+                                      s.uid === step.uid
+                                        ? {
+                                            ...s,
+                                            options: s.options.map((o) =>
+                                              o.uid === opt.uid
+                                                ? {
+                                                    ...o,
+                                                    mode: "screen",
+                                                    // Default to the next screen; the
+                                                    // chips below retarget it.
+                                                    next: o.next === si ? Math.min(si + 1, flowSteps.length - 1) : o.next,
+                                                  }
+                                                : o,
+                                            ),
+                                          }
+                                        : s,
+                                    ),
+                                  )
+                                }
+                                className={`inline-flex items-center rounded-full border px-3 py-1 text-xs font-medium transition-colors ${
+                                  opt.mode === "screen"
+                                    ? "border-violet-bright/60 bg-violet/15 text-foreground"
+                                    : "border-border bg-accent/50 text-muted-foreground hover:text-foreground"
+                                }`}
+                              >
+                                {t("flowToScreen")}
+                              </button>
+                            ) : null}
+                          </div>
+                          {opt.mode === "url" ? (
+                            <Input
+                              aria-label={`${t("flowToUrl")} ${oi + 1}`}
+                              defaultValue={opt.url}
+                              maxLength={2048}
+                              placeholder="https://example.com"
+                              onChange={(e) =>
+                                setFlowSteps((prev) =>
+                                  prev.map((s) =>
+                                    s.uid === step.uid
+                                      ? {
+                                          ...s,
+                                          options: s.options.map((o) =>
+                                            o.uid === opt.uid ? { ...o, url: e.target.value } : o,
+                                          ),
+                                        }
+                                      : s,
+                                  ),
+                                )
+                              }
+                            />
+                          ) : (
+                            <div role="radiogroup" aria-label={t("flowToScreen")} className="flex flex-wrap gap-1.5">
+                              {flowSteps.map((target, ti) =>
+                                ti === si ? null : (
+                                  <button
+                                    key={target.uid}
+                                    type="button"
+                                    role="radio"
+                                    aria-checked={opt.next === ti}
+                                    onClick={() =>
+                                      setFlowSteps((prev) =>
+                                        prev.map((s) =>
+                                          s.uid === step.uid
+                                            ? {
+                                                ...s,
+                                                options: s.options.map((o) =>
+                                                  o.uid === opt.uid ? { ...o, next: ti } : o,
+                                                ),
+                                              }
+                                            : s,
+                                        ),
+                                      )
+                                    }
+                                    className={`inline-flex items-center rounded-full border px-3 py-1 text-xs font-medium transition-colors ${
+                                      opt.next === ti && opt.mode === "screen"
+                                        ? "border-violet-bright/60 bg-violet/15 text-foreground"
+                                        : "border-border bg-accent/50 text-muted-foreground hover:text-foreground"
+                                    }`}
+                                  >
+                                    {t("flowScreen")} {ti + 1}
+                                  </button>
+                                ),
+                              )}
+                            </div>
+                          )}
+                        </div>
+                      ))}
+                      {step.options.length < FLOW_MAX_OPTIONS ? (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setFlowSteps((prev) =>
+                              prev.map((s) =>
+                                s.uid === step.uid
+                                  ? {
+                                      ...s,
+                                      options: [
+                                        ...s.options,
+                                        { uid: flowUid(), label: "", mode: "url", url: "", next: 0 },
+                                      ],
+                                    }
+                                  : s,
+                              ),
+                            )
+                          }
+                          className="text-xs font-medium text-muted-foreground transition-colors hover:text-foreground"
+                        >
+                          + {t("flowAddOption")}
+                        </button>
+                      ) : null}
+                    </div>
+                  ))}
+                  {flowSteps.length < FLOW_MAX_STEPS ? (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setFlowSteps((prev) => [
+                          ...prev,
+                          { uid: flowUid(), title: "", options: [{ uid: flowUid(), label: "", mode: "url", url: "", next: 0 }] },
+                        ])
+                      }
+                      className="rounded-lg border border-dashed border-border/70 px-3 py-2 text-xs font-medium text-muted-foreground transition-colors hover:border-muted-foreground/50 hover:text-foreground"
+                    >
+                      + {t("flowAddScreen")}
+                    </button>
+                  ) : null}
                 </>
               ) : isPopupType ? null : (
               <FormField

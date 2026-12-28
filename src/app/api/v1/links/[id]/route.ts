@@ -22,6 +22,7 @@ import {
 import { getLink, updateLink, deleteLink } from "@/server/queries";
 import { linkSchema } from "@/lib/validation/link";
 import { encodeCtaConfigForStorage, validateCtaButtons } from "@/lib/cta-config";
+import { encodeFlowConfig } from "@/lib/flow-config";
 import { ctaSlugError } from "@/server/cta-slugs";
 import { parsePopupFooterInput } from "@/lib/popup-footer";
 import { resolveApiRedirectSlug, resolveApiIconFields } from "@/server/api-links";
@@ -97,6 +98,7 @@ function candidateFromRow(row: NonNullable<Awaited<ReturnType<typeof getLink>>>)
     icon: row.icon,
     cardStyle: row.cardStyle,
     sectionId: row.sectionId,
+    flowConfig: row.flowConfig ?? null,
     redirectSlug: row.redirectSlug ?? undefined,
   };
 }
@@ -226,6 +228,11 @@ export async function PUT(request: NextRequest, { params }: Params) {
         d.type === "text" || d.type === "location"
           ? encodeCtaConfigForStorage(d.ctaConfig ?? null)
           : null;
+    }
+    if (has("flowConfig")) {
+      // Guided visitor flows (#19): canonicalize the screens draft (the
+      // codec clamps and drops; nothing valid → null = no flow).
+      patch.flowConfig = d.type === "flow" ? encodeFlowConfig(d.flowConfig) : null;
     }
     if (has("popupFooterSource") || has("popupFooterText")) {
       // Protected popup footer: normalize the pair through the same helper

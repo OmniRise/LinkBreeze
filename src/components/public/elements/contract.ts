@@ -38,6 +38,7 @@ export const ELEMENT_TYPES = [
   "divider",
   "embed",
   "calendar",
+  "flow",
   "intake_form",
   "subscribe_form",
   "email_capture",
@@ -49,7 +50,7 @@ export const ELEMENT_ZONES = ["flow", "footer"] as const;
 export type ElementZone = (typeof ELEMENT_ZONES)[number];
 
 /** Link `type` values that lift to their own element type (not plain links). */
-export const LIFTED_LINK_TYPES = ["embed", "divider", "calendar"] as const;
+export const LIFTED_LINK_TYPES = ["embed", "divider", "calendar", "flow"] as const;
 export type LiftedLinkType = (typeof LIFTED_LINK_TYPES)[number];
 
 /** Link `type` values that render as a LinkCard. */
@@ -107,6 +108,13 @@ export type ElementConfig =
     }
   | {
       type: "calendar";
+      title: string;
+      row: LinkRow;
+    }
+  | {
+      /** Guided visitor flows (#19): screens live in flowConfig; the row
+       *  carries title + the parsed-by-renderer config. */
+      type: "flow";
       title: string;
       row: LinkRow;
     }
@@ -169,6 +177,9 @@ export interface ElementRenderContext {
   socialProof: { showLinks: boolean; min: number };
   /** `?fs=` form id (string) whose bar should auto-open, if any. */
   autoOpenFormId: string | null;
+  /** Guided visitor flows (#19): the `?f=&s=&o=` cursor — which flow block,
+   *  screen, and picked option the visitor advanced through. null = step 0. */
+  flowCursor: { ref: number; step: number; option: number } | null;
   /** Stagger delay (ms) for this element, resolved by the page's flow. */
   delayFor(element: PageElement): number;
 }

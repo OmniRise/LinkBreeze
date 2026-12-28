@@ -110,6 +110,9 @@ const linkRowSchema = z.object({
   popupFooterText: z.string().nullable().optional(),
   vcardConfig: z.string().nullable().optional(),
   calendarConfig: z.string().nullable().optional(),
+  // Guided visitor flow (#19) — canonical JSON string; sanitized at render
+  // (the codec clamps out-of-bounds values), so restore stays accept-anything.
+  flowConfig: z.string().nullable().optional(),
   healthStatus: z.string().nullable().optional(),
   healthCheckedAt: z.string().nullable().optional(),
   healthChanged: z.boolean().optional(),
@@ -220,7 +223,7 @@ export const BACKUP_BLOCK_TYPES = [...LINK_FAMILY_BLOCK_TYPES, "section_header"]
 const blockRowSchema = z.object({
   id: z.number().optional(),
   pageId: z.number(),
-  type: z.enum(["link", "embed", "divider", "calendar", "section_header"]),
+  type: z.enum(["link", "embed", "divider", "calendar", "flow", "section_header"]),
   contentJson: z.string().nullable().optional(),
   sectionId: z.number().nullable().optional(),
   orderIndex: z.number().optional(),

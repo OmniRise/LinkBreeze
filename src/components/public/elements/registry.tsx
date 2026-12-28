@@ -25,6 +25,7 @@ import { FormBlock } from "@/components/public/FormBlock";
 import { SubscribeCapture } from "@/components/public/SubscribeCapture";
 import { SectionHeader } from "@/components/public/SectionHeader";
 import { CalendarElement } from "@/components/public/CalendarElement";
+import { FlowElement } from "@/components/public/FlowElement";
 
 const renderLinkElement: ElementRenderer = (element, context) => {
   const config = element.config as Extract<ElementConfig, { type: "link" }>;
@@ -90,6 +91,25 @@ const renderCalendarElement: ElementRenderer = (element, context) => {
 };
 
 /**
+ * Guided visitor flow (#19): the multi-step "choose your path" element.
+ * Pure server component — the visitor's screen lives in the URL cursor
+ * (context.flowCursor), every option is a plain anchor, zero client JS.
+ */
+const renderFlowElement: ElementRenderer = (element, context) => {
+  const config = element.config as Extract<ElementConfig, { type: "flow" }>;
+  return (
+    <FlowElement
+      link={config.row}
+      flowCursor={context.flowCursor}
+      pageSlug={context.pageSlug}
+      theme={context.theme}
+      baseDelayMs={context.delayFor(element)}
+      animationType={context.animationType}
+    />
+  );
+};
+
+/**
  * Intake form. Flow placement = popup bar (auto-opens on ?fs=<id>).
  * Footer placement follows the owner's displayMode: inline renders the
  * static block (success state via ?fs=), otherwise the popup bar.
@@ -140,6 +160,7 @@ export const elementRenderers: Record<ElementTypeId, ElementRenderer> = {
   embed: renderEmbedElement,
   divider: renderDividerElement,
   calendar: renderCalendarElement,
+  flow: renderFlowElement,
   intake_form: renderIntakeFormElement,
   subscribe_form: renderSubscribeFormElement,
   section_header: renderSectionHeaderElement,
@@ -161,6 +182,7 @@ const _assertRendererCoverage: Record<ElementTypeId, true> & Record<_RendererKey
   embed: true,
   divider: true,
   calendar: true,
+  flow: true,
   intake_form: true,
   subscribe_form: true,
   section_header: true,

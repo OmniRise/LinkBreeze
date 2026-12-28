@@ -20,6 +20,7 @@ import {
   parseVCardDataPayload,
 } from "@/lib/vcard-link";
 import { encodeCalendarLinkConfig } from "@/lib/calendar-ics";
+import { encodeFlowConfig } from "@/lib/flow-config";
 import { parseTagsFieldValue } from "@/lib/link-tags";
 import { setLinkTags } from "@/server/queries/tags";
 import {
@@ -241,6 +242,11 @@ async function resolvePopupFields(
   if (d.type === "calendar") {
     return { url: "", ctaLabel: null };
   }
+  // Guided visitor flows (#19): no URL either — screen navigation anchors
+  // to the page itself and terminal option URLs live in flowConfig.
+  if (d.type === "flow") {
+    return { url: "", ctaLabel: null };
+  }
   // Classic link types never carry popup fields.
   return { url: d.url, ctaLabel: null };
 }
@@ -329,6 +335,9 @@ export async function createLink(formData: FormData): Promise<ActionResult> {
     calendarLocation: formData.get("calendarLocation") || undefined,
     calendarDisplay: formData.get("calendarDisplay") || undefined,
     calendarClick: formData.get("calendarClick") || undefined,
+    // Guided visitor flows (#19): the screens draft (JSON string) —
+    // canonicalized by the action below.
+    flowConfig: formData.has("flowConfig") ? String(formData.get("flowConfig")) : undefined,
     redirectSlug: formData.has("redirectSlug") ? String(formData.get("redirectSlug")) : undefined,
     sectionId: formData.get("sectionId") !== null ? formData.get("sectionId") : undefined,
   });
@@ -443,6 +452,9 @@ export async function createLink(formData: FormData): Promise<ActionResult> {
       redirectSlug: slug.slug,
       vcardConfig,
       calendarConfig,
+      // Guided visitor flows (#19): canonicalize the screens draft (the
+      // codec clamps and drops; nothing valid → null = no flow).
+      flowConfig: d.type === "flow" ? encodeFlowConfig(d.flowConfig) : null,
     });
     // Link tags (v1.7): TRI-STATE hidden field from the dialog — present =
     // write the tag set (empty array = none), absent = untouched.
@@ -503,6 +515,9 @@ export async function updateLink(formData: FormData): Promise<ActionResult> {
     calendarLocation: formData.get("calendarLocation") || undefined,
     calendarDisplay: formData.get("calendarDisplay") || undefined,
     calendarClick: formData.get("calendarClick") || undefined,
+    // Guided visitor flows (#19): the screens draft (JSON string) — the
+    // tri-state write happens through flowPresent below.
+    flowConfig: formData.has("flowConfig") ? String(formData.get("flowConfig")) : undefined,
     // #96 TRI-STATE: field present = write the slug (empty string clears it —
     // a deleted slug is a legitimate save); absent from the form = unchanged.
     redirectSlug: formData.has("redirectSlug") ? String(formData.get("redirectSlug")) : undefined,
@@ -602,6 +617,16 @@ export async function updateLink(formData: FormData): Promise<ActionResult> {
           : null)
       : undefined;
 
+    // Guided visitor flows (#19), TRI-STATE like the calendar config: the
+    // dialog submits flowPresent on every flow save, so present = write
+    // (the screens draft canonicalizes here, exactly like the create and
+    // REST write paths); absent (older clients, REST partial forms) =
+    // unchanged.
+    const flowPresent = formData.has("flowPresent");
+    const flowConfig = flowPresent
+      ? (d.type === "flow" ? encodeFlowConfig(d.flowConfig) : null)
+      : undefined;
+
     await updateLinkQuery(Number(d.id), {
       title: d.title,
       url: popup.url,
@@ -641,6 +666,7 @@ export async function updateLink(formData: FormData): Promise<ActionResult> {
       ...(redirectSlug !== undefined ? { redirectSlug } : {}),
       ...(vcardConfig !== undefined ? { vcardConfig } : {}),
       ...(calendarConfig !== undefined ? { calendarConfig } : {}),
+      ...(flowConfig !== undefined ? { flowConfig } : {}),
       // Link guardian fallback (v1.7): only included when the form carried
       // the checkbox (tri-state, same shape as the slug).
       ...(guardianFallbackPresent ? { guardianFallback: guardianFallbackValue } : {}),

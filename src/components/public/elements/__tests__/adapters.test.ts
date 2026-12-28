@@ -122,6 +122,19 @@ describe("linkToElement", () => {
     }
   });
 
+  it("lifts 'flow' to its own element type with the row carried (#19)", () => {
+    const row = makeLink({ type: "flow", id: 14, title: "Choose your path", url: "" });
+    const el = linkToElement(row);
+    expect(el.type).toBe("flow");
+    expect(el.key).toBe("link:14");
+    if (el.config.type === "flow") {
+      expect(el.config.title).toBe("Choose your path");
+      expect(el.config.row).toBe(row);
+    } else {
+      expect.unreachable("flow must lift to a 'flow' config");
+    }
+  });
+
   it("preserves position and schedule fields from the row", () => {
     const el = linkToElement(
       makeLink({

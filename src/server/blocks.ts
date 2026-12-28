@@ -33,10 +33,11 @@ export const LINK_FAMILY_BLOCK_TYPES: readonly string[] = [
   "embed",
   "divider",
   "calendar",
+  "flow",
 ];
 
 /** Link `type` (LinkKind) values that lift into their own block type. */
-const LIFTED_KINDS = new Set(["embed", "divider", "calendar"]);
+const LIFTED_KINDS = new Set(["embed", "divider", "calendar", "flow"]);
 
 /** Element contract block type for a LinkKind. */
 export function blockTypeForLinkKind(kind: string): string {
@@ -67,6 +68,7 @@ export const LINK_CONTENT_KEYS = [
   "abConfig",
   "vcardConfig",
   "calendarConfig",
+  "flowConfig",
 ] as const;
 
 export type LinkContentFields = {
@@ -139,6 +141,7 @@ const CONTENT_DEFAULTS: Record<string, unknown> = {
   abConfig: null,
   vcardConfig: null,
   calendarConfig: null,
+  flowConfig: null,
 };
 
 /** Merge a content patch into the stored JSON (undefined keys untouched). */
@@ -208,6 +211,7 @@ export function projectBlockToLinkRow(block: BlockRow): LinkRowShape {
     abConfig: (content.abConfig as string | null) ?? null,
     vcardConfig: (content.vcardConfig as string | null) ?? null,
     calendarConfig: (content.calendarConfig as string | null) ?? null,
+    flowConfig: (content.flowConfig as string | null) ?? null,
     healthStatus: block.healthStatus ?? null,
     healthCheckedAt: block.healthCheckedAt ?? null,
     healthChanged: Boolean(block.healthChanged),
@@ -226,7 +230,9 @@ export function projectBlockToLinkRow(block: BlockRow): LinkRowShape {
  * columns, the kind maps to the element contract type. zone is 'flow' —
  * pre-blocks links had no page-frame placement.
  */
-export function linkRowToBlockValues(link: LinkRowShape): typeof blocks.$inferInsert {
+export function linkRowToBlockValues(
+  link: Omit<LinkRowShape, "flowConfig"> & { flowConfig?: string | null },
+): typeof blocks.$inferInsert {
   const source = link as unknown as Record<string, unknown>;
   const content: Record<string, unknown> = {};
   for (const key of LINK_CONTENT_KEYS) {
@@ -293,6 +299,8 @@ export interface LinkRowShape {
   abConfig: string | null;
   vcardConfig: string | null;
   calendarConfig: string | null;
+  /** Guided visitor flows (#19) — canonical JSON {v, steps:[{title, options}]}. */
+  flowConfig: string | null;
   healthStatus: string | null;
   healthCheckedAt: string | null;
   healthChanged: boolean;

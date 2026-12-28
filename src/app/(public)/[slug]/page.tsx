@@ -449,6 +449,18 @@ export default async function PublicPage({ params, searchParams }: PageProps) {
     pageFooterText: page.footerText,
     socialProof: spSocialProofForCards,
     autoOpenFormId: typeof sp.fs === "string" ? sp.fs : null,
+    // Guided visitor flows (#19): the ?f=&s=&o= screen cursor (strict digits;
+    // the renderers re-validate against their own config and fall back to
+    // step 0 on anything out of range).
+    flowCursor:
+      typeof sp.f === "string" &&
+      /^\d+$/.test(sp.f) &&
+      typeof sp.s === "string" &&
+      /^\d+$/.test(sp.s) &&
+      typeof sp.o === "string" &&
+      /^\d+$/.test(sp.o)
+        ? { ref: Number(sp.f), step: Number(sp.s), option: Number(sp.o) }
+        : null,
     delayFor: () => elementDelay.value,
   };
 

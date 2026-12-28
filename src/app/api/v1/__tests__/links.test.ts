@@ -235,6 +235,83 @@ describe("POST /api/v1/links", () => {
     expect(body.data.ctaLabel).toBe("Open in Google Maps");
   });
 
+  it("creates a guided flow (#19): object body canonicalizes, url column stays empty", async () => {
+    const res = await createLinkRoute(
+      req("/api/v1/links", {
+        method: "POST",
+        body: {
+          title: "Choose your path",
+          url: "",
+          type: "flow",
+          flowConfig: {
+            steps: [
+              {
+                title: "Who are you?",
+                options: [
+                  { label: "A fan", next: 1 },
+                  { label: "Hire me", url: "https://example.com/hire" },
+                  { label: "Dropped", url: "javascript:alert(1)" },
+                ],
+              },
+              { title: "For fans", options: [{ label: "Newsletter", url: "https://example.com/sub" }] },
+            ],
+          },
+        },
+      }),
+    );
+    expect(res.status).toBe(201);
+    const body = await res.json();
+    expect(body.data.type).toBe("flow");
+    expect(body.data.url).toBe("");
+    const config = JSON.parse(body.data.flowConfig) as {
+      steps: Array<{ title: string; options: Array<{ label: string; url: string | null; next: number | null }> }>;
+    };
+    // The javascript: option was dropped at the codec; the rest survived.
+    expect(config.steps[0].options).toHaveLength(2);
+    expect(config.steps[0].options[1]).toEqual({ label: "Hire me", url: "https://example.com/hire", next: null });
+  });
+
+  it("PUT tri-state on flowConfig: object replaces, absent leaves untouched", async () => {
+    const created = await createLinkRoute(
+      req("/api/v1/links", {
+        method: "POST",
+        body: { title: "Flow PUT", url: "", type: "flow", flowConfig: { steps: [{ title: "One", options: [{ label: "Go", url: "https://example.com" }] }] } },
+      }),
+    );
+    const createdBody = await created.json();
+    const id = createdBody.data.id;
+
+    // Absent key = untouched.
+    const rename = await updateLinkRoute(
+      req(`/api/v1/links/${id}`, { method: "PUT", body: { title: "Flow PUT renamed" } }),
+      idParams(id),
+    );
+    expect(rename.status).toBe(200);
+    expect((await rename.json()).data.flowConfig).toBe(createdBody.data.flowConfig);
+
+    // Present key = write (canonical JSON replaces).
+    const updated = await updateLinkRoute(
+      req(`/api/v1/links/${id}`, {
+        method: "PUT",
+        body: {
+          flowConfig: {
+            steps: [
+              { title: "One", options: [{ label: "Go", url: "https://example.com" }] },
+              { title: "Two", options: [{ label: "Back", next: 0 }] },
+            ],
+          },
+        },
+      }),
+      idParams(id),
+    );
+    expect(updated.status).toBe(200);
+    const config = JSON.parse((await updated.json()).data.flowConfig) as {
+      steps: Array<{ title: string; options: Array<{ label: string; next: number | null }> }>;
+    };
+    expect(config.steps).toHaveLength(2);
+    expect(config.steps[1].options[0].next).toBe(0);
+  });
+
   it("rejects a duplicate /go/ slug before writing", async () => {
     const first = await createLinkRoute(
       req("/api/v1/links", {

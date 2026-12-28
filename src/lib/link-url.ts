@@ -10,6 +10,9 @@ const ALLOWED_SCHEMES_BY_TYPE: Record<string, Set<string>> = {
   // Calendar links (v1.7) have no destination either — the href resolves to
   // the generated .ics / calendar page (the dedicated branch below).
   calendar: new Set([]),
+  // Guided visitor flows (#19) have no URL column target either — screen
+  // navigation anchors to the page itself and terminal options ride /go.
+  flow: new Set<string>([]),
   file: new Set(["/", "https:", "http:"]),
   embed: new Set(["https:"]),
   text: new Set(["http:", "https:"]),
@@ -160,6 +163,11 @@ export function isAllowedLinkUrl(type: string, value: string): boolean {
   // Calendar links (v1.7) point at their generated .ics / calendar page —
   // the URL column stays empty, same as vcard.
   if (type === "calendar") return trimmed === "";
+
+  // Guided visitor flows (#19) carry no URL column target — an empty string
+  // is the only valid value (terminal option URLs live in flowConfig and
+  // validate through the flow-config codec).
+  if (type === "flow") return trimmed === "";
 
   // #87 divider elements carry no URL at all — an empty string is the only
   // valid value (the "divider" allowlist is empty by design).
