@@ -22,6 +22,7 @@ import {
 import { getLink, updateLink, deleteLink } from "@/server/queries";
 import { linkSchema } from "@/lib/validation/link";
 import { encodeCtaConfigForStorage, validateCtaButtons } from "@/lib/cta-config";
+import { encodeFeedLinkConfig } from "@/lib/feed-card";
 import { ctaSlugError } from "@/server/cta-slugs";
 import { parsePopupFooterInput } from "@/lib/popup-footer";
 import { resolveApiRedirectSlug, resolveApiIconFields } from "@/server/api-links";
@@ -238,6 +239,18 @@ export async function PUT(request: NextRequest, { params }: Params) {
       patch.popupFooterText = pair.popupFooterText;
     }
     if (has("isHighlighted")) patch.isHighlighted = d.isHighlighted;
+    if (has("feedItemCount") || has("feedRefreshMinutes")) {
+      // Feed (#16): written together (the dialog and REST partials always
+      // send the pair; either key alone still writes the canonical pair).
+      // Non-feed types clear the config, mirroring the popup/CTA branches.
+      patch.feedConfig =
+        d.type === "feed"
+          ? encodeFeedLinkConfig({
+              itemCount: d.feedItemCount,
+              refreshMinutes: d.feedRefreshMinutes,
+            })
+          : null;
+    }
     if (has("isActive")) patch.isActive = d.isActive;
     if (has("scheduleStart")) patch.scheduleStart = d.scheduleStart || null;
     if (has("scheduleEnd")) patch.scheduleEnd = d.scheduleEnd || null;

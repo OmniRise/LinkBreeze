@@ -163,6 +163,7 @@ export async function checkLink(link: LinkRow): Promise<GuardianLinkCheckOutcome
         certExpiresAt: null,
         certExpired: false,
         bodyTruncated: false,
+        bodySample: "",
         error: "network",
       };
     }

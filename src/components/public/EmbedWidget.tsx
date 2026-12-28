@@ -37,7 +37,8 @@ interface EmbedWidgetProps {
  * providers inherit every theme without per-provider styling.
  */
 
-function PixelFrame({
+/** Pixel-theme frame — shared with the feed card element (#16). */
+export function PixelFrame({
   reveal,
   delay,
   children,

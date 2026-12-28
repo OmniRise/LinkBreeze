@@ -38,6 +38,7 @@ export const ELEMENT_TYPES = [
   "divider",
   "embed",
   "calendar",
+  "feed",
   "intake_form",
   "subscribe_form",
   "email_capture",
@@ -49,7 +50,7 @@ export const ELEMENT_ZONES = ["flow", "footer"] as const;
 export type ElementZone = (typeof ELEMENT_ZONES)[number];
 
 /** Link `type` values that lift to their own element type (not plain links). */
-export const LIFTED_LINK_TYPES = ["embed", "divider", "calendar"] as const;
+export const LIFTED_LINK_TYPES = ["embed", "divider", "calendar", "feed"] as const;
 export type LiftedLinkType = (typeof LIFTED_LINK_TYPES)[number];
 
 /** Link `type` values that render as a LinkCard. */
@@ -107,6 +108,14 @@ export type ElementConfig =
     }
   | {
       type: "calendar";
+      title: string;
+      row: LinkRow;
+    }
+  | {
+      /** Feed card (#16): the url column carries the RSS/Atom feed URL;
+       *  itemCount/refresh cadence live in feedConfig. */
+      type: "feed";
+      url: string;
       title: string;
       row: LinkRow;
     }

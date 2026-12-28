@@ -122,6 +122,25 @@ describe("linkToElement", () => {
     }
   });
 
+  it("lifts 'feed' to its own element type with the feed URL carried (#16)", () => {
+    const row = makeLink({
+      type: "feed",
+      id: 14,
+      title: "Latest posts",
+      url: "https://blog.example/feed.xml",
+    });
+    const el = linkToElement(row);
+    expect(el.type).toBe("feed");
+    expect(el.key).toBe("link:14");
+    if (el.config.type === "feed") {
+      expect(el.config.title).toBe("Latest posts");
+      expect(el.config.url).toBe("https://blog.example/feed.xml");
+      expect(el.config.row).toBe(row);
+    } else {
+      expect.unreachable("feed must lift to a 'feed' config");
+    }
+  });
+
   it("preserves position and schedule fields from the row", () => {
     const el = linkToElement(
       makeLink({

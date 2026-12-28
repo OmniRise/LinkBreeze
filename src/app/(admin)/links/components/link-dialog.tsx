@@ -63,6 +63,7 @@ import {
 } from "@/lib/link-slug";
 import { parseVCardLinkConfig } from "@/lib/vcard-link";
 import { parseCalendarLinkConfig } from "@/lib/calendar-ics";
+import { parseFeedLinkConfig } from "@/lib/feed-card";
 import {
   VcardLayoutEditor,
   VcardLayoutPreview,
@@ -497,6 +498,9 @@ export function LinkDialog({ open, onOpenChange, editing, editingTags = [], page
   // Calendar (v1.7): no URL field either — the href resolves to the
   // generated .ics (or the calendar page) at render time.
   const isCalendar = type === "calendar";
+  // Feed cards (#16): the URL field IS the feed URL; the item count and
+  // refresh cadence ride the feed-specific block below it.
+  const isFeed = type === "feed";
   const storedUrl = editing?.url ?? "";
   const hadUTM = isUrlType && hasUTM(storedUrl);
   const [showUTM, setShowUTM] = React.useState(hadUTM);
@@ -609,6 +613,15 @@ export function LinkDialog({ open, onOpenChange, editing, editingTags = [], page
   const [calendarClick, setCalendarClick] = React.useState<"download" | "page">(
     storedCalendar?.click ?? "page",
   );
+  // Feed cards (#16): item count + refresh cadence, stored canonically in
+  // the link's feedConfig (parse defensively — same posture as calendar).
+  const storedFeed = parseFeedLinkConfig(editing?.feedConfig ?? null);
+  const [feedItemCount, setFeedItemCount] = React.useState<number>(
+    storedFeed?.itemCount ?? 3,
+  );
+  const [feedRefreshMinutes, setFeedRefreshMinutes] = React.useState<number>(
+    storedFeed?.refreshMinutes ?? 60,
+  );
   const [vcardLayout, setVcardLayout] = React.useState<VcNode[]>(() =>
     withUids((storedVCard?.layout ?? []) as Array<Record<string, unknown>>),
   );
@@ -669,6 +682,8 @@ export function LinkDialog({ open, onOpenChange, editing, editingTags = [], page
     setCalendarLocation(storedCalendar?.location ?? "");
     setCalendarDisplay(storedCalendar?.display ?? "card");
     setCalendarClick(storedCalendar?.click ?? "page");
+    setFeedItemCount(storedFeed?.itemCount ?? 3);
+    setFeedRefreshMinutes(storedFeed?.refreshMinutes ?? 60);
     setVcardLayout(withUids((storedVCard?.layout ?? []) as Array<Record<string, unknown>>));
     setVcardPhoto(storedVCard?.photoUrl ?? "");
     setDraftRestored(false);
@@ -699,6 +714,8 @@ export function LinkDialog({ open, onOpenChange, editing, editingTags = [], page
         if (typeof draft.calendarLocation === "string") setCalendarLocation(draft.calendarLocation);
         if (draft.calendarDisplay === "card" || draft.calendarDisplay === "icon") setCalendarDisplay(draft.calendarDisplay);
         if (draft.calendarClick === "download" || draft.calendarClick === "page") setCalendarClick(draft.calendarClick);
+        if (typeof draft.feedItemCount === "number") setFeedItemCount(draft.feedItemCount);
+        if (typeof draft.feedRefreshMinutes === "number") setFeedRefreshMinutes(draft.feedRefreshMinutes);
         if (Array.isArray(draft.vcardLayout)) setVcardLayout(withUids(draft.vcardLayout as Array<Record<string, unknown>>));
         if (typeof draft.vcardPhoto === "string") setVcardPhoto(draft.vcardPhoto);
         if (typeof draft.advancedOpen === "boolean") setAdvancedOpen(draft.advancedOpen);
@@ -768,6 +785,8 @@ export function LinkDialog({ open, onOpenChange, editing, editingTags = [], page
       calendarLocation,
       calendarDisplay,
       calendarClick,
+      feedItemCount,
+      feedRefreshMinutes,
       vcardLayout,
       vcardPhoto,
     };
@@ -784,7 +803,7 @@ export function LinkDialog({ open, onOpenChange, editing, editingTags = [], page
       descValue, imageValue, showUTM, popupText, ctaLabelValue, extraCtas, firstCtaRow, firstCtaSlug,
       popupFooterEnabled, popupFooterSource, popupFooterText, sectionValue,
       slugValue, vcardMode, vcardOrg, vcardJob, vcardLayout, vcardPhoto, calendarStart, calendarEnd,
-      calendarTimezone, calendarLocation, calendarDisplay, calendarClick]);
+      calendarTimezone, calendarLocation, calendarDisplay, calendarClick, feedItemCount, feedRefreshMinutes]);
 
   // If user switches away from "url" type, collapse UTM (values preserved).
   const utmVisible = isUrlType && showUTM;
@@ -830,6 +849,18 @@ export function LinkDialog({ open, onOpenChange, editing, editingTags = [], page
       formData.set("calendarClick", calendarClick);
     } else {
       formData.delete("calendarPresent");
+    }
+
+    // Feed (#16): tri-state like calendar — the flag tells the server THIS
+    // form owns the feed config; the fields unmount for other types.
+    if (isFeed) {
+      formData.set("feedPresent", "1");
+      formData.set("feedItemCount", String(feedItemCount));
+      formData.set("feedRefreshMinutes", String(feedRefreshMinutes));
+    } else {
+      formData.delete("feedPresent");
+      formData.delete("feedItemCount");
+      formData.delete("feedRefreshMinutes");
     }
 
     // Append UTM params for URL-type links when the builder is open.
@@ -1574,6 +1605,59 @@ export function LinkDialog({ open, onOpenChange, editing, editingTags = [], page
                 />
               </FormField>
               )}
+
+              {/* Feed (#16): item count + refresh cadence. The URL field
+                  above IS the feed URL (label/placeholder switch on type).
+                  Refresh is a radiogroup of presets — the codec clamps any
+                  out-of-band value, so the stored config stays valid. */}
+              {isFeed ? (
+                <>
+                  <FormField label={t("feedItems")} htmlFor="feedItemCount" hint={t("feedItemsHint")}>
+                    <Input
+                      id="feedItemCount"
+                      name="feedItemCount"
+                      type="number"
+                      min={1}
+                      max={10}
+                      value={String(feedItemCount)}
+                      onChange={(e) => {
+                        const n = Number(e.target.value);
+                        setFeedItemCount(Number.isFinite(n) ? n : 3);
+                      }}
+                    />
+                  </FormField>
+                  <FormField label={t("feedRefresh")} hint={t("feedRefreshHint")}>
+                    <div
+                      role="radiogroup"
+                      aria-label={t("feedRefresh")}
+                      className="flex flex-wrap gap-1.5"
+                    >
+                      {([
+                        [10, "feedRefresh10m"],
+                        [30, "feedRefresh30m"],
+                        [60, "feedRefresh1h"],
+                        [240, "feedRefresh4h"],
+                        [1440, "feedRefresh1d"],
+                      ] as const).map(([minutes, key]) => (
+                        <button
+                          key={key}
+                          type="button"
+                          role="radio"
+                          aria-checked={feedRefreshMinutes === minutes}
+                          onClick={() => setFeedRefreshMinutes(minutes)}
+                          className={`inline-flex items-center rounded-full border px-3 py-1 text-sm font-medium transition-colors ${
+                            feedRefreshMinutes === minutes
+                              ? "border-violet-bright/60 bg-violet/15 text-foreground"
+                              : "border-border bg-accent/50 text-muted-foreground hover:text-foreground"
+                          }`}
+                        >
+                          {t(key)}
+                        </button>
+                      ))}
+                    </div>
+                  </FormField>
+                </>
+              ) : null}
 
               {/* #93 popup cards: ONE merged block — the body (with the #145
                   formatting toolbar) and, attached below a hairline, the

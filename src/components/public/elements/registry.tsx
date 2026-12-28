@@ -25,6 +25,7 @@ import { FormBlock } from "@/components/public/FormBlock";
 import { SubscribeCapture } from "@/components/public/SubscribeCapture";
 import { SectionHeader } from "@/components/public/SectionHeader";
 import { CalendarElement } from "@/components/public/CalendarElement";
+import { FeedCardElement } from "@/components/public/FeedCardElement";
 
 const renderLinkElement: ElementRenderer = (element, context) => {
   const config = element.config as Extract<ElementConfig, { type: "link" }>;
@@ -90,6 +91,24 @@ const renderCalendarElement: ElementRenderer = (element, context) => {
 };
 
 /**
+ * Feed card (#16): server-rendered latest-items card for an RSS/Atom feed
+ * link. Async server component — the fetch rides the guardian-vetted
+ * transport + per-process cache in feed-fetcher; a failing feed renders
+ * nothing (never breaks the page).
+ */
+const renderFeedElement: ElementRenderer = (element, context) => {
+  const config = element.config as Extract<ElementConfig, { type: "feed" }>;
+  return (
+    <FeedCardElement
+      link={config.row}
+      baseDelayMs={context.delayFor(element)}
+      theme={context.theme}
+      animationType={context.animationType}
+    />
+  );
+};
+
+/**
  * Intake form. Flow placement = popup bar (auto-opens on ?fs=<id>).
  * Footer placement follows the owner's displayMode: inline renders the
  * static block (success state via ?fs=), otherwise the popup bar.
@@ -140,6 +159,7 @@ export const elementRenderers: Record<ElementTypeId, ElementRenderer> = {
   embed: renderEmbedElement,
   divider: renderDividerElement,
   calendar: renderCalendarElement,
+  feed: renderFeedElement,
   intake_form: renderIntakeFormElement,
   subscribe_form: renderSubscribeFormElement,
   section_header: renderSectionHeaderElement,
@@ -161,6 +181,7 @@ const _assertRendererCoverage: Record<ElementTypeId, true> & Record<_RendererKey
   embed: true,
   divider: true,
   calendar: true,
+  feed: true,
   intake_form: true,
   subscribe_form: true,
   section_header: true,

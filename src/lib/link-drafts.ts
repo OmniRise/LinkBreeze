@@ -59,6 +59,9 @@ export interface LinkDraft {
   calendarLocation: string;
   calendarDisplay: string;
   calendarClick: string;
+  /** Feed cards (#16): item count + refresh cadence (raw dialog numbers). */
+  feedItemCount?: number;
+  feedRefreshMinutes?: number;
   vcardLayout: unknown[];
   vcardPhoto: string;
   // vCard 2.0: block rows ride as one JSON string (VcardDataState shape),

@@ -20,6 +20,7 @@ import {
   parseVCardDataPayload,
 } from "@/lib/vcard-link";
 import { encodeCalendarLinkConfig } from "@/lib/calendar-ics";
+import { encodeFeedLinkConfig } from "@/lib/feed-card";
 import { parseTagsFieldValue } from "@/lib/link-tags";
 import { setLinkTags } from "@/server/queries/tags";
 import {
@@ -329,6 +330,9 @@ export async function createLink(formData: FormData): Promise<ActionResult> {
     calendarLocation: formData.get("calendarLocation") || undefined,
     calendarDisplay: formData.get("calendarDisplay") || undefined,
     calendarClick: formData.get("calendarClick") || undefined,
+    // Feed (#16) raw config fields — encoded canonically by the schema.
+    feedItemCount: formData.has("feedItemCount") ? formData.get("feedItemCount") : undefined,
+    feedRefreshMinutes: formData.has("feedRefreshMinutes") ? formData.get("feedRefreshMinutes") : undefined,
     redirectSlug: formData.has("redirectSlug") ? String(formData.get("redirectSlug")) : undefined,
     sectionId: formData.get("sectionId") !== null ? formData.get("sectionId") : undefined,
   });
@@ -443,6 +447,14 @@ export async function createLink(formData: FormData): Promise<ActionResult> {
       redirectSlug: slug.slug,
       vcardConfig,
       calendarConfig,
+      // Feed (#16): encode the item-count/refresh pair canonically (the
+      // codec clamps; absent fields fall back to the defaults).
+      feedConfig: d.type === "feed"
+        ? encodeFeedLinkConfig({
+            itemCount: d.feedItemCount,
+            refreshMinutes: d.feedRefreshMinutes,
+          })
+        : null,
     });
     // Link tags (v1.7): TRI-STATE hidden field from the dialog — present =
     // write the tag set (empty array = none), absent = untouched.
@@ -503,6 +515,10 @@ export async function updateLink(formData: FormData): Promise<ActionResult> {
     calendarLocation: formData.get("calendarLocation") || undefined,
     calendarDisplay: formData.get("calendarDisplay") || undefined,
     calendarClick: formData.get("calendarClick") || undefined,
+    // Feed (#16) raw config fields (update path — the schema encodes them
+    // canonically; written through the feedPresent tri-state below).
+    feedItemCount: formData.has("feedItemCount") ? formData.get("feedItemCount") : undefined,
+    feedRefreshMinutes: formData.has("feedRefreshMinutes") ? formData.get("feedRefreshMinutes") : undefined,
     // #96 TRI-STATE: field present = write the slug (empty string clears it —
     // a deleted slug is a legitimate save); absent from the form = unchanged.
     redirectSlug: formData.has("redirectSlug") ? String(formData.get("redirectSlug")) : undefined,
@@ -602,6 +618,20 @@ export async function updateLink(formData: FormData): Promise<ActionResult> {
           : null)
       : undefined;
 
+    // Feed (#16), TRI-STATE like the calendar config: the dialog submits
+    // feedPresent on every feed save, so present = write (the pair encodes
+    // canonically here, exactly like the REST write path); absent (older
+    // clients, REST partial forms) = unchanged.
+    const feedPresent = formData.has("feedPresent");
+    const feedConfig = feedPresent
+      ? (d.type === "feed"
+          ? encodeFeedLinkConfig({
+              itemCount: d.feedItemCount,
+              refreshMinutes: d.feedRefreshMinutes,
+            })
+          : null)
+      : undefined;
+
     await updateLinkQuery(Number(d.id), {
       title: d.title,
       url: popup.url,
@@ -641,6 +671,7 @@ export async function updateLink(formData: FormData): Promise<ActionResult> {
       ...(redirectSlug !== undefined ? { redirectSlug } : {}),
       ...(vcardConfig !== undefined ? { vcardConfig } : {}),
       ...(calendarConfig !== undefined ? { calendarConfig } : {}),
+      ...(feedConfig !== undefined ? { feedConfig } : {}),
       // Link guardian fallback (v1.7): only included when the form carried
       // the checkbox (tri-state, same shape as the slug).
       ...(guardianFallbackPresent ? { guardianFallback: guardianFallbackValue } : {}),

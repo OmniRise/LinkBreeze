@@ -16,6 +16,7 @@
  */
 import { buildMapsUrl } from "@/lib/link-url";
 import { encodeCtaConfigForStorage, validateCtaButtons } from "@/lib/cta-config";
+import { encodeFeedLinkConfig } from "@/lib/feed-card";
 import { ctaSlugError } from "@/server/cta-slugs";
 import {
   normalizeSlug,
@@ -117,6 +118,11 @@ export function normalizeApiPopupFields(d: {
   // Calendar links (v1.7): no URL — mirrors resolvePopupFields.
   if (d.type === "calendar") {
     return { url: "", ctaLabel: null };
+  }
+  // Feed cards (#16): keep the feed URL as stored (the schema's scheme
+  // allowlist already constrained it).
+  if (d.type === "feed") {
+    return { url: d.url, ctaLabel: null };
   }
   return { url: d.url, ctaLabel: null };
 }
@@ -244,6 +250,14 @@ export async function createLinkFromRaw(raw: unknown): Promise<CreateLinkOutcome
         : null,
     ...parsePopupFooterInput(d, d.type),
     redirectSlug: slug.value,
+    // Feed (#16): encode the item-count/refresh pair canonically (the codec
+    // clamps; absent fields fall back to the defaults).
+    feedConfig: d.type === "feed"
+      ? encodeFeedLinkConfig({
+          itemCount: d.feedItemCount,
+          refreshMinutes: d.feedRefreshMinutes,
+        })
+      : null,
   });
 
   return { ok: true, row };
@@ -287,6 +301,7 @@ export const LINK_FIELDS = [
   "popupFooterText",
   "redirectSlug",
   "createdAt",
+  "feedConfig",
 ] as const;
 
 export interface ListParams {

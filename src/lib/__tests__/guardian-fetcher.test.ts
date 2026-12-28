@@ -135,6 +135,7 @@ describe("classifyGuardianResult", () => {
     certExpiresAt: null,
     certExpired: false,
     bodyTruncated: false,
+    bodySample: "",
   };
 
   it("2xx/3xx = ok", () => {

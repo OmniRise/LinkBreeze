@@ -101,6 +101,12 @@ export interface GuardianFetchResult {
   certExpired: boolean;
   /** True when the body was cut off by the byte cap. */
   bodyTruncated: boolean;
+  /**
+   * The collected (capped) body sample. Empty for transports that never got
+   * a body. Exposed for consumers that parse the payload themselves (the
+   * #16 feed fetcher rides this transport and parses the feed XML).
+   */
+  bodySample: string;
   /** Set when the check failed at the policy/transport level. */
   error?: GuardianBlockCode;
 }
@@ -464,6 +470,7 @@ export async function guardianFetch(
       status: last.status,
       finalUrl: currentUrl.href,
       hops,
+      bodySample: last.bodySample,
       certExpiresAt,
       certExpired,
     };
@@ -486,6 +493,7 @@ export async function guardianFetch(
     certExpiresAt,
     certExpired,
     bodyTruncated: last.bodyTruncated,
+    bodySample,
   };
 }
 
@@ -501,6 +509,7 @@ function emptyResult(error: GuardianBlockCode): GuardianFetchResult {
     certExpiresAt: null,
     certExpired: false,
     bodyTruncated: false,
+    bodySample: "",
     error,
   };
 }

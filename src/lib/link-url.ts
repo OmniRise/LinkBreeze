@@ -1,5 +1,9 @@
 const ALLOWED_SCHEMES_BY_TYPE: Record<string, Set<string>> = {
   url: new Set(["http:", "https:"]),
+  // Feed cards (#16): the url column carries the RSS/Atom feed URL the
+  // server fetches — the fetch itself rides the guardian's private-IP
+  // vetting, so the scheme gate only fixes the transport family here.
+  feed: new Set(["http:", "https:"]),
   email: new Set(["mailto:"]),
   phone: new Set(["tel:"]),
   whatsapp: new Set(["https:", "whatsapp:"]),
