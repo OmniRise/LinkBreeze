@@ -29,10 +29,11 @@ describe("resolveEmbedFrame — existing providers (regression)", () => {
     expect(resolveEmbedFrame("https://vimeo.com/12345")?.src).toBe("https://player.vimeo.com/video/12345");
   });
 
-  it("soundcloud keeps a caption", () => {
+  it("soundcloud carries its player height and tile label", () => {
     const e = resolveEmbedFrame("https://soundcloud.com/artist/track");
     expect(e?.provider).toBe("soundcloud");
-    expect(e?.caption).toBe(true);
+    expect(e?.height).toBe(166);
+    expect(e?.label).toBe("SoundCloud player");
   });
 
   it("bandcamp without album_id falls back to null", () => {

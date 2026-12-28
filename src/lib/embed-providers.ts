@@ -7,8 +7,14 @@
  * arrives as an argument so tests don't need request context.
  *
  * Providers: youtube, spotify, vimeo, soundcloud, bandcamp, dailymotion,
- * twitch, rumble. GitHub repo URLs are NOT frames — they resolve through
+ * twitch, rumble, odysee, google maps, google forms, tally, cal.com, tiktok.
+ * GitHub repo URLs are NOT frames — they resolve through
  * parseGithubRepoUrl() + the server-side repo card (see github-repo-card.ts).
+ *
+ * EVERY provider is click-to-load: the public page renders a themed
+ * placeholder tile and the iframe attaches lazily inside a native <dialog>
+ * only after the visitor taps it. No third-party frame, script or pixel is
+ * contacted before that consent-by-click (ROADMAP: click-to-load embeds).
  */
 
 import { mapEmbedSrc } from "@/lib/link-url";
@@ -20,20 +26,13 @@ export interface EmbedFrame {
   provider: string;
   /** Pixel height when aspect is "auto"; 0 when the frame is aspect-driven. */
   height: number;
-  /** Players without their own title UI get a caption under the frame. */
-  caption: boolean;
   /**
-   * "inline" (default): iframe renders directly in the page card.
-   * "modal": the card shows a themed preview tile; tapping opens a native
-   * <dialog> with the iframe — for providers whose content is tall
-   * (booking calendars, forms) or portrait (TikTok 9:16), where an inline
-   * frame would break the page rhythm. Lazy: no third-party contact until
-   * the visitor taps.
+   * Human provider name shown on the click-to-load tile ("YouTube video").
+   * The tile doubles as the privacy placeholder, so the label tells the
+   * visitor WHAT loads on tap before anything does.
    */
-  mode?: "inline" | "modal";
-  /** Human provider name shown on modal preview tiles ("Cal.com booking"). */
   label?: string;
-  /** Lucide icon name for the modal preview tile ("calendar"). */
+  /** Lucide icon name for the click-to-load tile ("calendar"). */
   icon?: string;
 }
 
@@ -51,7 +50,7 @@ function firstSegment(u: URL): string {
 }
 
 function frame(src: string, provider: string, opts?: Partial<EmbedFrame>): EmbedFrame {
-  return { src, aspect: "16 / 9", height: 0, caption: false, provider, ...opts };
+  return { src, aspect: "16 / 9", height: 0, provider, ...opts };
 }
 
 /**
@@ -88,9 +87,9 @@ export function parseGithubRepoUrl(url: string): { owner: string; repo: string }
 }
 
 /**
- * Resolve an embed URL to an iframe descriptor, or null when the URL does
- * not match a known provider (the widget then renders a plain fallback card
- * so the link never silently disappears).
+ * Resolve an embed URL to a click-to-load frame descriptor, or null when the
+ * URL does not match a known provider (the widget then renders a plain
+ * fallback card so the link never silently disappears).
  */
 export function resolveEmbedFrame(
   url: string,
@@ -113,14 +112,20 @@ export function resolveEmbedFrame(
         u.searchParams.get("v") ||
         u.pathname.split("/").filter(Boolean).slice(-1)[0];
       if (videoId && VIDEO_ID_SAFE.test(videoId)) {
-        return frame(`https://www.youtube-nocookie.com/embed/${videoId}?rel=0&modestbranding=1`, "youtube");
+        return frame(`https://www.youtube-nocookie.com/embed/${videoId}?rel=0&modestbranding=1`, "youtube", {
+          label: "YouTube video",
+          icon: "play",
+        });
       }
       return null;
     }
     if (host === "youtu.be") {
       const videoId = firstSegment(u);
       if (videoId && VIDEO_ID_SAFE.test(videoId)) {
-        return frame(`https://www.youtube-nocookie.com/embed/${videoId}?rel=0&modestbranding=1`, "youtube");
+        return frame(`https://www.youtube-nocookie.com/embed/${videoId}?rel=0&modestbranding=1`, "youtube", {
+          label: "YouTube video",
+          icon: "play",
+        });
       }
       return null;
     }
@@ -132,6 +137,8 @@ export function resolveEmbedFrame(
       return frame(`https://open.spotify.com/embed${cleanPath}`, "spotify", {
         aspect: "auto",
         height: 152,
+        label: "Spotify player",
+        icon: "audio-lines",
       });
     }
 
@@ -139,7 +146,10 @@ export function resolveEmbedFrame(
     if (host === "vimeo.com") {
       const videoId = firstSegment(u);
       if (videoId && /^\d{5,12}$/.test(videoId)) {
-        return frame(`https://player.vimeo.com/video/${videoId}`, "vimeo");
+        return frame(`https://player.vimeo.com/video/${videoId}`, "vimeo", {
+          label: "Vimeo video",
+          icon: "clapperboard",
+        });
       }
       return null;
     }
@@ -149,7 +159,7 @@ export function resolveEmbedFrame(
       return frame(
         `https://w.soundcloud.com/player/?url=${encodeURIComponent(url)}&color=%23ff5500&auto_play=false`,
         "soundcloud",
-        { aspect: "auto", height: 166, caption: true },
+        { aspect: "auto", height: 166, label: "SoundCloud player", icon: "cloud" },
       );
     }
 
@@ -160,7 +170,7 @@ export function resolveEmbedFrame(
         return frame(
           `https://bandcamp.com/EmbeddedPlayer/album=${albumId}/size=large/bgcol=ffffff/linkcol=0687f5/transparent=true/`,
           "bandcamp",
-          { aspect: "auto", height: 350, caption: true },
+          { aspect: "auto", height: 350, label: "Bandcamp album", icon: "disc-3" },
         );
       }
       return null;
@@ -178,7 +188,10 @@ export function resolveEmbedFrame(
               ? seg[1]
               : null;
       if (videoId && PATH_SAFE.test(videoId)) {
-        return frame(`https://www.dailymotion.com/embed/video/${videoId}?autoplay=0`, "dailymotion");
+        return frame(`https://www.dailymotion.com/embed/video/${videoId}?autoplay=0`, "dailymotion", {
+          label: "Dailymotion video",
+          icon: "play",
+        });
       }
       return null;
     }
@@ -192,18 +205,27 @@ export function resolveEmbedFrame(
       if (host === "clips.twitch.tv") {
         const slug = firstSegment(u);
         if (slug && PATH_SAFE.test(slug)) {
-          return frame(`https://clips.twitch.tv/embed?clip=${slug}&parent=${parent}`, "twitch");
+          return frame(`https://clips.twitch.tv/embed?clip=${slug}&parent=${parent}`, "twitch", {
+            label: "Twitch clip",
+            icon: "tv",
+          });
         }
         return null;
       }
       const seg = u.pathname.split("/").filter(Boolean);
       if (seg[0] === "videos" && seg[1] && PATH_SAFE.test(seg[1])) {
-        return frame(`https://player.twitch.tv/?video=${seg[1]}&parent=${parent}&autoplay=false`, "twitch");
+        return frame(`https://player.twitch.tv/?video=${seg[1]}&parent=${parent}&autoplay=false`, "twitch", {
+          label: "Twitch video",
+          icon: "tv",
+        });
       }
       // <channel>/clip/<slug> is a clip URL, not a channel URL — check the
       // clip marker BEFORE the channel fallback below.
       if (seg[1] === "clip" && seg[2] && PATH_SAFE.test(seg[2])) {
-        return frame(`https://clips.twitch.tv/embed?clip=${seg[2]}&parent=${parent}`, "twitch");
+        return frame(`https://clips.twitch.tv/embed?clip=${seg[2]}&parent=${parent}`, "twitch", {
+          label: "Twitch clip",
+          icon: "tv",
+        });
       }
       const channel = firstSegment(u);
       if (
@@ -211,7 +233,10 @@ export function resolveEmbedFrame(
         PATH_SAFE.test(channel) &&
         !["videos", "directory", "settings", "downloads", "search", "p", "team", "about"].includes(channel)
       ) {
-        return frame(`https://player.twitch.tv/?channel=${channel}&parent=${parent}&autoplay=false`, "twitch");
+        return frame(`https://player.twitch.tv/?channel=${channel}&parent=${parent}&autoplay=false`, "twitch", {
+          label: "Twitch channel",
+          icon: "tv",
+        });
       }
       return null;
     }
@@ -220,19 +245,22 @@ export function resolveEmbedFrame(
     // short hash that needs an oEmbed round-trip, out of scope for now.
     if (host === "rumble.com") {
       if (u.pathname.startsWith("/embed/")) {
-        return frame(u.toString(), "rumble");
+        return frame(u.toString(), "rumble", { label: "Rumble video", icon: "play" });
       }
       return null;
     }
 
     // Odysee — /@channel/video-slug (claim ids add ":<number>" suffixes).
-    // Pasted /$/embed/ links normalize to the canonical path. 16:9 inline.
+    // Pasted /$/embed/ links normalize to the canonical path. 16:9 media.
     if (host === "odysee.com") {
       const path = u.pathname
         .replace(/^\/\$\/embed\/?/, "")
         .replace(/^\//, "");
       if (/^@[A-Za-z0-9][A-Za-z0-9._:-]*(\/[A-Za-z0-9][A-Za-z0-9._:-]*)*$/.test(path)) {
-        return frame(`https://odysee.com/$/embed/${path}`, "odysee");
+        return frame(`https://odysee.com/$/embed/${path}`, "odysee", {
+          label: "Odysee video",
+          icon: "play",
+        });
       }
       return null;
     }
@@ -240,14 +268,15 @@ export function resolveEmbedFrame(
     // Google Forms — published forms only (viewform URLs). The legacy
     // /forms/d/<ID>/ shape normalizes to the /d/e/ embed form. forms.gle
     // short links carry the same form id and resolve to the same embed URL.
-    // Modal: forms are long scrollable documents, not 16:9 media.
+    // Forms are long scrollable documents, not 16:9 media — the dialog body
+    // scrolls.
     if (host === "docs.google.com") {
       const m = u.pathname.match(/^\/forms\/(?:d\/e\/|d\/)([A-Za-z0-9_-]{10,})\/viewform$/);
       if (m) {
         return frame(
           `https://docs.google.com/forms/d/e/${m[1]}/viewform?embedded=true`,
           "gforms",
-          { mode: "modal", label: "Google Form", icon: "clipboard-list", aspect: "auto", height: 0 },
+          { label: "Google Form", icon: "clipboard-list", aspect: "auto", height: 0 },
         );
       }
       return null;
@@ -258,28 +287,28 @@ export function resolveEmbedFrame(
         return frame(
           `https://docs.google.com/forms/d/e/${m[1]}/viewform?embedded=true`,
           "gforms",
-          { mode: "modal", label: "Google Form", icon: "clipboard-list", aspect: "auto", height: 0 },
+          { label: "Google Form", icon: "clipboard-list", aspect: "auto", height: 0 },
         );
       }
       return null;
     }
 
-    // Tally — published forms: /r/<id> (share) or /forms/<id>. Modal, same
-    // rationale as Google Forms.
+    // Tally — published forms: /r/<id> (share) or /forms/<id>. Same shape as
+    // Google Forms.
     if (host === "tally.so") {
       const m = u.pathname.match(/^\/(?:r|forms)\/([A-Za-z0-9_-]{3,})$/);
       if (m) {
         return frame(
           `https://tally.so/embed/${m[1]}?alignLeft=1&hideTitle=1&transparentBackground=1`,
           "tally",
-          { mode: "modal", label: "Tally form", icon: "list-checks", aspect: "auto", height: 0 },
+          { label: "Tally form", icon: "list-checks", aspect: "auto", height: 0 },
         );
       }
       return null;
     }
 
-    // Cal.com — booking pages: /<user> or /<user>/<event-type>. Modal (the
-    // booking calendar is a tall interactive document). Reserved roots are
+    // Cal.com — booking pages: /<user> or /<user>/<event-type>. The booking
+    // calendar is a tall interactive document. Reserved roots are
     // site pages, never booking users.
     if (host === "cal.com") {
       const segs = u.pathname.split("/").filter(Boolean);
@@ -296,7 +325,6 @@ export function resolveEmbedFrame(
         !CAL_RESERVED.has(segs[0].toLowerCase())
       ) {
         return frame(`https://cal.com/${segs.join("/")}?embed=true`, "calcom", {
-          mode: "modal",
           label: "Cal.com booking",
           icon: "calendar",
           aspect: "auto",
@@ -306,16 +334,15 @@ export function resolveEmbedFrame(
       return null;
     }
 
-    // TikTok — /@user/video/<id> (numeric id only). Portrait 9:16 media:
-    // modal, so the dialog can size itself to the viewport without forcing
-    // a portrait frame into the page's inline rhythm.
+    // TikTok — /@user/video/<id> (numeric id only). Portrait 9:16 media: the
+    // dialog sizes itself to the viewport without forcing a portrait frame
+    // into the page rhythm.
     if (host === "tiktok.com" || host === "m.tiktok.com") {
       const m = u.pathname.match(/^\/@[A-Za-z0-9._]+\/video\/(\d{10,20})$/);
       if (m) {
         return frame(`https://www.tiktok.com/embed/v2/${m[1]}`, "tiktok", {
-          mode: "modal",
           label: "TikTok",
-          icon: "music-2",
+          icon: "video",
           aspect: "9 / 16",
           height: 0,
         });
@@ -323,7 +350,7 @@ export function resolveEmbedFrame(
       return null;
     }
 
-    // Google Maps — two keyless shapes, both inline 16:9:
+    // Google Maps — two keyless shapes, both 16:9:
     // 1. /maps/embed?pb=<blob> — the blob from Google's "Share → Embed a
     //    map" dialog (charset-checked; it lands inside an iframe src).
     // 2. every other public Maps URL shape (/maps/place/, /@lat,lng/,
@@ -336,12 +363,15 @@ export function resolveEmbedFrame(
       if (u.pathname === "/maps/embed") {
         const pb = u.searchParams.get("pb") ?? "";
         if (pb.length >= 50 && /^[A-Za-z0-9!;_.$,%+:@/?=&-]+$/.test(pb)) {
-          return frame(`https://www.google.com/maps/embed?pb=${pb}`, "gmaps");
+          return frame(`https://www.google.com/maps/embed?pb=${pb}`, "gmaps", {
+            label: "Google Map",
+            icon: "map-pin",
+          });
         }
         return null;
       }
       const src = mapEmbedSrc(url);
-      if (src) return frame(src, "gmaps");
+      if (src) return frame(src, "gmaps", { label: "Google Map", icon: "map-pin" });
       return null;
     }
 

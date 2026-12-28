@@ -1,19 +1,22 @@
 /**
- * New embed providers (embed follow-up): Odysee inline; Google Forms, Tally,
- * Cal.com and TikTok as click-to-open (modal) providers; Google Maps both
- * keyless shapes. Registry is pure — no network, no DB.
+ * New embed providers (embed follow-up): Odysee, Google Maps both keyless
+ * shapes, and the click-to-load contract that now covers EVERY provider —
+ * the public page renders a placeholder tile and the iframe only attaches
+ * after the visitor taps (ROADMAP: click-to-load embeds). Registry is pure —
+ * no network, no DB.
  */
 import { describe, it, expect } from "vitest";
 
 import { resolveEmbedFrame } from "@/lib/embed-providers";
+import { isLucideIconName } from "@/lib/icon-registry";
 
-describe("Odysee (inline 16:9)", () => {
+describe("Odysee (click-to-load, 16:9)", () => {
   it("channel/video URLs build the $/embed/ iframe", () => {
     const e = resolveEmbedFrame("https://odysee.com/@BibleTranslation/this-video:d");
     expect(e?.src).toBe("https://odysee.com/$/embed/@BibleTranslation/this-video:d");
     expect(e?.provider).toBe("odysee");
     expect(e?.aspect).toBe("16 / 9");
-    expect(e?.mode ?? "inline").toBe("inline");
+    expect(e?.label).toBe("Odysee video");
   });
 
   it("pasted /$/embed/ links normalize", () => {
@@ -35,12 +38,11 @@ describe("Odysee (inline 16:9)", () => {
   });
 });
 
-describe("Google Forms (modal)", () => {
+describe("Google Forms (click-to-load)", () => {
   it("published /d/e/ viewform URLs embed with embedded=true", () => {
     const e = resolveEmbedFrame(
       "https://docs.google.com/forms/d/e/1FAIpQLSf9D3AhX0QviExampleForm/viewform",
     );
-    expect(e?.mode).toBe("modal");
     expect(e?.label).toBe("Google Form");
     expect(e?.icon).toBe("clipboard-list");
     expect(e?.src).toBe(
@@ -64,10 +66,9 @@ describe("Google Forms (modal)", () => {
   });
 });
 
-describe("Tally (modal)", () => {
+describe("Tally (click-to-load)", () => {
   it("/r/ share links embed via the official embed endpoint", () => {
     const e = resolveEmbedFrame("https://tally.so/r/n9LOVp");
-    expect(e?.mode).toBe("modal");
     expect(e?.label).toBe("Tally form");
     expect(e?.src).toBe("https://tally.so/embed/n9LOVp?alignLeft=1&hideTitle=1&transparentBackground=1");
   });
@@ -79,10 +80,9 @@ describe("Tally (modal)", () => {
   });
 });
 
-describe("Cal.com (modal)", () => {
+describe("Cal.com (click-to-load)", () => {
   it("user and user/event booking pages embed with ?embed=true", () => {
     const user = resolveEmbedFrame("https://cal.com/jane-doe");
-    expect(user?.mode).toBe("modal");
     expect(user?.label).toBe("Cal.com booking");
     expect(user?.icon).toBe("calendar");
     expect(user?.src).toBe("https://cal.com/jane-doe?embed=true");
@@ -106,12 +106,11 @@ describe("Cal.com (modal)", () => {
   });
 });
 
-describe("TikTok (modal, portrait 9:16)", () => {
+describe("TikTok (click-to-load, portrait 9:16)", () => {
   it("video URLs build the embed/v2 iframe with a portrait ratio", () => {
     const e = resolveEmbedFrame("https://www.tiktok.com/@somecreator/video/7301234567890123456");
-    expect(e?.mode).toBe("modal");
     expect(e?.label).toBe("TikTok");
-    expect(e?.icon).toBe("music-2");
+    expect(e?.icon).toBe("video");
     expect(e?.src).toBe("https://www.tiktok.com/embed/v2/7301234567890123456");
     expect(e?.aspect).toBe("9 / 16");
   });
@@ -126,7 +125,7 @@ describe("TikTok (modal, portrait 9:16)", () => {
   });
 });
 
-describe("Google Maps (inline, keyless)", () => {
+describe("Google Maps (click-to-load, keyless)", () => {
   const PB =
     "!1m14!1s0x0:0x0!2m2!1m1!1e2!3m2!1m1!1e1!5m1!1e4!8x0Y1z2A3b4C5d6E7f8G9h0I1j2K3l4M5n6O7p8Q9r0S1t2U3v4W5x6Y7z8A9b0C1d2";
 
@@ -135,7 +134,7 @@ describe("Google Maps (inline, keyless)", () => {
     expect(e?.provider).toBe("gmaps");
     expect(e?.src).toBe(`https://www.google.com/maps/embed?pb=${PB}`);
     expect(e?.aspect).toBe("16 / 9");
-    expect(e?.mode ?? "inline").toBe("inline");
+    expect(e?.label).toBe("Google Map");
   });
 
   it("short/garbage pb blobs are rejected", () => {
@@ -160,24 +159,50 @@ describe("Google Maps (inline, keyless)", () => {
   });
 });
 
-describe("modal vs inline modes (the click-to-open contract)", () => {
-  it("tall/portrait providers are modal; media players stay inline", () => {
-    const modal = [
-      resolveEmbedFrame("https://www.tiktok.com/@c/video/7301234567890123456"),
-      resolveEmbedFrame("https://cal.com/jane"),
-      resolveEmbedFrame("https://docs.google.com/forms/d/e/1FAIpQLSf9D3AhX0QviExampleForm/viewform"),
-      resolveEmbedFrame("https://tally.so/r/n9LOVp"),
-    ];
-    for (const e of modal) {
-      expect(e?.mode).toBe("modal");
+describe("click-to-load contract (every provider tap-loads)", () => {
+  /**
+   * No provider may resolve to a live inline frame any more: the public
+   * page contacts NO third-party host until the visitor taps the tile.
+   * Each descriptor must therefore carry the tile's label + icon (the
+   * placeholder tells the visitor WHAT loads before anything does).
+   */
+  const SAMPLES: Array<[string, string, Parameters<typeof resolveEmbedFrame>[1]?]> = [
+    ["youtube", "https://www.youtube.com/watch?v=dQw4w9WgXcQ"],
+    ["youtube", "https://youtu.be/abc123"],
+    ["spotify", "https://open.spotify.com/playlist/abc"],
+    ["vimeo", "https://vimeo.com/12345"],
+    ["soundcloud", "https://soundcloud.com/artist/track"],
+    ["bandcamp", "https://bandcamp.com/?album_id=123"],
+    ["dailymotion", "https://www.dailymotion.com/video/x8abc12"],
+    ["twitch", "https://twitch.tv/somechannel", { twitchParent: "links.example.com" }],
+    ["rumble", "https://rumble.com/embed/vabc123/"],
+    ["odysee", "https://odysee.com/@c/vid"],
+    ["gforms", "https://docs.google.com/forms/d/e/1FAIpQLSf9D3AhX0QviExampleForm/viewform"],
+    ["tally", "https://tally.so/r/n9LOVp"],
+    ["calcom", "https://cal.com/jane"],
+    ["tiktok", "https://www.tiktok.com/@c/video/7301234567890123456"],
+    ["gmaps", `https://www.google.com/maps/embed?pb=${"!1m14".padEnd(60, "x")}`],
+  ];
+
+  it("every known provider resolves to a labeled, icon-carrying tile descriptor", () => {
+    for (const [provider, url, opts] of SAMPLES) {
+      const e = resolveEmbedFrame(url, opts);
+      expect(e, provider).not.toBeNull();
+      expect(e?.provider, provider).toBe(provider);
+      expect(e?.label?.length ?? 0, provider).toBeGreaterThan(0);
+      expect(e?.icon?.length ?? 0, provider).toBeGreaterThan(0);
+      // The glyph must EXIST in the installed lucide set — lucide 1.87
+      // dropped Music/Music2 and left tiles silently iconless.
+      expect(isLucideIconName(e?.icon ?? ""), provider).toBe(true);
     }
-    const inline = [
-      resolveEmbedFrame("https://odysee.com/@c/vid"),
-      resolveEmbedFrame(`https://www.google.com/maps/embed?pb=${"!1m14".padEnd(60, "x")}`),
-      resolveEmbedFrame("https://www.youtube.com/watch?v=dQw4w9WgXcQ"),
-    ];
-    for (const e of inline) {
-      expect(e?.mode ?? "inline").toBe("inline");
+  });
+
+  it("no descriptor carries the retired inline-mode field", () => {
+    // Compile-time: EmbedFrame has no `mode` member any more. Runtime belt:
+    // nothing in a serialized descriptor may reintroduce one.
+    for (const [, url, opts] of SAMPLES) {
+      const e = resolveEmbedFrame(url, opts) as unknown as Record<string, unknown> | null;
+      expect(e && "mode" in e, url).toBe(false);
     }
   });
 });

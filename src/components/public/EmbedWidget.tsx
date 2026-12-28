@@ -1,5 +1,5 @@
 import { revealAnimationStyle, type ThemeInput } from "@/lib/theme-tokens";
-import { parseGithubRepoUrl, resolveEmbedFrame, type EmbedFrame } from "@/lib/embed-providers";
+import { parseGithubRepoUrl, resolveEmbedFrame } from "@/lib/embed-providers";
 import { fetchGithubRepoInfo, type GithubRepoInfo } from "@/lib/github-repo-card";
 import { buildEmbedModalHtml } from "@/components/public/build-embed-modal";
 import { lucideIconSvg } from "@/components/public/build-link-card";
@@ -28,7 +28,10 @@ interface EmbedWidgetProps {
  *
  * Three outcomes for a stored embed URL:
  *  1. github.com/<owner>/<repo>  → server-rendered repo card (API + cache)
- *  2. a known iframe provider    → lazy sandboxed iframe (embed-providers.ts)
+ *  2. a known iframe provider    → click-to-load placeholder tile + native
+ *     <dialog> whose lazy iframe attaches only after the visitor taps
+ *     (embed-providers.ts) — no third-party frame, script or pixel is
+ *     contacted while the page merely sits open
  *  3. anything else              → plain themed link card — an embed URL the
  *     registry doesn't know must still show visitors something clickable,
  *     never silently vanish (that was the old behavior).
@@ -48,7 +51,7 @@ function PixelFrame({
 }) {
   // Pixel clip-paths
   const pixelOuterClip = "polygon(8px 0,calc(100% - 8px) 0,calc(100% - 8px) 4px,calc(100% - 4px) 4px,calc(100% - 4px) 8px,100% 8px,100% calc(100% - 8px),calc(100% - 4px) calc(100% - 8px),calc(100% - 4px) calc(100% - 4px),calc(100% - 8px) calc(100% - 4px),calc(100% - 8px) 100%,8px 100%,8px calc(100% - 4px),4px calc(100% - 4px),4px calc(100% - 8px),0 calc(100% - 8px),0 8px,4px 8px,4px 4px)";
-  const pixelInnerClip = "polygon(6px 0,calc(100% - 6px) 0,calc(100% - 6px) 3px,calc(100% - 3px) 3px,calc(100% - 3px) 6px,100% 6px,100% calc(100% - 6px),calc(100% - 3px) calc(100% - 6px),calc(100% - 3px) calc(100% - 3px),calc(100% - 6px) calc(100% - 3px),calc(100% - 6px) 100%,6px 100%,6px calc(100% - 3px),3px calc(100% - 3px),3px calc(100% - 6px),0 calc(100% - 6px),0 6px,3px 6px,3px 3px)";
+  const pixelInnerClip = "polygon(6px 0,calc(100% - 6px) 0,calc(100% - 6px) 3px,calc(100% - 3px) 3px,calc(100% - 3px) 6px,100% 6px,100% calc(100% - 6px),calc(100% - 3px) calc(100% - 3px),calc(100% - 6px) calc(100% - 3px),calc(100% - 6px) 100%,6px 100%,6px calc(100% - 3px),3px calc(100% - 3px),3px calc(100% - 6px),0 calc(100% - 6px),0 6px,3px 6px,3px 3px)";
   return (
     <div
       className="lb-pixel-embed-wrap"
@@ -110,18 +113,17 @@ export async function EmbedWidget({
 
   if (repo) {
     content = <GithubRepoCardContent info={repo} title={title} />;
-  } else if (embed && embed.mode === "modal") {
-    // Click-to-open providers (TikTok portrait, Cal.com, Forms, Tally):
-    // themed preview tile + native <dialog>, iframe attached lazily on
-    // open — the same zero-JS pattern as the #93 location popups.
+  } else if (embed) {
+    // Click-to-load: every provider renders the themed placeholder tile and
+    // the iframe attaches lazily inside a native <dialog> only after the
+    // visitor taps — the same zero-JS pattern as the #93 location popups.
+    // Nothing third-party loads while the page merely sits open.
     const { tile, dialog } = buildEmbedModalHtml(embed, title, linkId);
     content = <div dangerouslySetInnerHTML={{ __html: tile }} />;
     // The dialog renders OUTSIDE the themed frame: the frame's
     // backdrop-filter would trap position:fixed and break viewport
     // centering (see build-embed-modal.ts).
     modalDialogHtml = dialog;
-  } else if (embed) {
-    content = <EmbedFrameContent embed={embed} title={title} />;
   } else {
     // Unknown provider (or Twitch without a usable parent host): degrade to
     // a plain clickable card so the link stays visible and useful.
@@ -157,60 +159,6 @@ export async function EmbedWidget({
         {content}
       </div>
       {modalDialogHtml ? <div dangerouslySetInnerHTML={{ __html: modalDialogHtml }} /> : null}
-    </>
-  );
-}
-
-/** Caption shared by providers whose player UI has no title of its own. */
-function Caption({ title }: { title: string }) {
-  return (
-    <p
-      style={{
-        padding: "var(--lb-btn-padding-y) var(--lb-btn-padding-x)",
-        margin: 0,
-        fontSize: "calc(var(--lb-font-size) - 1px)",
-        opacity: 0.7,
-        color: "var(--lb-text)",
-      }}
-    >
-      {title}
-    </p>
-  );
-}
-
-function EmbedFrameContent({ embed, title }: { embed: EmbedFrame; title: string }) {
-  const isFixed = embed.aspect !== "auto";
-  return (
-    <>
-      {isFixed ? (
-        // Aspect-driven frames (video players): width fills the card, height
-        // follows the intrinsic ratio — no wrapper, no hardcoded 56.25%.
-        <iframe
-          src={embed.src}
-          title={title}
-          loading="lazy"
-          sandbox="allow-scripts allow-same-origin allow-presentation"
-          allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
-          allowFullScreen
-          style={{
-            width: "100%",
-            aspectRatio: embed.aspect,
-            height: "auto",
-            border: 0,
-            display: "block",
-          }}
-        />
-      ) : (
-        <iframe
-          src={embed.src}
-          title={title}
-          loading="lazy"
-          sandbox="allow-scripts allow-same-origin"
-          allow="autoplay"
-          style={{ width: "100%", height: `${embed.height}px`, border: 0, display: "block" }}
-        />
-      )}
-      {embed.caption ? <Caption title={title} /> : null}
     </>
   );
 }
@@ -323,9 +271,10 @@ function FallbackCardContent({ url, title }: { url: string; title: string }) {
           justifyContent: "center",
           color: "var(--lb-text)",
         }}
-      >
-        {lucideIconSvg("link", 18) ?? null}
-      </span>
+        // lucideIconSvg returns an HTML string: inject it as markup (every
+        // other consumer does) or React escapes it into visible text.
+        dangerouslySetInnerHTML={{ __html: lucideIconSvg("link", 18) ?? "" }}
+      />
       <span style={{ display: "flex", flexDirection: "column", flex: 1, minWidth: 0 }}>
         <span style={{ display: "flex", justifyContent: "var(--lb-justify, center)", fontWeight: 600, color: "var(--lb-text)" }}>
           {title}

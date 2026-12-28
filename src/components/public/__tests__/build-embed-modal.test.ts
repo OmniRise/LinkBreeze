@@ -64,6 +64,39 @@ describe("buildEmbedModalHtml", () => {
     expect(calDialog).toContain("width:100%;height:100%");
   });
 
+  it("aspect-driven media lock to their ratio; fixed-height players wrap their strip", () => {
+    const youtube = resolveEmbedFrame("https://www.youtube.com/watch?v=dQw4w9WgXcQ")!;
+    const { dialog: ytDialog } = buildEmbedModalHtml(youtube, "V", 5);
+    // 16:9 media: the dialog wraps the ratio-locked frame, no tall panel.
+    expect(ytDialog).toContain("width:min(92vw,960px)");
+    expect(ytDialog).not.toContain("height:min(80vh,860px)");
+    expect(ytDialog).toContain("aspect-ratio:16/9");
+
+    const spotify = resolveEmbedFrame("https://open.spotify.com/playlist/abc")!;
+    const { dialog: spDialog } = buildEmbedModalHtml(spotify, "S", 6);
+    expect(spDialog).toContain("width:min(92vw,720px)");
+    expect(spDialog).not.toContain("height:min(80vh,860px)");
+    expect(spDialog).toContain("height:152px");
+  });
+
+  it("no provider path ever serializes a live iframe src (privacy contract)", () => {
+    // The src always rides data-src; only the tile's inline onclick
+    // promotes it after the visitor taps.
+    const frames = [
+      tiktok,
+      calcom,
+      form,
+      resolveEmbedFrame("https://www.youtube.com/watch?v=dQw4w9WgXcQ")!,
+      resolveEmbedFrame("https://open.spotify.com/playlist/abc")!,
+    ];
+    for (const embed of frames) {
+      const { dialog } = buildEmbedModalHtml(embed, "X", 99);
+      // esc() output-encodes the src — & becomes &amp; inside the attribute.
+      expect(dialog).toContain(`data-src="${embed.src.replace(/&/g, "&amp;")}"`);
+      expect(dialog).not.toMatch(/<iframe[^>]*\ssrc="/);
+    }
+  });
+
   it("renders the provider label and lucide icon svg", () => {
     const { tile } = buildEmbedModalHtml(form, "Feedback form", 3);
     expect(tile).toContain("Google Form");
