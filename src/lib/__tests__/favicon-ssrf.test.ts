@@ -128,7 +128,7 @@ describe("favicon fetcher SSRF guard", () => {
   });
 
   it("refuses a hostname that resolves to a private address before any request", async () => {
-    const fetchMock = vi.fn(async () => new Response("err", { status: 500 }));
+    const fetchMock = vi.fn(async (_url: RequestInfo | URL) => new Response("err", { status: 500 }));
     vi.stubGlobal("fetch", fetchMock);
 
     const fetchAndCacheFavicon = await loadFavicon();
