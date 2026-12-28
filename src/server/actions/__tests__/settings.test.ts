@@ -22,7 +22,7 @@ vi.mock("@/server/queries", () => ({
   setActiveTheme: vi.fn(),
 }));
 
-import { updateSettings } from "@/server/actions/settings";
+import { updateSettings, saveSmtpSettingsAction } from "@/server/actions/settings";
 
 function makeFormData(data: Record<string, string>): FormData {
   const fd = new FormData();
@@ -79,5 +79,85 @@ describe("updateSettings", () => {
     await updateSettings(makeFormData({ slug: "test" }));
     expect(mocks.revalidatePath).toHaveBeenCalledWith("/settings");
     expect(mocks.revalidatePath).toHaveBeenCalledWith("/");
+  });
+});
+
+describe("saveSmtpSettingsAction (#130)", () => {
+  it("writes all five transport keys to the settings KV", async () => {
+    const res = await saveSmtpSettingsAction(makeFormData({
+      smtpHost: "smtp.example.com",
+      smtpPort: "2525",
+      smtpUser: "user",
+      smtpPass: "secret",
+      smtpFrom: "linkbreeze@example.com",
+    }));
+    expect(res.success).toBe(true);
+    expect(mocks.updateSetting).toHaveBeenCalledWith("smtpHost", "smtp.example.com");
+    expect(mocks.updateSetting).toHaveBeenCalledWith("smtpPort", "2525");
+    expect(mocks.updateSetting).toHaveBeenCalledWith("smtpUser", "user");
+    expect(mocks.updateSetting).toHaveBeenCalledWith("smtpPass", "secret");
+    expect(mocks.updateSetting).toHaveBeenCalledWith("smtpFrom", "linkbreeze@example.com");
+    expect(mocks.revalidatePath).toHaveBeenCalledWith("/webhooks");
+  });
+
+  it("accepts empty values to clear the transport", async () => {
+    const res = await saveSmtpSettingsAction(makeFormData({
+      smtpHost: "",
+      smtpPort: "",
+      smtpUser: "",
+      smtpPass: "",
+      smtpFrom: "",
+    }));
+    expect(res.success).toBe(true);
+    expect(mocks.updateSetting).toHaveBeenCalledWith("smtpHost", "");
+  });
+
+  it("rejects a host without a valid from address", async () => {
+    const res = await saveSmtpSettingsAction(makeFormData({
+      smtpHost: "smtp.example.com",
+      smtpPort: "",
+      smtpUser: "",
+      smtpPass: "",
+      smtpFrom: "not-an-email",
+    }));
+    expect(res.success).toBe(false);
+    expect(mocks.updateSetting).not.toHaveBeenCalled();
+  });
+
+  it("rejects a from address without a host", async () => {
+    const res = await saveSmtpSettingsAction(makeFormData({
+      smtpHost: "",
+      smtpPort: "",
+      smtpUser: "",
+      smtpPass: "",
+      smtpFrom: "linkbreeze@example.com",
+    }));
+    expect(res.success).toBe(false);
+    expect(mocks.updateSetting).not.toHaveBeenCalled();
+  });
+
+  it("rejects an out-of-range port", async () => {
+    const res = await saveSmtpSettingsAction(makeFormData({
+      smtpHost: "smtp.example.com",
+      smtpPort: "70000",
+      smtpUser: "",
+      smtpPass: "",
+      smtpFrom: "linkbreeze@example.com",
+    }));
+    expect(res.success).toBe(false);
+    expect(mocks.updateSetting).not.toHaveBeenCalled();
+  });
+
+  it("rejects in demo mode before anything else", async () => {
+    mocks.demoBlock.mockReturnValue("read-only");
+    const res = await saveSmtpSettingsAction(makeFormData({
+      smtpHost: "smtp.example.com",
+      smtpPort: "",
+      smtpUser: "",
+      smtpPass: "",
+      smtpFrom: "linkbreeze@example.com",
+    }));
+    expect(res.success).toBe(false);
+    expect(mocks.updateSetting).not.toHaveBeenCalled();
   });
 });

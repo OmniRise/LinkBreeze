@@ -20,6 +20,9 @@ const mocks = vi.hoisted(() => {
     deliverToWebhook: vi.fn<(...args: unknown[]) => Promise<DeliveryOutcome>>(
       async () => ({ ok: true, attempts: [{ attempt: 1, ok: true, httpStatus: 200, error: null }] }),
     ),
+    deliverEmail: vi.fn<(...args: unknown[]) => Promise<DeliveryOutcome>>(
+      async () => ({ ok: true, attempts: [{ attempt: 1, ok: true, httpStatus: null, error: null }] }),
+    ),
     getCapabilitiesForUser: vi.fn<(userId: number) => Promise<{ roleText: string | null; caps: { manageInstance: boolean } }>>(
       async (userId: number) => ({
         roleText: userId === 1 ? "admin" : "member",
@@ -40,6 +43,7 @@ vi.mock("@/server/queries/notifications", () => ({
 }));
 vi.mock("@/server/notifications/emit", () => ({
   deliverToWebhook: mocks.deliverToWebhook,
+  deliverEmailNotification: mocks.deliverEmail,
 }));
 vi.mock("@/server/queries", () => ({
   getCapabilitiesForUser: mocks.getCapabilitiesForUser,
@@ -235,6 +239,92 @@ describe("sendTestNotificationAction", () => {
     const res = await sendTestNotificationAction(fd({ pageId: "3" }));
     expect(res.success).toBe(true);
     expect((res as { detail: string | null }).detail).toBe("HTTP 503");
+  });
+});
+
+describe("email provider (#130)", () => {
+  it("saves an email config with a valid recipient in the url column", async () => {
+    const res = await saveNotificationConfigAction(fd({
+      pageId: "3",
+      url: "owner@example.com",
+      provider: "email",
+      enabled: "true",
+    }));
+    expect(res.success).toBe(true);
+    expect(mocks.createConfig).toHaveBeenCalled();
+    const input = mocks.createConfig.mock.calls[0][0] as {
+      provider: string;
+      url: string;
+    };
+    expect(input.provider).toBe("email");
+    expect(input.url).toBe("owner@example.com");
+  });
+
+  it("rejects an email config whose recipient is not an email address", async () => {
+    const res = await saveNotificationConfigAction(fd({
+      pageId: "3",
+      url: "not-an-email",
+      provider: "email",
+      enabled: "true",
+    }));
+    expect(res.success).toBe(false);
+    expect(mocks.createConfig).not.toHaveBeenCalled();
+    expect(mocks.updateConfig).not.toHaveBeenCalled();
+  });
+
+  it("rejects an email config whose url is a webhook URL", async () => {
+    const res = await saveNotificationConfigAction(fd({
+      pageId: "3",
+      url: "https://example.com/hook",
+      provider: "email",
+      enabled: "true",
+    }));
+    expect(res.success).toBe(false);
+    expect(mocks.createConfig).not.toHaveBeenCalled();
+  });
+
+  it("still rejects non-http(s) URLs for webhook providers", async () => {
+    const res = await saveNotificationConfigAction(fd({
+      pageId: "3",
+      url: "ftp://example.com/hook",
+      provider: "generic",
+      enabled: "true",
+    }));
+    expect(res.success).toBe(false);
+  });
+
+  it("routes the test send through the SMTP transport for email configs", async () => {
+    mocks.getConfigByPage.mockResolvedValue({
+      id: 9, pageId: 3, url: "owner@example.com", provider: "email",
+      clicksThreshold: null, viewsThreshold: null,
+    });
+    const res = await sendTestNotificationAction(fd({ pageId: "3" }));
+    expect(res.success).toBe(true);
+    expect((res as { detail: string | null }).detail).toBeNull();
+    expect(mocks.deliverEmail).toHaveBeenCalledTimes(1);
+    expect(mocks.deliverToWebhook).not.toHaveBeenCalled();
+    const [config, event] = mocks.deliverEmail.mock.calls[0] as [
+      { id: number; url: string },
+      { type: string },
+    ];
+    expect(config.url).toBe("owner@example.com");
+    expect(event.type).toBe("test");
+  });
+
+  it("surfaces SMTP failures as the test detail", async () => {
+    mocks.getConfigByPage.mockResolvedValue({
+      id: 9, pageId: 3, url: "owner@example.com", provider: "email",
+      clicksThreshold: null, viewsThreshold: null,
+    });
+    mocks.deliverEmail.mockResolvedValue({
+      ok: false,
+      attempts: [
+        { attempt: 1, ok: false, httpStatus: null, error: "relay down" },
+      ],
+    });
+    const res = await sendTestNotificationAction(fd({ pageId: "3" }));
+    expect(res.success).toBe(true);
+    expect((res as { detail: string | null }).detail).toBe("relay down");
   });
 });
 

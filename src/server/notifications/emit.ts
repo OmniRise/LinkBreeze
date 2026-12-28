@@ -1,7 +1,7 @@
 import "server-only";
 import { db } from "@/db";
-import { notificationConfigs } from "@/db/schema";
-import { eq } from "drizzle-orm";
+import { notificationConfigs, settings } from "@/db/schema";
+import { eq, inArray } from "drizzle-orm";
 import {
   formSubmissionEachDedupeKey,
   milestoneDedupeKey,
@@ -17,6 +17,15 @@ import {
   type AttemptRecord,
   type DeliveryDeps,
 } from "@/lib/notifications/runner";
+import {
+  buildEmailMessage,
+  deliverViaSmtp,
+  defaultSmtpTransportFactory,
+  smtpSettingsFromKv,
+  SMTP_SETTING_KEYS,
+  type SmtpSettings,
+  type SmtpTransportFactory,
+} from "@/lib/notifications/email";
 import {
   claimDelivery,
   completeDelivery,
@@ -77,6 +86,8 @@ export interface EmitDeps {
     config: NotificationConfigLike,
     event: NotificationEvent,
   ) => Promise<void>;
+  /** Test seam: replaces the nodemailer transport factory (email provider). */
+  createTransportImpl?: SmtpTransportFactory;
 }
 
 // Module-level deps so callers that cannot thread arguments (the record*
@@ -189,7 +200,7 @@ export async function emitNotification(
       if (deps.deliverImpl) {
         // Test seam — awaited so assertions stay deterministic.
         await finishDelivery(claim.id, config, resolved, deps);
-      } else if (deps.fetchImpl || deps.sleep) {
+      } else if (deps.fetchImpl || deps.sleep || deps.createTransportImpl) {
         // Dep-overridden run (tests): awaited for determinism.
         await finishDelivery(claim.id, config, resolved, deps);
       } else {
@@ -218,6 +229,12 @@ async function finishDelivery(
       await deps.deliverImpl(config, event);
       ok = true;
       attempts = [{ attempt: 1, ok: true, httpStatus: null, error: null }];
+    } else if (config.provider === "email") {
+      // #130: email rides the same claim/dedupe/delivery-log pipeline,
+      // but the transport is SMTP instead of an HTTP POST.
+      const outcome = await deliverEmailNotification(config, event, deps);
+      ok = outcome.ok;
+      attempts = outcome.attempts;
     } else {
       const outcome = await deliverToWebhook(config, event, deps);
       ok = outcome.ok;
@@ -261,6 +278,59 @@ export async function deliverToWebhook(
     sleep: deps.sleep ?? defaultSleep,
   };
   return deliverWithRetries(request, runnerDeps);
+}
+
+/** Shown in the delivery log when the email provider fires without SMTP config. */
+const SMTP_NOT_CONFIGURED =
+  "SMTP is not configured (Webhooks page - Email (SMTP))";
+
+/**
+ * Read the SMTP transport config from the settings KV with a DIRECT db
+ * select — mirrors instance-events.ts's local KV helpers (cycle guard:
+ * this module must not import the queries/index barrel).
+ */
+async function loadSmtpSettings(): Promise<SmtpSettings | null> {
+  const rows = await db
+    .select()
+    .from(settings)
+    .where(inArray(settings.key, [...SMTP_SETTING_KEYS]));
+  const kv: Record<string, string> = {};
+  for (const row of rows) kv[row.key] = row.value;
+  return smtpSettingsFromKv(kv);
+}
+
+/**
+ * #130: deliver a #13 event as email through the instance's SMTP transport.
+ * The recipient rides the config's `url` column (validated at save time).
+ * Single attempt by design — a down relay must not amplify into repeated
+ * sends; the caller logs the outcome like any webhook attempt.
+ */
+export async function deliverEmailNotification(
+  config: NotificationConfigLike,
+  event: NotificationEvent,
+  deps: EmitDeps = {},
+): Promise<{ ok: boolean; attempts: AttemptRecord[] }> {
+  const smtp = await loadSmtpSettings();
+  if (!smtp) {
+    return {
+      ok: false,
+      attempts: [
+        { attempt: 1, ok: false, httpStatus: null, error: SMTP_NOT_CONFIGURED },
+      ],
+    };
+  }
+  const message = buildEmailMessage(event, config.url);
+  const outcome = await deliverViaSmtp(
+    smtp,
+    message,
+    deps.createTransportImpl ?? defaultSmtpTransportFactory,
+  );
+  return {
+    ok: outcome.ok,
+    attempts: [
+      { attempt: 1, ok: outcome.ok, httpStatus: null, error: outcome.error },
+    ],
+  };
 }
 
 function defaultSleep(ms: number): Promise<void> {

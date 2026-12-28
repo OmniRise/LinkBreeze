@@ -30,7 +30,8 @@ export type NotificationProvider =
   | "slack"
   | "telegram"
   | "ntfy"
-  | "generic";
+  | "generic"
+  | "email";
 
 /** Event kinds an instance-wide config can subscribe to (the `events` CSV). */
 export const INSTANCE_EVENT_KINDS = [
@@ -170,7 +171,7 @@ export function eventTitle(event: NotificationEvent): string {
 export function eventSummary(event: NotificationEvent): string {
   const where = event.pageTitle || (event.slug ? `/${event.slug}` : "your page");
   if (event.type === "test") {
-    return `LinkBreeze test notification - webhook is working.`;
+    return `LinkBreeze test notification - delivery is working.`;
   }
   if (event.type === "form_submission" && event.message) {
     // Immediate per-submission delivery: the caller built the human summary.

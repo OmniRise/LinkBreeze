@@ -22,7 +22,7 @@ import {
   type InstanceEventKind,
 } from "@/lib/notifications/events";
 
-const PROVIDERS = ["discord", "slack", "telegram", "ntfy", "generic"] as const;
+const PROVIDERS = ["discord", "slack", "telegram", "ntfy", "generic", "email"] as const;
 
 /** Checkbox contract per mode. Order fixes the settings-card layout.
  * Page kinds: milestone digests + intake-form events (#125). */
@@ -70,6 +70,13 @@ export function NotificationsCard({
   >({ kind: "idle" });
   const [saveError, setSaveError] = React.useState<string | null>(null);
   const [deleteError, setDeleteError] = React.useState<string | null>(null);
+  // Email configs (#130) swap the URL field for a recipient field; the
+  // select stays uncontrolled (defaultValue) and mirrors into state only
+  // so the label/type/placeholder can follow the chosen provider.
+  const [provider, setProvider] = React.useState<string>(
+    initialConfig?.provider ?? "discord",
+  );
+  const isEmailProvider = provider === "email";
 
   const submit = React.useCallback(
     (fd: FormData) => {
@@ -129,15 +136,17 @@ export function NotificationsCard({
 
           <div className="flex flex-col gap-1.5">
             <label htmlFor="lb-webhook-url" className="text-sm font-medium">
-              {t("url")}
+              {isEmailProvider ? t("recipientEmail") : t("url")}
             </label>
             <input
               id="lb-webhook-url"
               name="url"
-              type="url"
+              type={isEmailProvider ? "email" : "url"}
               required
               defaultValue={initialConfig?.url ?? ""}
-              placeholder="https://discord.com/api/webhooks/..."
+              placeholder={
+                isEmailProvider ? "you@example.com" : "https://discord.com/api/webhooks/..."
+              }
               className={inputClasses}
               onChange={() => schedule()}
             />
@@ -153,7 +162,10 @@ export function NotificationsCard({
                 name="provider"
                 defaultValue={initialConfig?.provider ?? "discord"}
                 className={selectClasses}
-                onChange={() => schedule()}
+                onChange={(e) => {
+                  setProvider(e.target.value);
+                  schedule();
+                }}
               >
                 {PROVIDERS.map((p) => (
                   <option key={p} value={p} className="bg-background text-foreground">
@@ -165,7 +177,9 @@ export function NotificationsCard({
                           ? t("providerTelegram")
                           : p === "ntfy"
                             ? t("providerNtfy")
-                            : t("providerGeneric")}
+                            : p === "email"
+                              ? t("providerEmail")
+                              : t("providerGeneric")}
                   </option>
                 ))}
               </select>

@@ -134,5 +134,10 @@ export function formatWebhookRequest(
         headers: { "Content-Type": "application/json" },
         body: genericBody(event),
       };
+    case "email":
+      // Type-exhaustiveness guard only: email configs are routed to the
+      // SMTP transport (deliverEmailNotification) BEFORE any webhook
+      // formatting happens, so this branch is unreachable in production.
+      throw new Error("email provider delivers via SMTP, not webhook requests");
   }
 }

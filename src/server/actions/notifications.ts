@@ -17,6 +17,7 @@ import {
   type NotificationProvider,
 } from "@/lib/notifications/events";
 import { isValidWebhookUrl } from "@/lib/notifications/url";
+import { isValidEmailRecipient } from "@/lib/notifications/email";
 import {
   createNotificationConfig,
   deleteNotificationConfigForPage,
@@ -25,7 +26,10 @@ import {
   updateNotificationConfig,
   deleteNotificationConfig,
 } from "@/server/queries/notifications";
-import { deliverToWebhook } from "@/server/notifications/emit";
+import {
+  deliverToWebhook,
+  deliverEmailNotification,
+} from "@/server/notifications/emit";
 import {
   INSTANCE_EVENT_KINDS,
   serializeEventSubscription,
@@ -59,17 +63,36 @@ async function requireInstanceAdmin(
   return null;
 }
 
-const saveSchema = z.object({
-  /** Absent = instance-wide config (subscribers/admin/updates/digest). */
-  pageId: z.coerce.number().int().positive().optional(),
-  url: z
-    .string()
-    .max(2048)
-    .refine(isValidWebhookUrl, "Webhook URL must be a valid http(s) URL"),
-  provider: z.enum(["discord", "slack", "telegram", "ntfy", "generic"]),
-  enabled: z.enum(["true", "false"]),
-  /** Checked event kinds ride as repeated `event` fields. */
-});
+const saveSchema = z
+  .object({
+    /** Absent = instance-wide config (subscribers/admin/updates/digest). */
+    pageId: z.coerce.number().int().positive().optional(),
+    /** Webhook endpoint URL — or the RECIPIENT address for provider=email. */
+    url: z.string().max(2048),
+    provider: z.enum(["discord", "slack", "telegram", "ntfy", "generic", "email"]),
+    enabled: z.enum(["true", "false"]),
+    /** Checked event kinds ride as repeated `event` fields. */
+  })
+  .superRefine((val, ctx) => {
+    // Provider-aware URL validation (#130): email configs store the
+    // recipient address in the `url` column; every other provider keeps
+    // the http(s)-only webhook rule (SSRF boundary stays at this action).
+    if (val.provider === "email") {
+      if (!isValidEmailRecipient(val.url)) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ["url"],
+          message: "Recipient must be a valid email address",
+        });
+      }
+    } else if (!isValidWebhookUrl(val.url)) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["url"],
+        message: "Webhook URL must be a valid http(s) URL",
+      });
+    }
+  });
 
 /** Collect + validate the checked `event` checkboxes into a canonical CSV.
  * Page configs may subscribe to "milestones" and/or "form_submission";
@@ -174,22 +197,28 @@ export async function sendTestNotificationAction(
     : await getInstanceNotificationConfig();
   if (!config) return validationError("Save the webhook configuration first");
 
-  const outcome = await deliverToWebhook(
-    {
-      ...config,
-      provider: config.provider as NotificationProvider,
-    },
-    {
-      type: "test",
-      pageId: config.pageId,
-      pageTitle: "LinkBreeze",
-      slug: null,
-      metric: "clicks",
-      level: 0,
-      total: 0,
-      dedupeKey: testDedupeKey(config.id),
-    },
-  );
+  const testEvent = {
+    type: "test" as const,
+    pageId: config.pageId,
+    pageTitle: "LinkBreeze",
+    slug: null,
+    metric: "clicks" as const,
+    level: 0,
+    total: 0,
+    dedupeKey: testDedupeKey(config.id),
+  };
+  // #130: email configs deliver through the SMTP transport (same seam the
+  // emit pipeline uses); webhook configs keep the HTTP POST runner.
+  const outcome =
+    (config.provider as NotificationProvider) === "email"
+      ? await deliverEmailNotification(
+          { ...config, provider: config.provider as NotificationProvider },
+          testEvent,
+        )
+      : await deliverToWebhook(
+          { ...config, provider: config.provider as NotificationProvider },
+          testEvent,
+        );
 
   revalidatePath("/settings");
   const last = outcome.attempts[outcome.attempts.length - 1] ?? null;

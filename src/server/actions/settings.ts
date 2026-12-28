@@ -15,6 +15,7 @@ import {
   isAnalyticsProviderId,
   validateAnalyticsProviderConfig,
 } from "@/lib/analytics-providers";
+import { isValidEmailRecipient } from "@/lib/notifications/email";
 
 
 const settingsSchema = z.object({
@@ -161,5 +162,70 @@ export async function saveSessionLimitsAction(formData: FormData): Promise<Actio
   const { recordAudit } = await import("@/server/audit");
   await recordAudit("settings.updated", "sessionLifetime", { sessionIdleMinutes, sessionMaxHours });
   revalidatePath("/settings");
+  return { success: true };
+}
+
+// ─── Outbound email transport (#130) — settings KV ──────────────────────────
+
+const smtpSchema = z.object({
+  smtpHost: z.string().max(255).optional().default(""),
+  smtpPort: z.string().max(5).optional().default(""),
+  smtpUser: z.string().max(320).optional().default(""),
+  smtpPass: z.string().max(1024).optional().default(""),
+  smtpFrom: z.string().max(320).optional().default(""),
+});
+
+/**
+ * SMTP transport config for the Email (SMTP) notification provider (#130).
+ * Writes the settings KV (smtpHost/smtpPort/smtpUser/smtpPass/smtpFrom);
+ * the Webhooks page's SMTP card is the only caller. Instance-admin gated.
+ * Empty host+from clears the transport (email deliveries then report
+ * "SMTP is not configured"); a PARTIAL transport (host without a valid
+ * from, or from without a host) is rejected so a half-saved form can never
+ * look configured.
+ */
+export async function saveSmtpSettingsAction(formData: FormData): Promise<ActionResult> {
+  const blocked = demoGuard();
+  if (blocked) return blocked;
+  const denied = await requireInstanceAdmin();
+  if (denied) return denied;
+
+  const parsed = smtpSchema.safeParse({
+    smtpHost: formData.get("smtpHost"),
+    smtpPort: formData.get("smtpPort"),
+    smtpUser: formData.get("smtpUser"),
+    smtpPass: formData.get("smtpPass"),
+    smtpFrom: formData.get("smtpFrom"),
+  });
+  if (!parsed.success) {
+    return validationError(parsed.error.issues[0]?.message ?? "Invalid input");
+  }
+  const d = parsed.data;
+  const host = d.smtpHost.trim();
+  const from = d.smtpFrom.trim();
+  const portRaw = d.smtpPort.trim();
+
+  if (host !== "" && !isValidEmailRecipient(from)) {
+    return validationError("From address must be a valid email address");
+  }
+  if (host === "" && from !== "") {
+    return validationError("SMTP host is required when a from address is set");
+  }
+  if (portRaw !== "") {
+    const port = Number(portRaw);
+    if (!Number.isInteger(port) || port < 1 || port > 65535) {
+      return validationError("SMTP port must be a number between 1 and 65535");
+    }
+  }
+
+  // Presence-aware writes (same contract as updateSettings): the SMTP card
+  // submits all five fields together, but a future caller may send less.
+  if (formData.has("smtpHost")) await updateSettingQuery("smtpHost", host);
+  if (formData.has("smtpPort")) await updateSettingQuery("smtpPort", portRaw);
+  if (formData.has("smtpUser")) await updateSettingQuery("smtpUser", d.smtpUser.trim());
+  if (formData.has("smtpPass")) await updateSettingQuery("smtpPass", d.smtpPass);
+  if (formData.has("smtpFrom")) await updateSettingQuery("smtpFrom", from);
+
+  revalidatePath("/webhooks");
   return { success: true };
 }

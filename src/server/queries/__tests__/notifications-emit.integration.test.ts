@@ -15,10 +15,12 @@ import {
   emitPageMilestones,
   setEmitDeps,
 } from "@/server/notifications/emit";
-import { notificationConfigs, notificationDeliveries } from "@/db/schema";
-import { eq } from "drizzle-orm";
+import { notificationConfigs, notificationDeliveries, settings } from "@/db/schema";
+import { eq, inArray } from "drizzle-orm";
+import { SMTP_SETTING_KEYS } from "@/lib/notifications/email";
 import type { NotificationConfigLike, EmitDeps } from "@/server/notifications/emit";
 import type { NotificationEvent } from "@/lib/notifications/events";
+import type { SmtpTransportLike } from "@/lib/notifications/email";
 
 function seedConfig(overrides: Partial<typeof notificationConfigs.$inferInsert> = {}) {
   return db
@@ -358,5 +360,132 @@ describe("[integration] notification config queries", () => {
     const cfg = seedConfig({ pageId: page.id });
     db.delete(notificationConfigs).where(eq(notificationConfigs.id, cfg.id)).run();
     expect(db.select().from(notificationConfigs).all()).toHaveLength(0);
+  });
+});
+
+// ── #130: the email provider rides the same pipeline over SMTP ──
+
+function seedSetting(key: string, value: string): void {
+  db.insert(settings)
+    .values({ key, value })
+    .onConflictDoUpdate({ target: settings.key, set: { value } })
+    .run();
+}
+
+/** Clear the SMTP settings KV — settings are NOT cleared by afterEach. */
+function clearSmtpSettings(): void {
+  db.delete(settings)
+    .where(inArray(settings.key, [...SMTP_SETTING_KEYS]))
+    .run();
+}
+
+function transportFactory(
+  sendMail: (...args: unknown[]) => Promise<unknown>,
+  close: () => void,
+): SmtpTransportLike {
+  return { sendMail, close } as unknown as SmtpTransportLike;
+}
+
+describe("[integration] emitNotification email provider (#130)", () => {
+  it("delivers the milestone email through the injected transport and logs success", async () => {
+    const page = seedPage({ slug: "email-a" });
+    const link = seedLink({ pageId: page.id });
+    seedConfig({
+      pageId: page.id,
+      provider: "email",
+      url: "owner@example.com",
+      clicksThreshold: 2,
+      viewsThreshold: null,
+    });
+    seedSetting("smtpHost", "127.0.0.1");
+    seedSetting("smtpPort", "2525");
+    seedSetting("smtpFrom", "linkbreeze@example.com");
+
+    const sendMail = vi.fn(async () => ({}));
+    const close = vi.fn();
+    let seenSettings: { host: string; port: number; from: string } | null = null;
+    setEmitDeps({
+      createTransportImpl: (s) => {
+        seenSettings = { host: s.host, port: s.port, from: s.from };
+        return transportFactory(sendMail, close);
+      },
+    });
+
+    await recordClick(link.id, "v1", null); // below threshold
+    expect(sendMail).not.toHaveBeenCalled();
+
+    await recordClick(link.id, "v2", null); // crosses clicks threshold 2
+    expect(sendMail).toHaveBeenCalledTimes(1);
+    const mail = (sendMail.mock.calls[0] as unknown as [
+      { from: string; to: string; subject: string },
+    ])[0];
+    expect(mail.from).toBe("linkbreeze@example.com");
+    expect(mail.to).toBe("owner@example.com");
+    expect(mail.subject).toContain("LinkBreeze");
+    expect(seenSettings).toEqual({
+      host: "127.0.0.1",
+      port: 2525,
+      from: "linkbreeze@example.com",
+    });
+    expect(close).toHaveBeenCalled();
+
+    const rows = allDeliveries();
+    expect(rows).toHaveLength(1);
+    expect(rows[0].status).toBe("success");
+    expect(rows[0].provider).toBe("email");
+    expect(rows[0].httpStatus).toBeNull();
+    expect(rows[0].error).toBeNull();
+  });
+
+  it("logs a failed delivery when SMTP is not configured, without touching a transport", async () => {
+    clearSmtpSettings();
+    const page = seedPage({ slug: "email-b" });
+    const link = seedLink({ pageId: page.id });
+    seedConfig({
+      pageId: page.id,
+      provider: "email",
+      url: "owner@example.com",
+      clicksThreshold: 1,
+      viewsThreshold: null,
+    });
+    const sendMail = vi.fn(async () => ({}));
+    setEmitDeps({
+      createTransportImpl: () => transportFactory(sendMail, vi.fn()),
+    });
+
+    await recordClick(link.id, "v1", null);
+    expect(sendMail).not.toHaveBeenCalled();
+    const rows = allDeliveries();
+    expect(rows).toHaveLength(1);
+    expect(rows[0].status).toBe("failed");
+    expect(rows[0].error).toContain("SMTP is not configured");
+  });
+
+  it("logs a failed delivery when the transport rejects", async () => {
+    clearSmtpSettings();
+    const page = seedPage({ slug: "email-c" });
+    const link = seedLink({ pageId: page.id });
+    seedConfig({
+      pageId: page.id,
+      provider: "email",
+      url: "owner@example.com",
+      clicksThreshold: 1,
+      viewsThreshold: null,
+    });
+    seedSetting("smtpHost", "relay.lan");
+    seedSetting("smtpFrom", "linkbreeze@example.com");
+
+    const sendMail = vi.fn(async () => {
+      throw new Error("relay down");
+    });
+    setEmitDeps({
+      createTransportImpl: () => transportFactory(sendMail, vi.fn()),
+    });
+
+    await recordClick(link.id, "v1", null);
+    const rows = allDeliveries();
+    expect(rows).toHaveLength(1);
+    expect(rows[0].status).toBe("failed");
+    expect(rows[0].error).toContain("relay down");
   });
 });

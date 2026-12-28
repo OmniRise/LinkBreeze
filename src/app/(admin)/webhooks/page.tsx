@@ -1,6 +1,11 @@
 import { redirect } from "next/navigation";
 import { getSession } from "@/lib/auth";
-import { getAllPages, getDefaultPage } from "@/server/queries";
+import {
+  getAllPages,
+  getDefaultPage,
+  getCapabilitiesForUser,
+  getSettings,
+} from "@/server/queries";
 import {
   getInstanceNotificationConfig,
   getNotificationConfigByPage,
@@ -8,6 +13,7 @@ import {
 } from "@/server/queries/notifications";
 import { maybeEmitWeeklyDigest } from "@/server/notifications/instance-events";
 import { NotificationsCard } from "../settings/notifications-card";
+import { SmtpCard } from "../settings/smtp-card";
 import { getTranslations } from "next-intl/server";
 
 export const dynamic = "force-dynamic";
@@ -59,6 +65,21 @@ export default async function WebhooksPage({
   // Moved here together with the cards (settings loads no longer trigger it).
   maybeEmitWeeklyDigest();
 
+  // #130: the SMTP transport card is instance-admin only (it holds
+  // credentials; members already get rejected by the saving action).
+  const [{ caps }, allSettings] = await Promise.all([
+    getCapabilitiesForUser(session.userId),
+    getSettings(),
+  ]);
+  const canManageInstance = caps.manageInstance;
+  const smtpInitial = {
+    host: allSettings.smtpHost ?? "",
+    port: allSettings.smtpPort ?? "",
+    user: allSettings.smtpUser ?? "",
+    pass: allSettings.smtpPass ?? "",
+    from: allSettings.smtpFrom ?? "",
+  };
+
   const slug = activePage?.slug || "u";
 
   return (
@@ -71,6 +92,21 @@ export default async function WebhooksPage({
           {t("subtitle", { slug })}
         </p>
       </div>
+
+      {/* Email (SMTP) transport — #130, instance-admin only */}
+      {canManageInstance ? (
+        <section className="flex flex-col gap-3">
+          <div>
+            <h2 className="text-lg font-semibold tracking-tight">
+              {t("smtpSection")}
+            </h2>
+            <p className="text-sm text-muted-foreground">
+              {t("smtpSectionDesc")}
+            </p>
+          </div>
+          <SmtpCard initial={smtpInitial} />
+        </section>
+      ) : null}
 
       {/* Per-page milestone webhooks */}
       <section className="flex flex-col gap-3">
