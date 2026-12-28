@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **Nano (XNO) social platform** — a Nano icon can now sit in the social row next to PayPal, Cash App and Venmo. The value can be a bare Nano account (`nano_…`, or the legacy `xrb_…`), which renders as a `nano:<account>` payment link that Nano wallets open, or a full `nano:` payment URI with `amount`/`label`, kept exactly as typed. Pasting either is auto-detected as Nano; anything else on the Nano platform is treated like any other link. Icon from simple-icons (CC0). Verified by new unit tests (detection, look-alike strings, normalization), tsc and eslint.
+
 ### Changed
 
 - **Dependency updates (#155, #156, #161, #162)** — merged two Dependabot PRs: the #155 minor-and-patch group (linkpeek 3.2.1 → 3.6.7, lucide-react 1.87.0 → 1.90.0, motion 15.0.1 → 15.0.2, `next` + `eslint-config-next` 16.5.0 → 16.5.1, next-intl 4.16.3 → 4.17.2, passkit-generator 3.7.0 → 3.7.1, shadcn 4.24.0 → 4.24.1, `@playwright/test` + `playwright-core` 1.65.2 → 1.66.0, `@types/node` 26.6.11 → 26.6.12) and #156 raising transitive `semver` 6.3.1 → 6.3.2 (the v7 range-parsing performance backport, dev-tooling chain only). All CI build and Lighthouse jobs green, with no lockfile downgrades. The linkpeek jump carries the December security-review fixes for the link preview pipeline: content-type sniffing and body-chunk merging are now bounded, so a server dribbling out 1-byte chunks can no longer pin the event loop or balloon memory, malformed response status lines and headers fail closed instead of hanging the fetch, and a quadratic ReDoS in trailing-dot host stripping is gone. Two security singles followed: #161 bumped es-toolkit 1.50.0 → 1.54.0 and #162 bumped postcss-selector-parser 7.1.6 → 7.2.1, closing Dependabot alerts #89 and #91 (details under Security below), both with CI build and Lighthouse green and no lockfile downgrades.
