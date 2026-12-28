@@ -33,6 +33,7 @@ import { parseCtaConfig } from "@/lib/cta-config";
 import { normalizeSlug } from "@/lib/link-slug";
 import { PRESETS } from "@/lib/theme-presets";
 import { emitPageMilestones } from "@/server/notifications/emit";
+import { forwardNewSubscriber } from "@/server/capture-forward";
 import {
   emitSubscriberPing,
   maybeEmitWeeklyDigest,
@@ -2111,7 +2112,19 @@ export async function addSubscriber(
   // #13: opt-in subscriber ping — no-op unless an instance-wide webhook
   // config subscribes to it. Throw-safe and fire-and-forget by design.
   const inserted = rows[0];
-  if (inserted) void emitSubscriberPing(inserted.id, email);
+  if (inserted) {
+    void emitSubscriberPing(inserted.id, email);
+    // #12: capture forwarding — push the new subscription to the configured
+    // external provider (generic webhook / Listmonk). Fire-and-forget and
+    // never throws: the local row above is the source of truth and a down
+    // provider must not fail a public signup.
+    void forwardNewSubscriber({
+      email,
+      consentText: consentText ?? null,
+      consentAt: consentText ? consentAt : null,
+      source: source ?? null,
+    });
+  }
 }
 
 export async function getSubscriberCount(): Promise<number> {

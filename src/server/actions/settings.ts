@@ -16,6 +16,11 @@ import {
   validateAnalyticsProviderConfig,
 } from "@/lib/analytics-providers";
 import { isValidEmailRecipient } from "@/lib/notifications/email";
+import {
+  CaptureForwardConfigError,
+  validateCaptureForwardConfig,
+} from "@/lib/capture-forward";
+import { runCaptureForwardTest } from "@/server/capture-forward";
 
 
 const settingsSchema = z.object({
@@ -228,4 +233,88 @@ export async function saveSmtpSettingsAction(formData: FormData): Promise<Action
 
   revalidatePath("/webhooks");
   return { success: true };
+}
+
+// ─── Capture forwarding (#12) — settings KV ──────────────────────────────────
+
+const captureForwardSchema = z.object({
+  captureForwardProvider: z.enum(["", "webhook", "listmonk"]),
+  forwardUrl: z.string().max(2048).optional().default(""),
+  forwardUsername: z.string().max(320).optional().default(""),
+  forwardApiKey: z.string().max(500).optional().default(""),
+  forwardListIds: z.string().max(100).optional().default(""),
+});
+
+/**
+ * External subscriber-forwarding config (ROADMAP "Email capture v2"):
+ * forward new subscriptions through a generic webhook or the Listmonk API.
+ * Writes captureForwardProvider + captureForwardConfig (normalized JSON) to
+ * the settings KV. Empty provider clears both. Validation happens HERE so
+ * the stored config is always the normalized JSON and a half-saved form can
+ * never look configured. Instance-admin gated.
+ */
+export async function saveCaptureForwardAction(formData: FormData): Promise<ActionResult> {
+  const blocked = demoGuard();
+  if (blocked) return blocked;
+  const denied = await requireInstanceAdmin();
+  if (denied) return denied;
+
+  const parsed = captureForwardSchema.safeParse({
+    captureForwardProvider: formData.get("captureForwardProvider") || "",
+    forwardUrl: formData.get("forwardUrl") || "",
+    forwardUsername: formData.get("forwardUsername") || "",
+    forwardApiKey: formData.get("forwardApiKey") || "",
+    forwardListIds: formData.get("forwardListIds") || "",
+  });
+  if (!parsed.success) {
+    return validationError(parsed.error.issues[0]?.message ?? "Invalid input");
+  }
+  const d = parsed.data;
+  const provider = d.captureForwardProvider;
+
+  let configToStore = "";
+  if (provider !== "") {
+    try {
+      const validated = validateCaptureForwardConfig(provider, {
+        url: d.forwardUrl.trim(),
+        username: d.forwardUsername,
+        apiKey: d.forwardApiKey,
+        listIds: d.forwardListIds,
+      });
+      configToStore = JSON.stringify(validated);
+    } catch (err) {
+      return validationError(
+        err instanceof CaptureForwardConfigError
+          ? err.message
+          : "Invalid forwarding configuration",
+      );
+    }
+  }
+
+  if (formData.has("captureForwardProvider")) {
+    await updateSettingQuery("captureForwardProvider", provider);
+  }
+  if (formData.has("captureForwardProvider")) {
+    await updateSettingQuery("captureForwardConfig", configToStore);
+  }
+
+  revalidatePath("/settings");
+  return { success: true };
+}
+
+/**
+ * Send a test forward through the REAL saved provider config (same seam as
+ * production forwarding) with a synthetic subscriber. Inline outcome like
+ * the #13 test-send; writes nothing. The config must be saved first.
+ */
+export async function testCaptureForwardAction(): Promise<
+  ActionResult<{ detail: string | null }>
+> {
+  const blocked = demoGuard();
+  if (blocked) return blocked;
+  const denied = await requireInstanceAdmin();
+  if (denied) return denied;
+
+  const outcome = await runCaptureForwardTest();
+  return { success: true, detail: outcome.ok ? null : outcome.detail };
 }

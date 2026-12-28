@@ -39,6 +39,11 @@ import { UpdateStatusCard } from "./update-status-card";
 import { BackupsCard } from "./backups-card";
 import { GuardianCard } from "./guardian-card";
 import { SubscribersCard } from "./subscribers-card";
+import { CaptureForwardCard } from "./capture-forward-card";
+import {
+  parseCaptureForwardKv,
+  type ListmonkForwardConfig,
+} from "@/lib/capture-forward";
 import { MigrationWizard } from "@/components/admin/MigrationWizard";
 import { SettingsTabs } from "./settings-tabs";
 import { AboutCard } from "./about-card";
@@ -78,7 +83,7 @@ export default async function SettingsPage({
     activePage = defaultPage ?? allPages[0];
   }
 
-  const [themes, active, updateCheckEnabled, retentionDays, subscribeFormId, subscribers, searchEngineHidden, abAutoPromote, analyticsDefaultProvider, analyticsDefaultConfig] = await Promise.all([
+  const [themes, active, updateCheckEnabled, retentionDays, subscribeFormId, subscribers, searchEngineHidden, abAutoPromote, analyticsDefaultProvider, analyticsDefaultConfig, captureForwardProviderRaw, captureForwardConfigRaw] = await Promise.all([
     getAllThemes(),
     getActiveTheme(),
     isUpdateCheckEnabled(),
@@ -98,6 +103,9 @@ export default async function SettingsPage({
     // Structured analytics (v1.7): instance-wide default provider.
     getSetting("analyticsDefaultProvider"),
     getSetting("analyticsDefaultConfig"),
+    // Capture forwarding (#12): external provider + normalized JSON config.
+    getSetting("captureForwardProvider"),
+    getSetting("captureForwardConfig"),
   ]);
 
   const slug = activePage?.slug || "u";
@@ -114,6 +122,28 @@ export default async function SettingsPage({
   const canManageInstance = session
     ? (await getCapabilitiesForUser(session.userId)).caps.manageInstance
     : false;
+
+  // Capture forwarding (#12): pre-parse the stored KV pair into the card's
+  // form fields (null config = unconfigured; invalid KV fails closed and
+  // the card just shows empty fields).
+  const captureForwardKv = parseCaptureForwardKv(
+    captureForwardProviderRaw,
+    captureForwardConfigRaw,
+  );
+  const captureForwardListmonk =
+    captureForwardKv?.provider === "listmonk"
+      ? (captureForwardKv.config as ListmonkForwardConfig)
+      : null;
+  const captureForwardInitial = {
+    provider: captureForwardKv?.provider ?? "",
+    url:
+      captureForwardKv?.config && "url" in captureForwardKv.config
+        ? captureForwardKv.config.url
+        : "",
+    username: captureForwardListmonk?.username ?? "",
+    apiKey: captureForwardListmonk?.apiKey ?? "",
+    listIds: captureForwardListmonk ? captureForwardListmonk.listIds.join(",") : "",
+  };
 
   // API key card (Security tab): NEVER ship the hash to the client — only
   // display metadata (prefix, timestamps, rotation-grace window). Grace
@@ -328,6 +358,10 @@ export default async function SettingsPage({
                 subscribers={subscribers}
                 emailCaptureEnabled={activePage?.emailCapture ?? false}
               />
+              {/* #12 capture forwarding — instance-level external-provider config */}
+              {canManageInstance && (
+                <CaptureForwardCard initial={captureForwardInitial} />
+              )}
               <DataManager
                 retentionDays={String(retentionDays)}
                 updateCheckEnabled={updateCheckEnabled}

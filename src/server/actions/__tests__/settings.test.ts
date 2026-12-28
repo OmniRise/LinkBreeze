@@ -11,6 +11,16 @@ const mocks = vi.hoisted(() => ({
 vi.mock("next/cache", () => ({ revalidatePath: mocks.revalidatePath }));
 vi.mock("@/lib/auth", () => ({ getSession: mocks.getSession }));
 vi.mock("@/lib/demo", () => ({ demoBlock: mocks.demoBlock }));
+// #12: settings.ts imports the capture-forward server wrapper (which reads
+// @/db) — mock it so this unit file never loads a real DB connection.
+vi.mock("@/server/capture-forward", () => ({
+  runCaptureForwardTest: vi.fn(async () => ({ ok: true, detail: null })),
+  forwardNewSubscriber: vi.fn(async () => undefined),
+  readCaptureForwardKv: vi.fn(async () => null),
+  setCaptureForwardDeps: vi.fn(),
+  CAPTURE_FORWARD_PROVIDER_KEY: "captureForwardProvider",
+  CAPTURE_FORWARD_CONFIG_KEY: "captureForwardConfig",
+}));
 vi.mock("@/server/queries", () => ({
   // #124 2B: capability gate (access.ts) resolves the session's role ROW.
   getCapabilitiesForUser: vi.fn(async (): Promise<{ roleText: string; caps: { pagesLimit: number | null; visibility: string; manageAccounts: boolean; manageInstance: boolean } }> => ({
