@@ -2,6 +2,7 @@ import path from "node:path";
 import fs from "node:fs/promises";
 import crypto from "node:crypto";
 import { UPLOADS_DIR, ensureUploadsDir } from "@/lib/uploads";
+import { assertPublicHost } from "@/lib/public-host";
 
 /**
  * Multi-strategy favicon fetcher.
@@ -22,6 +23,12 @@ import { UPLOADS_DIR, ensureUploadsDir } from "@/lib/uploads";
  * never re-fetch the same domain. No third-party domain is ever contacted
  * by the visitor's browser — the fetch happens server-side at link creation
  * time, and the cached file is served from /api/uploads/.
+ *
+ * SSRF guard (reported by @ucsurf; same CD-2 rule as the OG fetcher):
+ * every request runs through guardedFetch, which allows only http/https,
+ * resolves each host and refuses non-public addresses (assertPublicHost),
+ * and follows redirects MANUALLY so every hop gets the same check before
+ * the next request is issued.
  */
 
 const FETCH_TIMEOUT_MS = 10_000;
@@ -194,45 +201,115 @@ function armFetchTimeout(controller: AbortController, deadline: number): ReturnT
   return setTimeout(() => controller.abort(), Math.min(FETCH_TIMEOUT_MS, Math.max(0, remaining)));
 }
 
+// ─── Shared: SSRF-guarded fetch ─────────────────────────────────────────
+
+/** Redirect budget for every guarded fetch (mirrors the OG fetcher). */
+const MAX_REDIRECTS = 3;
+
+interface GuardedResponse {
+  res: Response;
+  /**
+   * Abort timer for the FINAL response, still armed while the caller reads
+   * the body — the caller clears it in a `finally` (same contract as when
+   * each fetch site armed its own timer).
+   */
+  timeout: ReturnType<typeof setTimeout>;
+}
+
+/**
+ * Fetch a URL with the CD-2 SSRF guard: http(s) only, the host of every
+ * URL resolved and refused when it maps to a non-public address, and
+ * redirects followed MANUALLY so each hop gets that same check before the
+ * next request goes out — `redirect: "follow"` would hand the fetcher to
+ * whatever the target's Location header names, unchecked. Unresolvable
+ * hostnames pass through (assertPublicHost contract): the fetch fails on
+ * its own lookup, so there is nothing to guard.
+ *
+ * Returns the final (non-redirect) response with its abort timer still
+ * armed for the body read, or null when a hop is refused, the scheme is
+ * not http/https, the redirect budget is exhausted, or the fetch fails.
+ */
+async function guardedFetch(
+  url: string,
+  deadline: number,
+  init?: RequestInit,
+): Promise<GuardedResponse | null> {
+  let target = url;
+  for (let hop = 0; hop <= MAX_REDIRECTS; hop++) {
+    if (Date.now() >= deadline) return null;
+
+    try {
+      const parsed = new URL(target);
+      if (parsed.protocol !== "http:" && parsed.protocol !== "https:") return null;
+      await assertPublicHost(parsed.hostname);
+    } catch {
+      return null;
+    }
+
+    const controller = new AbortController();
+    const timeout = armFetchTimeout(controller, deadline);
+    let res: Response;
+    try {
+      res = await fetch(target, { ...init, signal: controller.signal, redirect: "manual" });
+    } catch {
+      clearTimeout(timeout);
+      return null;
+    }
+
+    const location = res.headers.get("location");
+    if (res.status < 300 || res.status >= 400 || !location) {
+      return { res, timeout };
+    }
+
+    // Redirect hop: the body is never read — release it, then re-check
+    // the target before the next request is issued.
+    clearTimeout(timeout);
+    res.body?.cancel().catch(() => {});
+    try {
+      target = new URL(location, target).href;
+    } catch {
+      return null;
+    }
+  }
+  return null; // redirect budget exhausted
+}
+
 async function tryHtmlHeadLinks(url: string, deadline: number): Promise<CandidateResult | null> {
-  const controller = new AbortController();
-  // The timeout stays armed until the body read finishes (cleared in the
-  // finally below): a server that sends headers promptly then stalls the
-  // body mid-stream is aborted instead of hanging the link save forever.
-  const timeout = armFetchTimeout(controller, deadline);
   try {
-    const res = await fetch(url, {
-      signal: controller.signal,
-      redirect: "follow",
+    const guarded = await guardedFetch(url, deadline, {
       headers: {
         "User-Agent": "LinkBreeze/1.0 (link preview fetcher)",
         Accept: "text/html",
       },
     });
+    if (!guarded) return null;
+    const { res, timeout } = guarded;
+    try {
+      if (!res.ok) return null;
+      const contentType = res.headers.get("content-type") || "";
+      if (!contentType.includes("text/html")) return null;
 
-    if (!res.ok) return null;
-    const contentType = res.headers.get("content-type") || "";
-    if (!contentType.includes("text/html")) return null;
+      // Read up to 256KB (enough for <head>) — enforced, not assumed.
+      const body = await readBodyWithCap(res, 256 * 1024);
+      if (!body) return null;
+      const text = body.toString("utf8");
 
-    // Read up to 256KB (enough for <head>) — enforced, not assumed.
-    const body = await readBodyWithCap(res, 256 * 1024);
-    if (!body) return null;
-    const text = body.toString("utf8");
+      // Find all <link rel="icon"> / shortcut icon / apple-touch-icon hrefs.
+      const hrefs = extractIconHrefs(text, url);
+      if (hrefs.length === 0) return null;
 
-    // Find all <link rel="icon"> / shortcut icon / apple-touch-icon hrefs.
-    const hrefs = extractIconHrefs(text, url);
-    if (hrefs.length === 0) return null;
-
-    // Try each href until one returns a valid image.
-    for (const href of hrefs) {
-      if (Date.now() >= deadline) return null;
-      const img = await fetchImage(href, deadline);
-      if (img && img.buffer.length >= 100) return img;
+      // Try each href until one returns a valid image.
+      for (const href of hrefs) {
+        if (Date.now() >= deadline) return null;
+        const img = await fetchImage(href, deadline);
+        if (img && img.buffer.length >= 100) return img;
+      }
+    } finally {
+      // The timeout stays armed until the body read finishes.
+      clearTimeout(timeout);
     }
   } catch {
     // Network error, timeout — fall through to next strategy.
-  } finally {
-    clearTimeout(timeout);
   }
   return null;
 }
@@ -298,30 +375,28 @@ async function tryDuckDuckGo(domain: string, deadline: number): Promise<Candidat
 // ─── Shared: fetch + validate an image URL ──────────────────────────────
 
 async function fetchImage(imageUrl: string, deadline: number): Promise<CandidateResult | null> {
-  const controller = new AbortController();
-  // Timeout stays armed through the body read — see tryHtmlHeadLinks.
-  const timeout = armFetchTimeout(controller, deadline);
   try {
-    const res = await fetch(imageUrl, {
-      signal: controller.signal,
-      redirect: "follow",
-    });
+    const guarded = await guardedFetch(imageUrl, deadline);
+    if (!guarded) return null;
+    const { res, timeout } = guarded;
+    try {
+      if (!res.ok) return null;
 
-    if (!res.ok) return null;
+      const contentType = (res.headers.get("content-type") || "").toLowerCase();
+      const buffer = await readBodyWithCap(res, 1024 * 1024);
+      if (!buffer || buffer.length === 0) return null;
 
-    const contentType = (res.headers.get("content-type") || "").toLowerCase();
-    const buffer = await readBodyWithCap(res, 1024 * 1024);
-    if (!buffer || buffer.length === 0) return null;
+      // Determine extension from content type or magic bytes.
+      const ext = detectExt(contentType, buffer);
+      if (!ext) return null;
 
-    // Determine extension from content type or magic bytes.
-    const ext = detectExt(contentType, buffer);
-    if (!ext) return null;
-
-    return { buffer, ext };
+      return { buffer, ext };
+    } finally {
+      // The timeout stays armed until the body read finishes.
+      clearTimeout(timeout);
+    }
   } catch {
     return null;
-  } finally {
-    clearTimeout(timeout);
   }
 }
 

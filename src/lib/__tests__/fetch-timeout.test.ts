@@ -15,7 +15,18 @@ import path from "node:path";
  * AbortSignal fires (mimicking real fetch semantics) and use fake timers:
  * with the bug present the reader never resolves and the test times out;
  * with the fix the abort lands and the chain unwinds to a clean null.
+ *
+ * The SSRF guard resolves every host with node:dns/promises before fetching;
+ * real lookups never complete under fake timers (their libuv completion needs
+ * an event-loop turn the fake clock doesn't yield), so dns is mocked to the
+ * guard's unresolvable-pass-through shape: zero addresses.
  */
+
+vi.mock("node:dns/promises", async (importOriginal) => {
+  const real = await importOriginal<typeof import("node:dns/promises")>();
+  const mocked = { ...real, lookup: vi.fn(async () => []) };
+  return { ...mocked, default: mocked as unknown as typeof real };
+});
 
 /** A 200 with headers-ready-then-silence: the body never emits a byte, and
  * errors only when `signal` aborts — exactly how a real fetch behaves. */

@@ -1,10 +1,9 @@
 import path from "node:path";
 import fs from "node:fs/promises";
 import crypto from "node:crypto";
-import dns from "node:dns/promises";
 import { preview, validateUrl } from "linkpeek";
 import { UPLOADS_DIR, ensureUploadsDir } from "@/lib/uploads";
-import { isForbiddenIp } from "@/lib/private-ip";
+import { assertPublicHost } from "@/lib/public-host";
 import { extractDomain } from "@/lib/favicon";
 
 const FETCH_TIMEOUT_MS = 10_000;
@@ -20,32 +19,6 @@ export interface OgData {
 }
 
 const EMPTY: OgData = { title: null, description: null, imageUrl: null, siteName: null };
-
-/**
- * Resolve a hostname and refuse any address that is not publicly routable
- * (security audit CD-2). linkpeek's built-in guard filters hostnames by
- * STRING only unless this resolver is supplied — a DNS name pointing at
- * 169.254.169.254 or an RFC 1918 address would otherwise sail through and
- * get fetched. linkpeek re-checks the RESOLVED addresses (and pins them for
- * the connect), so resolution-time rebinding is covered too.
- *
- * A hostname that does not RESOLVE here is passed through: the fetch itself
- * fails on the same lookup, so there is nothing to guard. The forbidden
- * signal is a successful resolution to a private address.
- */
-async function assertPublicHost(hostname: string): Promise<string[]> {
-  let addrs: { address: string; family: number }[];
-  try {
-    addrs = await dns.lookup(hostname, { all: true, verbatim: true });
-  } catch {
-    return []; // unresolvable — fetch will fail identically on its own
-  }
-  if (addrs.length === 0) return [];
-  for (const { address } of addrs) {
-    if (isForbiddenIp(address)) throw new Error(`forbidden address ${address}`);
-  }
-  return addrs.map((a) => a.address);
-}
 
 /**
  * Fetch Open Graph metadata for a URL.
