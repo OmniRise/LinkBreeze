@@ -8,6 +8,7 @@ import {
   Database,
   Plug,
   Info,
+  User,
   type LucideIcon,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -20,6 +21,9 @@ interface Tab {
 }
 
 const TABS: Tab[] = [
+  // #124: members get a "My page" tab (their page-scoped cards); admins
+  // filter it out via `allowed`, so it never renders for them.
+  { id: "mypage", label: "My page", icon: User },
   { id: "general", label: "General", icon: Settings },
   { id: "integration", label: "Integration", icon: Plug },
   { id: "appearance", label: "Appearance", icon: Palette },

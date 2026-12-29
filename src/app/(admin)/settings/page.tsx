@@ -1,10 +1,10 @@
 import { parseVCardExtra } from "@/lib/vcard-extra";
 import { QrCode } from "lucide-react";
 import { createHash } from "node:crypto";
+import { redirect } from "next/navigation";
 import { AB_AUTO_PROMOTE_SETTING } from "@/lib/ab-test";
 import {
   getAllPages,
-  getDefaultPage,
   getAllThemes,
   getActiveTheme,
   getAnalyticsRetentionDays,
@@ -13,6 +13,7 @@ import {
   getActiveLinks,
   getOidcSettingsRaw,
   getCapabilitiesForUser,
+  getUserById,
   listRoles,
 } from "@/server/queries";
 import { isUpdateCheckEnabled, getUpdateStatus } from "@/lib/update-check";
@@ -20,7 +21,7 @@ import { maybeRunScheduledBackup, getBackupOverview } from "@/server/backup-sche
 import { formatTimeOfDay } from "@/lib/backup-schedule";
 import { parseQrStyle } from "@/lib/qr-style";
 import { getSession } from "@/lib/auth";
-import { getUserById } from "@/server/queries";
+import { resolveVisiblePage } from "@/lib/ownership";
 import { getApiKeyRecord } from "@/server/api-keys";
 import { getApiUsage } from "@/lib/api-usage";
 import { QrCard } from "./qr-card";
@@ -57,21 +58,24 @@ export default async function SettingsPage({
 }) {
   const { page: pageParam } = await searchParams;
   const session = await getSession();
-  const currentUser = session ? await getUserById(session.userId) : null;
+  if (!session) redirect("/login");
+  const currentUser = await getUserById(session.userId);
+  const { caps } = await getCapabilitiesForUser(session.userId);
+  const canManageInstance = caps.manageInstance;
   async function getTotpEnabled(): Promise<boolean> {
     return Boolean(currentUser?.totpEnabled);
   }
 
-  const [allPages, defaultPage] = await Promise.all([
-    getAllPages(),
-    getDefaultPage(),
-  ]);
-  let activePage;
-  if (pageParam) {
-    activePage = allPages.find((p) => p.id === Number(pageParam));
-  }
+  // #124: resolve the active page ONLY within the actor's visible pages —
+  // a member passing another user's page id falls back to their own page
+  // instead of editing that user's page-scoped settings.
+  const allPages = await getAllPages();
+  let activePage = resolveVisiblePage(allPages, caps, session.userId, pageParam);
   if (!activePage) {
-    activePage = defaultPage ?? allPages[0];
+    // Members without a page still get /settings (Security + About); the
+    // "My page" tab content below is rendered only when a page exists.
+    // Admins keep the legacy fallback to the first page.
+    activePage = canManageInstance ? allPages[0] : undefined;
   }
 
   const [themes, active, updateCheckEnabled, retentionDays, consentText, subscribers, searchEngineHidden, abAutoPromote] = await Promise.all([
@@ -97,9 +101,6 @@ export default async function SettingsPage({
     getSetting("sessionMaxHours"),
   ]);
   const roleRows = await listRoles();
-  const canManageInstance = session
-    ? (await getCapabilitiesForUser(session.userId)).caps.manageInstance
-    : false;
 
   // API key card (Security tab): NEVER ship the hash to the client — only
   // display metadata (prefix, timestamps, rotation-grace window). Grace
@@ -155,6 +156,85 @@ export default async function SettingsPage({
     ),
   );
 
+  // ── Shared page-scoped cards (#124) ──────────────────────────────────────
+  // One definition for the admin tabs AND the member "My page" tab, so the
+  // two surfaces can't drift. Instance-scoped fields (search-engine
+  // visibility, analytics script, consent text, custom CSS, wallet) are
+  // toggled off for members — the updatePageAction hard gate remains the
+  // real enforcement; this only stops members staring at forbidden inputs.
+
+  const pageGeneralCards = (showSearchVisibility: boolean) => (
+    <GeneralTab
+      pageId={activePage?.id}
+      slug={slug}
+      title={activePage?.seoTitle || ""}
+      description={activePage?.seoDescription || ""}
+      footerText={activePage?.footerText || ""}
+      privacyPolicy={activePage?.privacyPolicy || ""}
+      searchEngineHidden={searchEngineHidden === "true"}
+      socialProofMode={activePage?.socialProofMode || "off"}
+      socialProofPlacement={activePage?.socialProofPlacement || "header"}
+      socialProofMin={activePage?.socialProofMin ?? 100}
+      vcard={{
+        organization: activePage?.vcardOrganization || "",
+        jobTitle: activePage?.vcardJobTitle || "",
+        email: activePage?.vcardEmail || "",
+        phone: activePage?.vcardPhone || "",
+        address: activePage?.vcardAddress || "",
+      }}
+      vcardExtra={parseVCardExtra(activePage?.vcardExtra ?? null)}
+      showSearchVisibility={showSearchVisibility}
+    />
+  );
+
+  const pageIntegrationToggles = (showInstanceFields: boolean) => (
+    <IntegrationTab
+      pageId={activePage?.id}
+      slug={slug}
+      analyticsScript={activePage?.analyticsScript || ""}
+      consentText={consentText}
+      emailCapture={activePage?.emailCapture ?? false}
+      shareEnabled={activePage?.shareEnabled ?? false}
+      showInstanceFields={showInstanceFields}
+    />
+  );
+
+  const pageOgCard = activePage ? (
+    <OgImageCard
+      pageId={activePage.id}
+      slug={slug}
+      initialMode={activePage.ogImageMode ?? null}
+      initialUrl={activePage.ogImageUrl ?? null}
+      initialFit={activePage.ogImageFit ?? null}
+      initialPosX={activePage.ogImagePosX ?? null}
+      initialPosY={activePage.ogImagePosY ?? null}
+      initialZoom={activePage.ogImageZoom ?? null}
+      previewVersion={ogPreviewVersion}
+    />
+  ) : null;
+
+  const qrSection = (
+    <Card>
+      <CardHeader>
+        <CardTitle className="flex items-center gap-2">
+          <QrCode className="size-5" />{t("qrTitle")}</CardTitle>
+        <CardDescription>
+          {t("qrCardDesc", { slug })}
+        </CardDescription>
+      </CardHeader>
+      <CardContent>
+        <QrCard
+          pageId={activePage?.id}
+          slug={slug}
+          initialStyle={parseQrStyle(activePage?.qrSettings)}
+          avatarAvailable={Boolean(activePage?.avatarUrl)}
+          faviconAvailable={Boolean(activePage?.faviconUrl)}
+          themePresets={qrThemePresets}
+        />
+      </CardContent>
+    </Card>
+  );
+
   return (
     <div className="mx-auto flex w-full max-w-2xl flex-col gap-6">
       <div>
@@ -167,41 +247,34 @@ export default async function SettingsPage({
       </div>
 
       <SettingsTabs
-        allowed={canManageInstance ? undefined : ["security", "about"]}
+        allowed={
+          canManageInstance
+            ? ["general", "integration", "appearance", "security", "data", "about"]
+            : // #124: members manage their own page + their account security;
+              // instance-wide tabs stay admin-only.
+              ["mypage", "security", "about"]
+        }
         tabs={{
-          general: (
-            <GeneralTab
-              pageId={activePage?.id}
-              slug={slug}
-              title={activePage?.seoTitle || ""}
-              description={activePage?.seoDescription || ""}
-              footerText={activePage?.footerText || ""}
-              privacyPolicy={activePage?.privacyPolicy || ""}
-              searchEngineHidden={searchEngineHidden === "true"}
-              socialProofMode={activePage?.socialProofMode || "off"}
-              socialProofPlacement={activePage?.socialProofPlacement || "header"}
-              socialProofMin={activePage?.socialProofMin ?? 100}
-              vcard={{
-                organization: activePage?.vcardOrganization || "",
-                jobTitle: activePage?.vcardJobTitle || "",
-                email: activePage?.vcardEmail || "",
-                phone: activePage?.vcardPhone || "",
-                address: activePage?.vcardAddress || "",
-              }}
-              vcardExtra={parseVCardExtra(activePage?.vcardExtra ?? null)}
-            />
+          mypage: (
+            /* #124: the member "My page" tab — only the page-scoped cards
+               (SEO/footer/privacy/vCard, social proof, email capture, share
+               block, OG image, QR). Instance-scoped fields stay admin-only.
+               Rendered only when the member actually owns a page; the tab
+               disappears otherwise (Security/About remain). */
+            activePage ? (
+              <div className="flex flex-col gap-4">
+                {pageGeneralCards(false)}
+                {pageIntegrationToggles(false)}
+                {pageOgCard}
+                {qrSection}
+              </div>
+            ) : null
           ),
+          general: pageGeneralCards(true),
           integration: (
             <div className="flex flex-col gap-4">
               <WalletStatusCard />
-              <IntegrationTab
-                pageId={activePage?.id}
-                slug={slug}
-                analyticsScript={activePage?.analyticsScript || ""}
-                consentText={consentText}
-                emailCapture={activePage?.emailCapture ?? false}
-                shareEnabled={activePage?.shareEnabled ?? false}
-              />
+              {pageIntegrationToggles(true)}
             </div>
           ),
           appearance: (
@@ -215,39 +288,9 @@ export default async function SettingsPage({
                 activeThemeId={activePage?.themeId ?? active?.id ?? null}
               />
               {/* Social preview (OG) image — lives in the appearance tab */}
-              {activePage ? (
-                <OgImageCard
-                  pageId={activePage.id}
-                  slug={slug}
-                  initialMode={activePage.ogImageMode ?? null}
-                  initialUrl={activePage.ogImageUrl ?? null}
-                  initialFit={activePage.ogImageFit ?? null}
-                  initialPosX={activePage.ogImagePosX ?? null}
-                  initialPosY={activePage.ogImagePosY ?? null}
-                  initialZoom={activePage.ogImageZoom ?? null}
-                  previewVersion={ogPreviewVersion}
-                />
-              ) : null}
+              {pageOgCard}
               {/* QR Code customizer in appearance tab */}
-              <Card>
-                <CardHeader>
-                  <CardTitle className="flex items-center gap-2">
-                    <QrCode className="size-5" />{t("qrTitle")}</CardTitle>
-                  <CardDescription>
-                    {t("qrCardDesc", { slug })}
-                  </CardDescription>
-                </CardHeader>
-                <CardContent>
-                  <QrCard
-                    pageId={activePage?.id}
-                    slug={slug}
-                    initialStyle={parseQrStyle(activePage?.qrSettings)}
-                    avatarAvailable={Boolean(activePage?.avatarUrl)}
-                    faviconAvailable={Boolean(activePage?.faviconUrl)}
-                    themePresets={qrThemePresets}
-                  />
-                </CardContent>
-              </Card>
+              {qrSection}
               {/* Custom CSS — own container, bottom of the tab */}
               <CustomCssCard
                 pageId={activePage?.id}
@@ -318,10 +361,14 @@ export default async function SettingsPage({
           about: (
             <div className="flex flex-col gap-4">
               <AboutCard latestVersion={updateStatus.latestVersion} />
-              <UpdateStatusCard
-                initial={updateStatus}
-                checksEnabled={updateCheckEnabled}
-              />
+              {/* #124: the refresh check action is instance-admin-only —
+                  members would get a 403 from the button, so hide the card. */}
+              {canManageInstance && (
+                <UpdateStatusCard
+                  initial={updateStatus}
+                  checksEnabled={updateCheckEnabled}
+                />
+              )}
             </div>
           ),
         }}

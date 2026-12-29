@@ -121,6 +121,9 @@ interface GeneralTabProps {
   };
   /** vCard 2.2 ordered layout (parsed server-side; null = none). */
   vcardExtra?: { layout: Array<Record<string, unknown>> } | null;
+  /** #124: search-engine visibility is an instance-wide setting — hide the
+   *  card for members (the member "My page" tab omits it). */
+  showSearchVisibility?: boolean;
 }
 
 export function GeneralTab({
@@ -136,6 +139,7 @@ export function GeneralTab({
   socialProofMin = 100,
   vcard,
   vcardExtra,
+  showSearchVisibility = true,
 }: GeneralTabProps) {
   const t = useTranslations("settings.general");
   const startTransition = (fn: () => Promise<void>) => void fn();
@@ -276,7 +280,7 @@ export function GeneralTab({
     </Card>
     {pageId ? <SocialProofCard pageId={pageId} mode={socialProofMode} placement={socialProofPlacement} min={socialProofMin} /> : null}
     {pageId ? <ContactCardCard pageId={pageId} values={vcard} layout={vcardExtra?.layout ?? null} /> : null}
-    <SearchVisibilityCard initialHidden={searchEngineHidden} slug={slug} />
+    {showSearchVisibility ? <SearchVisibilityCard initialHidden={searchEngineHidden} slug={slug} /> : null}
     <LanguageCard />
     </div>
   );
@@ -499,6 +503,10 @@ interface IntegrationTabProps {
   consentText: string | null;
   emailCapture: boolean;
   shareEnabled: boolean;
+  /** #124: analytics script + consent text are instance-scoped fields —
+   *  hide them for members (the member "My page" tab omits them; the
+   *  updatePageAction hard-gate stays the real enforcement). */
+  showInstanceFields?: boolean;
 }
 
 export function IntegrationTab({
@@ -508,6 +516,7 @@ export function IntegrationTab({
   consentText,
   emailCapture,
   shareEnabled,
+  showInstanceFields = true,
 }: IntegrationTabProps) {
   const t = useTranslations("settings.integration");
   const tInt = t;
@@ -574,22 +583,24 @@ export function IntegrationTab({
             <input type="hidden" name="slug" value={slug} />
           )}
 
-          <FormField
-            label={t("analyticsScript")}
-            htmlFor="analyticsScript"
-            hint={tInt.rich("analyticsHintRich", { code: (chunk) => <code>{chunk}</code> })}
-          >
-            <textarea
-              id="analyticsScript"
-              name="analyticsScript"
-              defaultValue={analyticsScript || ""}
-              maxLength={2000}
-              placeholder={'<script defer data-domain="example.com" src="https://plausible.io/js/script.js"></script>'}
-              onChange={() => schedule()}
-              className="min-h-[80px] w-full rounded-lg border border-input bg-transparent px-2.5 py-2 font-mono text-sm transition-colors outline-none placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 md:text-sm dark:bg-input/30"
-              spellCheck={false}
-            />
-          </FormField>
+          {showInstanceFields ? (
+            <FormField
+              label={t("analyticsScript")}
+              htmlFor="analyticsScript"
+              hint={tInt.rich("analyticsHintRich", { code: (chunk) => <code>{chunk}</code> })}
+            >
+              <textarea
+                id="analyticsScript"
+                name="analyticsScript"
+                defaultValue={analyticsScript || ""}
+                maxLength={2000}
+                placeholder={'<script defer data-domain="example.com" src="https://plausible.io/js/script.js"></script>'}
+                onChange={() => schedule()}
+                className="min-h-[80px] w-full rounded-lg border border-input bg-transparent px-2.5 py-2 font-mono text-sm transition-colors outline-none placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 md:text-sm dark:bg-input/30"
+                spellCheck={false}
+              />
+            </FormField>
+          ) : null}
 
           <FormField
             label={t("emailCapture")}
@@ -607,7 +618,7 @@ export function IntegrationTab({
             </label>
           </FormField>
 
-          {emailEnabled ? (
+          {showInstanceFields && emailEnabled ? (
           <FormField
             label={t("consentText")}
             htmlFor="consentText"

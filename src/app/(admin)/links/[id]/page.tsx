@@ -2,13 +2,17 @@ import Link from "next/link";
 import { getTranslations } from "next-intl/server";
 import { getLocale } from "@/i18n/server";
 import { formatNumber } from "@/i18n/format";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { ArrowLeft, MousePointerClick } from "lucide-react";
 import {
   getAnalyticsRetentionDays,
+  getCapabilitiesForUser,
   getLinkStats,
+  getPageById,
   type AnalyticsRange,
 } from "@/server/queries";
+import { getSession } from "@/lib/auth";
+import { canEditPage } from "@/lib/ownership";
 import {
   Card,
   CardContent,
@@ -44,12 +48,22 @@ export default async function LinkDetailPage({
   const linkId = Number(idParam);
   if (!Number.isFinite(linkId)) notFound();
 
+  // #124: the detail view (click stats + A/B config) is page-scoped data.
+  // Resolve the link's page and require the actor may EDIT it — a member
+  // can only open stats for links on their own page; notFound (not a
+  // redirect) so ownership is never leaked either way.
+  const session = await getSession();
+  if (!session) redirect("/login");
+  const { caps } = await getCapabilitiesForUser(session.userId);
+
   const range = parseRange(rangeParam);
   const [stats, retentionDays] = await Promise.all([
     getLinkStats(linkId, range),
     getAnalyticsRetentionDays(),
   ]);
   if (!stats) notFound();
+  const linkPage = await getPageById(stats.link.pageId);
+  if (!canEditPage(caps, session, linkPage)) notFound();
 
   const { link, totalClicks, clicksPerDay, topReferrers, variants, ctaClicks, directClicks } = stats;
   // #81: per-variant breakdown card — only when the link carries a valid

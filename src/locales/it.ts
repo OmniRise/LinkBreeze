@@ -1,7 +1,7 @@
 /**
  * Italiano — locale admin UI.
  *
- * lastSyncedHash: 1c5b56f9b2ba ← rigenerato da `npm run i18n:check -- --update`
+ * lastSyncedHash: 1060eb642514 ← rigenerato da `npm run i18n:check -- --update`
  * (mismatch = source inglese modificato, risincronizzare questo file)
  */
 import type { Messages } from "./en";
@@ -52,6 +52,7 @@ const it: Messages = {
     theme: "Tema",
     settings: "Impostazioni",
     profile: "Profilo",
+    myPage: "La mia pagina",
     domains: "Domini",
     primary: "Primario",
     accounts: "Account",
@@ -61,6 +62,7 @@ const it: Messages = {
   shell: {
     signedInAs: "Accesso effettuato come <b>{name}</b>",
     signOut: "Esci",
+    viewMyPage: "Apri la mia pagina",
     pagesSection: "Pagine",
     visitSite: "Visita linkbreeze.omnirise.dev",
     demoBannerLead: "Demo live.",
@@ -840,6 +842,7 @@ const it: Messages = {
       noMatchRefuse: "Rifiuta l'accesso",
     },
     tabs: {
+      mypage: "La mia pagina",
       general: "Generale",
       integration: "Integrazione",
       appearance: "Aspetto",

@@ -3,7 +3,8 @@
 import * as React from "react";
 import Link from "next/link";
 import Image from "next/image";
-import { LogOut, ChevronLeft, CircleArrowUp } from "lucide-react";
+import { useSearchParams } from "next/navigation";
+import { LogOut, ChevronLeft, CircleArrowUp, ExternalLink } from "lucide-react";
 import { logout } from "@/server/actions/auth";
 import { clearAllLinkDrafts } from "@/lib/link-drafts";
 import { Button } from "@/components/ui/button";
@@ -80,6 +81,19 @@ export function AdminSidebar({
 }) {
   const t = useTranslations("shell");
   const tUpdate = useTranslations("update");
+
+  // #124: "View my page" footer link — resolves the active page the same way
+  // as the preview pane (?page= → default → first). `pages` is already
+  // visibility-filtered by the layout, so members can only ever reach their
+  // own public page through it.
+  const searchParams = useSearchParams();
+  const pageParam = searchParams.get("page");
+  const myPage = React.useMemo(() => {
+    const found = pageParam
+      ? pages.find((p) => p.id === Number(pageParam))
+      : undefined;
+    return found ?? pages.find((p) => p.isDefault) ?? pages[0];
+  }, [pageParam, pages]);
 
   const rail = React.useSyncExternalStore(
     subscribeRail,
@@ -168,6 +182,22 @@ export function AdminSidebar({
             )}
           </Link>
         )}
+        {myPage ? (
+          <a
+            href={`/${myPage.slug}`}
+            target="_blank"
+            rel="noopener noreferrer"
+            title={t("viewMyPage")}
+            aria-label={t("viewMyPage")}
+            className={cn(
+              "flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-sm text-muted-foreground transition-colors hover:translate-x-0.5 rtl:hover:-translate-x-0.5 hover:bg-violet/15 hover:text-lavender",
+              rail && "justify-center px-0 hover:translate-x-0 rtl:hover:translate-x-0",
+            )}
+          >
+            <ExternalLink className="size-4 shrink-0" />
+            {!rail && <span className="truncate">{t("viewMyPage")}</span>}
+          </a>
+        ) : null}
         {!rail && (
           <span className="px-2.5 text-xs text-muted-foreground">
             {t.rich("signedInAs", {

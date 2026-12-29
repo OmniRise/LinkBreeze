@@ -60,6 +60,7 @@ const en = {
     theme: "Theme",
     settings: "Settings",
     profile: "Profile",
+    myPage: "My page",
     domains: "Domains",
     primary: "Primary",
     accounts: "Accounts",
@@ -69,6 +70,7 @@ const en = {
   shell: {
     signedInAs: "Signed in as <b>{name}</b>",
     signOut: "Sign out",
+    viewMyPage: "View my page",
     pagesSection: "Pages",
     visitSite: "Visit linkbreeze.omnirise.dev",
     demoBannerLead: "Live demo.",
@@ -848,6 +850,7 @@ const en = {
       noMatchRefuse: "Refuse sign-in",
     },
     tabs: {
+      mypage: "My page",
       general: "General",
       integration: "Integration",
       appearance: "Appearance",

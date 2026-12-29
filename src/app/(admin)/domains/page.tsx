@@ -1,7 +1,9 @@
 import { Globe } from "lucide-react";
 import { getTranslations } from "next-intl/server";
+import { redirect } from "next/navigation";
 
-import { getAllPages } from "@/server/queries";
+import { getSession } from "@/lib/auth";
+import { getCapabilitiesForUser, getAllPages } from "@/server/queries";
 import { getDomainPolicy, listAdminDomains } from "@/server/domains";
 import { DomainsManager } from "./domains-manager";
 
@@ -11,8 +13,17 @@ export const dynamic = "force-dynamic";
  * Admin — custom domains (#85): host→page bindings, per-page scope, and the
  * instance routing policy. Purely a server page: data loads here, the
  * manager client component handles forms via server actions.
+ *
+ * Instance-admin gate (#124): the sidebar hides Domains for members, but the
+ * proxy only checks the session — without this redirect a member could open
+ * /domains directly and read every host binding + policy on the instance.
  */
 export default async function DomainsPage() {
+  const session = await getSession();
+  if (!session) redirect("/login");
+  const { caps } = await getCapabilitiesForUser(session.userId);
+  if (!caps.manageInstance) redirect("/dashboard");
+
   const [domains, pages, policy, t] = await Promise.all([
     listAdminDomains(),
     getAllPages(),

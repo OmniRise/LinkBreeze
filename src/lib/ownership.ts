@@ -171,3 +171,24 @@ export function filterVisiblePages<
   if (caps.visibility === "view_all" || caps.visibility === "manage_all") return pages;
   return pages.filter((p) => p.userId != null && p.userId === userId);
 }
+
+/**
+ * Resolve the page an admin-surface request operates on, searching ONLY
+ * within the actor's visible pages (same rule as filterVisiblePages):
+ * requested ?page= id → the default page → the first visible page.
+ *
+ * /links, /profile, /settings and /theme all resolve their ?page= through
+ * this single choke point, so a member pointing ?page= at another user's
+ * page silently falls back to their own — they can never READ another
+ * user's page data in the admin UI (writes were already action-gated).
+ */
+export function resolveVisiblePage<
+  T extends { id: number; userId?: number | null; isDefault?: boolean },
+>(pages: T[], caps: RoleCapabilities, userId: number, requested?: string): T | undefined {
+  const visible = filterVisiblePages(pages, caps, userId);
+  return (
+    visible.find((page) => page.id === Number(requested)) ??
+    visible.find((page) => page.isDefault) ??
+    visible[0]
+  );
+}

@@ -108,6 +108,14 @@ export function AdminNav({
 
   const groupItems = visibleSettingsGroup(canManageAccounts, canManageInstance);
 
+  // #124 member vocabulary: members see "My page" instead of "Profile" —
+  // the page they edit there IS their public page.
+  const topItems: NavItem[] = TOP_ITEMS.map((item) =>
+    item.href === "/profile" && !canManageInstance
+      ? { ...item, label: "myPage" }
+      : item,
+  );
+
   const itemClass = (active: boolean) =>
     cn(
       "relative flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-sm text-muted-foreground transition-[color,background-color,transform] hover:translate-x-0.5 rtl:hover:-translate-x-0.5 hover:bg-violet/15 hover:text-lavender",
@@ -169,7 +177,7 @@ export function AdminNav({
       {/* Expanded mode: the branched anatomy lives in this wrapper.
           Rail mode stays untouched. */}
       <div className="relative flex flex-col gap-1">
-        {TOP_ITEMS.map(renderItem)}
+        {topItems.map(renderItem)}
         {renderItem({ href: "/theme", label: "theme", icon: Palette })}
 
         {/* Settings group. The row only folds/unfolds — it is not a link.

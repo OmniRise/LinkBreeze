@@ -31,5 +31,11 @@ export function visibleSettingsGroup(
     (item) =>
       (item.gate !== "accounts" || canManageAccounts) &&
       (item.gate !== "instance" || canManageInstance),
+  ).map((item) =>
+    // #124 member vocabulary: for members the /settings entry IS their own
+    // page's settings, so the "App" child reads "My page" (admins keep "App").
+    item.href === "/settings" && !canManageInstance
+      ? { ...item, label: "myPage" as SettingsGroupItem["label"] }
+      : item,
   );
 }

@@ -1,11 +1,14 @@
+import { redirect } from "next/navigation";
 import {
   getAllLinks,
   getAllPages,
-  getDefaultPage,
+  getCapabilitiesForUser,
   getSectionsByPage,
   getThemeById,
   getActiveTheme,
 } from "@/server/queries";
+import { getSession } from "@/lib/auth";
+import { resolveVisiblePage } from "@/lib/ownership";
 import { LinksManager } from "./links-manager";
 
 export const dynamic = "force-dynamic";
@@ -17,16 +20,22 @@ export default async function LinksPage({
 }) {
   const { page: pageParam } = await searchParams;
 
-  // Resolve active page from ?page= query param, default page, or first page.
-  const [allPages, defaultPage] = await Promise.all([
-    getAllPages(),
-    getDefaultPage(),
-  ]);
-  let activePage = defaultPage;
-  if (pageParam) {
-    const found = allPages.find((p) => p.id === Number(pageParam));
-    if (found) activePage = found;
-  }
+  // #124: resolve the active page ONLY within the actor's visible pages.
+  // A member passing another user's page id in ?page= falls back to their
+  // own page — they can never read someone else's links here (mutations
+  // were already action-gated; this closes the read path too).
+  const session = await getSession();
+  if (!session) redirect("/login");
+  const { caps } = await getCapabilitiesForUser(session.userId);
+  const activePage = resolveVisiblePage(
+    await getAllPages(),
+    caps,
+    session.userId,
+    pageParam,
+  );
+  // LinksManager needs a concrete page; nobody (member or admin) has one —
+  // dashboard, which owns the onboarding flow.
+  if (!activePage) redirect("/dashboard");
 
   // The add/edit link sheet renders a live card preview with the page's REAL
   // theme — same resolution order as the public page: page themeId → global
