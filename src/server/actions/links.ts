@@ -18,8 +18,6 @@ import { isAllowedLinkUrl, buildMapsUrl, isMapsShortLink } from "@/lib/link-url"
 import { z } from "zod";
 import { linkSchema } from "@/lib/validation/link";
 import { parsePopupFooterInput } from "@/lib/popup-footer";
-import { encodeCtaConfigForStorage, validateCtaButtons, type CtaButton } from "@/lib/cta-config";
-import { ctaSlugError } from "@/server/cta-slugs";
 import { LOCALE_COOKIE } from "@/i18n/config";
 import { fetchAndCacheFavicon, extractDomain } from "@/lib/favicon";
 import { saveIconUpload, isLucideName, type IconMode } from "@/lib/link-icons";
@@ -490,7 +488,6 @@ export async function createLink(formData: FormData): Promise<ActionResult> {
         },
         d.type,
       ),
-      ctaConfig: ctaConfig.value ?? null,
       redirectSlug: slug.slug,
       vcardConfig,
     });
