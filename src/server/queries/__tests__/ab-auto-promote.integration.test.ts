@@ -126,6 +126,31 @@ describe("auto-promotion scanner (#81 E.1)", () => {
     expect(await runAbAutoPromoteScan()).toBe(0);
   });
 
+  it("leaves a test running when the leader got less than its own share", async () => {
+    await updateSetting(AB_AUTO_PROMOTE_SETTING, "on");
+    // 65% of the clicks for the side weighted 70%, once as A and once as B.
+    const heavyA = await seedRunningTest({ weightA: 70, weightB: 30 });
+    const heavyB = await seedRunningTest({ weightA: 30, weightB: 70 });
+    await clickVariants(heavyA.id, 650, 350);
+    await clickVariants(heavyB.id, 350, 650);
+    expect(await runAbAutoPromoteScan()).toBe(0);
+    for (const link of [heavyA, heavyB]) {
+      const row = await getLink(link.id);
+      expect(row?.abConfig).toBe(link.abConfig); // still running, never written
+      expect(row?.url).toBe("https://example.com"); // B's URL not pinned
+    }
+  }, 60_000);
+
+  it("still promotes B when it overtakes a heavier A", async () => {
+    await updateSetting(AB_AUTO_PROMOTE_SETTING, "on");
+    const link = await seedRunningTest({ weightA: 70, weightB: 30 });
+    await clickVariants(link.id, 340, 660);
+    expect(await runAbAutoPromoteScan()).toBe(1);
+    const row = await getLink(link.id);
+    expect(parseAbConfig(row?.abConfig ?? null)?.winner).toBe("B");
+    expect(row?.url).toBe("https://example.com/b");
+  }, 60_000);
+
   it("leaves PAUSED tests alone even with a significant margin", async () => {
     await updateSetting(AB_AUTO_PROMOTE_SETTING, "on");
     const link = await seedRunningTest({ status: "paused" });

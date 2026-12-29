@@ -219,9 +219,10 @@ export const AB_AUTO_PROMOTE_SETTING = "abAutoPromote";
 /**
  * E.1 auto-promotion decision (pure — the scanner and its tests share it).
  * Returns the winner to promote, or null when the test must keep running:
- * no leader (tie), sample below the floor, or the margin not significant.
- * Uses the same variantConfidence math as the UI hint, so what the operator
- * sees is exactly what the automation would act on.
+ * no leader (tie), sample below the floor, the margin not significant, or a
+ * leader that got less than its own configured share of the clicks.
+ * Uses the same variantConfidence math as the UI hint, so the automation only
+ * ever acts on a result the card already calls significant.
  */
 export function autoPromotableWinner(
   clicksA: number,
@@ -230,5 +231,11 @@ export function autoPromotableWinner(
   minClicks: number = AB_AUTO_PROMOTE_MIN_CLICKS,
 ): AbVariant | null {
   const { leader, significant } = variantConfidence(clicksA, clicksB, weightA, minClicks);
-  return leader && significant ? leader : null;
+  if (!leader || !significant) return null;
+  // The margin is measured from the weights in either direction, so a leader
+  // with a big weight can be significantly BELOW its share (650 of 1,000 at
+  // 70%). That is evidence against it, never a reason to promote it.
+  const leaderClicks = leader === "A" ? clicksA : clicksB;
+  const leaderWeight = leader === "A" ? weightA : 100 - weightA;
+  return leaderClicks * 100 < leaderWeight * (clicksA + clicksB) ? null : leader;
 }

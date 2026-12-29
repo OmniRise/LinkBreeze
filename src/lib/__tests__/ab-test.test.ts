@@ -323,6 +323,34 @@ describe("autoPromotableWinner (#81 E.1)", () => {
     expect(autoPromotableWinner(450, 550, 70)).toBe("B");
   });
 
+  it("never promotes a leader that got less than its own share", () => {
+    // 650 of 1,000 at 70%: z = |0.65 - 0.70| / sqrt(0.7 * 0.3 / 1000) = 3.45.
+    // Significant, but A is BELOW its share: the evidence is against A.
+    expect(autoPromotableWinner(650, 350, 70)).toBeNull();
+    // Mirror: B's own share is 100 - 30 = 70%, and it got 65%.
+    expect(autoPromotableWinner(350, 650, 30)).toBeNull();
+    // Extreme weights: 960 of 1,000 where 99% was expected (z = 9.53).
+    expect(autoPromotableWinner(960, 40, 99)).toBeNull();
+    expect(autoPromotableWinner(40, 960, 1)).toBeNull();
+  });
+
+  it("still promotes a leader that beat its own share", () => {
+    // 750 of 1,000 at 70%: z = 3.45 again, this time in the leader's favor.
+    expect(autoPromotableWinner(750, 250, 70)).toBe("A");
+    expect(autoPromotableWinner(250, 750, 30)).toBe("B");
+    // The guide's worked example (340 vs 660 at 70/30).
+    expect(autoPromotableWinner(340, 660, 70)).toBe("B");
+    // Extreme weights: 1,000 of 1,000 where 99% was expected (z = 3.18).
+    expect(autoPromotableWinner(1000, 0, 99)).toBe("A");
+    expect(autoPromotableWinner(0, 1000, 1)).toBe("B");
+  });
+
+  it("keeps a leader exactly on its share running", () => {
+    expect(autoPromotableWinner(300, 700, 30)).toBeNull();
+    expect(autoPromotableWinner(990, 10, 99)).toBeNull();
+    expect(autoPromotableWinner(10, 990, 1)).toBeNull();
+  });
+
   it("E.91: scanner winners always imply the UI card says significant (one-way)", () => {
     // The scanner (floor 200) and the operator's confidence card (floor
     // AB_MIN_SAMPLE_CLICKS=100) share the SAME variantConfidence math —
