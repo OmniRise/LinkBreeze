@@ -473,6 +473,57 @@ dialog.lb-vcard-selecting .lb-vcard-pick a.lb-vcard-save-all::before {
 .lb-vcard-pick-value { font-size: calc(var(--lb-font-size) - 2px); line-height: 1.4; color: var(--lb-text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .lb-vcard-pick .lb-vcard-save-sel { margin-top: 6px; text-align: center; }
 dialog.lb-vcard-selecting .lb-vcard-head, dialog.lb-vcard-selecting .lb-vcard-blocks, dialog.lb-vcard-selecting .lb-vcard-save, dialog.lb-vcard-selecting .lb-vcard-qr { display: none; }
+
+/* ── FAQ dialog (expandable Q&A list) ──────────────────────────────────
+   Reuses .lb-popup-dialog/.lb-popup-panel/.lb-popup-content for frame,
+   backdrop and skins; only the item list is new. Native <details> owns
+   expand/collapse (zero JS); the chevron rotates when open. */
+.lb-faq-list { display: flex; flex-direction: column; gap: 8px; width: 100%; margin-top: 10px; text-align: left; }
+.lb-faq-item { border: 1px solid color-mix(in srgb, var(--lb-text) 12%, transparent); border-radius: 10px; background: color-mix(in srgb, var(--lb-accent) 4%, transparent); overflow: hidden; }
+.lb-faq-item[open] { background: color-mix(in srgb, var(--lb-accent) 8%, transparent); }
+.lb-faq-item summary {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  padding: 10px 12px; cursor: pointer; list-style: none;
+  font-size: calc(var(--lb-font-size)); font-weight: 600; color: var(--lb-text);
+}
+.lb-faq-item summary::-webkit-details-marker { display: none; }
+.lb-faq-item summary:hover { background: color-mix(in srgb, var(--lb-accent) 8%, transparent); }
+.lb-faq-chevron {
+  flex-shrink: 0; display: inline-flex; align-items: center; justify-content: center;
+  width: 18px; height: 18px; font-size: 18px; line-height: 1; color: var(--lb-accent);
+  transform: rotate(90deg); transition: transform .15s ease;
+}
+.lb-faq-item[open] .lb-faq-chevron { transform: rotate(-90deg); }
+.lb-faq-answer { padding: 0 12px 10px; }
+/* Answers ride markdown-lite via the .lb-popup-body class (md lists, links,
+   headings): undo the popup's own scroll clamp — inside a details row the
+   FAQ LIST scrolls, an answer never scrolls on its own. */
+.lb-faq-answer.lb-popup-body { max-height: none; overflow: visible; }
+.lb-faq-answer .lb-md-p { margin: 0; font-size: calc(var(--lb-font-size) - 1px); line-height: 1.5; color: var(--lb-text-muted, color-mix(in srgb, var(--lb-text) 70%, transparent)); overflow-wrap: anywhere; }
+.lb-faq-answer .lb-md-p:not(:last-child) { margin-bottom: 8px; }
+.lb-faq-answer .lb-md-list { margin: 6px 0 0; }
+
+/* ── File preview dialog (inline PDF) ──────────────────────────────────
+   Reuses .lb-popup-dialog/.lb-popup-panel for frame, backdrop and skins.
+   Fixed tall stage so the PDF has room; the <object> fills it and its
+   fallback content shows only where no inline PDF viewer exists. */
+.lb-popup-dialog.lb-file-dialog { width: min(92vw, 640px); margin: auto; }
+.lb-file-stage {
+  width: 100%; height: min(62dvh, 520px); margin-top: 10px;
+  border: 1px solid color-mix(in srgb, var(--lb-text) 12%, transparent);
+  border-radius: 10px; overflow: hidden;
+  /* opaque surface comes from the file-dialog block below (native plugin
+     layer + fallback text both need a solid base) */
+}
+.lb-file-frame { display: block; width: 100%; height: 100%; border: 0; }
+.lb-file-fallback {
+  height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center;
+  gap: 4px; padding: 16px; text-align: center; color: var(--lb-text);
+}
+.lb-file-fallback p { margin: 0; font-size: var(--lb-font-size); }
+.lb-file-fallback-hint { font-size: calc(var(--lb-font-size) - 2px); color: var(--lb-text-muted); }
+.lb-file-actions { display: flex; justify-content: center; margin-top: 12px; }
+.lb-file-actions a { text-decoration: none; padding: 10px 18px; font-size: calc(var(--lb-font-size) - 1px); font-weight: 600; }
 /* Selection view: opaque panel — the glass dialog lets the page bleed
    through and the sparse list reads like leftover card content. */
 /* Selection view: the dialog keeps its glass look — the pick list becomes
@@ -742,6 +793,49 @@ main.lb-pixel-mode .lb-popup-close { border-radius: 0; }
 @keyframes lb-popup-sheet-in {
   from { opacity: 0; transform: translateY(24px); }
   to   { opacity: 1; transform: translateY(0); }
+}
+
+/* ── File dialog: OPAQUE viewer surface ────────────────────────────────
+   The PDF stage hosts a NATIVE browser layer (the PDFium plugin behind
+   <object type="application/pdf>"). Two bugs, one root: compositing a
+   native plugin layer under/next to translucent, filtered, animated
+   surfaces is unreliable in Chromium.
+   1. Desktop plugin path: while the dialog ran its scale/slide-in
+      animation over a translucent gradient panel (gel skin, !important
+      background), the plugin painted only a corner of the stage with
+      phantom scrollbars — the native layer doesn't re-raster under the
+      moving/filtered ancestors (worst under DevTools device emulation).
+   2. Fallback path (no embedded PDF viewer, e.g. Android Chrome):
+      the fallback text sat on a 4%-alpha stage inside a translucent
+      glass panel — page cards bled through behind the text.
+   Fix = the vCard dialog precedent: an opaque themed surface, no
+   backdrop-filter, no entry animation. Rules live AFTER the skins and
+   the mobile block so equal-specificity ties resolve in their favor;
+   background needs !important to beat the gel skin's !important. */
+dialog.lb-popup-dialog.lb-file-dialog,
+dialog.lb-popup-dialog.lb-file-dialog .lb-popup-panel {
+  background-image: linear-gradient(
+      color-mix(in srgb, var(--lb-card-bg), rgb(10 8 32) 94%),
+      color-mix(in srgb, var(--lb-card-bg), rgb(10 8 32) 94%)
+    ) !important;
+  background-color: rgb(10 8 32) !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  animation-name: none !important;
+  transform: none !important;
+}
+/* Pixel skin's stepped clip-path is the same native-layer clip risk —
+   the viewer keeps plain corners instead (border + shadow carry the skin). */
+main.lb-pixel-mode dialog.lb-popup-dialog.lb-file-dialog {
+  clip-path: none;
+}
+/* The stage itself paints opaque too: any region the plugin does not
+   cover (and the whole fallback view) shows a themed surface, never the
+   page behind the dialog. Layered so alpha-carrying --lb-card-bg values
+   still end up on a solid base. */
+.lb-file-stage {
+  background-color: rgb(10 8 32);
+  background-image: linear-gradient(var(--lb-card-bg), var(--lb-card-bg));
 }
 
 /* Desktop / laptop / tablet refinements. The map is the location popup's

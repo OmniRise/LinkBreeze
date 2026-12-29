@@ -16,7 +16,13 @@
  */
 import { buildMapsUrl } from "@/lib/link-url";
 import { encodeCtaConfigForStorage, validateCtaButtons } from "@/lib/cta-config";
-import { ctaSlugError } from "@/server/cta-slugs";
+import {
+  encodeContainerConfigForStorage,
+  validateContainerItems,
+} from "@/lib/container-config";
+import { encodeFaqConfigForStorage } from "@/lib/faq-config";
+import { containerSlugError, ctaSlugError } from "@/server/cta-slugs";
+import { isLockMode, normalizeLockInput } from "@/lib/lock";
 import {
   normalizeSlug,
   slugError,
@@ -114,6 +120,12 @@ export function normalizeApiPopupFields(d: {
   if (d.type === "divider") {
     return { url: "", ctaLabel: null };
   }
+  if (d.type === "container") {
+    return { url: "", ctaLabel: null };
+  }
+  if (d.type === "faq") {
+    return { url: "", ctaLabel: null };
+  }
   return { url: d.url, ctaLabel: null };
 }
 
@@ -204,6 +216,21 @@ export async function createLinkFromRaw(raw: unknown): Promise<CreateLinkOutcome
     if (ctaSlugErr) return fail(ctaSlugErr, "ctaConfig");
   }
 
+  // Container: the same cross-field checks the admin form runs (http(s)
+  // target per item, unique slugs within the list).
+  if (d.type === "container") {
+    const itemError = validateContainerItems(d.containerConfig ?? []);
+    if (itemError) return fail(itemError, "containerConfig");
+    const itemSlugErr = await containerSlugError(d.containerConfig ?? []);
+    if (itemSlugErr) return fail(itemSlugErr, "containerConfig");
+  }
+
+  // Link-Lock: a secret-mode gate needs a secret on create (there is no
+  // stored hash to keep — same rule as the admin form).
+  if (isLockMode(d.lockMode) && d.lockMode !== "age" && !(d.lockSecret ?? "").trim()) {
+    return fail("A password or code is required for this gate type", "lockMode");
+  }
+
   // Default page resolution mirrors createLink's own fallback — resolving
   // it here keeps the insert payload explicit (404 if the instance has no
   // page at all, which only happens on a broken setup).
@@ -238,7 +265,21 @@ export async function createLinkFromRaw(raw: unknown): Promise<CreateLinkOutcome
       d.type === "text" || d.type === "location"
         ? encodeCtaConfigForStorage(d.ctaConfig ?? null)
         : null,
+    containerConfig:
+      d.type === "container"
+        ? encodeContainerConfigForStorage(d.containerConfig ?? null, d.type)
+        : null,
+    faqConfig: encodeFaqConfigForStorage(d.faqConfig ?? null, d.type),
+    filePreview: d.filePreview,
     ...parsePopupFooterInput(d, d.type),
+    ...(await normalizeLockInput({
+      mode: d.lockMode,
+      secret: d.lockSecret,
+      existingEnc: null,
+    })),
+    lockMinAge: isLockMode(d.lockMode) && d.lockMode === "age" ? (d.lockMinAge ?? null) : null,
+    lockTtlMin: d.lockTtlMin ?? null,
+    lockPrompt: (d.lockPrompt ?? "").trim() || null,
     redirectSlug: slug.value,
   });
 
@@ -250,9 +291,10 @@ export async function createLinkFromRaw(raw: unknown): Promise<CreateLinkOutcome
 export const MAX_LIST_LIMIT = 100;
 export const DEFAULT_LIST_LIMIT = 100;
 
-/** Columns a client may request via `fields=` (links table has no secrets;
- *  the allowlist keeps the contract explicit and versionable). `id` is always
- *  returned so rows stay addressable. */
+/** Columns a client may request via `fields=` (lock_secret_hash is the one
+ *  secret on the table and is deliberately NOT requestable; lockSecret itself
+ *  is write-only input on create/PUT). The allowlist keeps the contract
+ *  explicit and versionable. `id` is always returned so rows stay addressable. */
 export const LINK_FIELDS = [
   "id",
   "pageId",
@@ -279,8 +321,15 @@ export const LINK_FIELDS = [
   "popupText",
   "ctaLabel",
   "ctaConfig",
+  "containerConfig",
+  "faqConfig",
+  "filePreview",
   "popupFooterSource",
   "popupFooterText",
+  "lockMode",
+  "lockMinAge",
+  "lockTtlMin",
+  "lockPrompt",
   "redirectSlug",
   "createdAt",
 ] as const;

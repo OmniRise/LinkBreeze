@@ -1,5 +1,7 @@
 import { sanitizeThemeFields } from "@/lib/theme-schema";
 import { encodeCtaConfig } from "@/lib/cta-config";
+import { encodeContainerConfig } from "@/lib/container-config";
+import { encodeFaqConfig } from "@/lib/faq-config";
 import { z } from "zod";
 import { db } from "@/db";
 import {
@@ -70,6 +72,20 @@ const linkRowSchema = z.object({
   // Multi-CTA list: canonicalized (bad JSON/entries drop to null) so a
   // hand-edited or old backup can never inject a malformed config.
   ctaConfig: z.string().nullable().optional().transform((v) => (v === undefined ? undefined : encodeCtaConfig(v))),
+  // Container items: canonicalized like the CTA list (bad JSON/entries drop
+  // to null) so a hand-edited or old backup can never inject a malformed
+  // config.
+  containerConfig: z.string().nullable().optional().transform((v) => (v === undefined ? undefined : encodeContainerConfig(v))),
+  faqConfig: z.string().nullable().optional().transform((v) => (v === undefined ? undefined : encodeFaqConfig(v))),
+  filePreview: z.boolean().optional(),
+  // Link-Lock: mode + Argon2id hash travel in the backup so a restore keeps
+  // the gate working (lockSecret plain input is never stored).
+  lockMode: z.string().nullable().optional(),
+  lockSecretHash: z.string().nullable().optional(),
+  lockSecretEnc: z.string().nullable().optional(),
+  lockMinAge: z.number().nullable().optional(),
+  lockTtlMin: z.number().nullable().optional(),
+  lockPrompt: z.string().nullable().optional(),
   clicksCount: z.number().optional(),
   sectionId: z.number().nullable().optional(),
   // #96: optional so pre-slug backups restore cleanly. Sanitized below —

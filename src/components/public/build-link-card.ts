@@ -15,6 +15,25 @@ import {
   vcardOpenHandler,
   buildVcardDialogHtml,
 } from "@/components/public/build-vcard-modal";
+import {
+  DEFAULT_CONTAINER_ICON,
+  buildContainerDialogHtml,
+  containerOpenHandler,
+} from "@/components/public/build-container-modal";
+import {
+  DEFAULT_FAQ_ICON,
+  buildFaqDialogHtml,
+  faqOpenHandler,
+} from "@/components/public/build-faq-modal";
+import {
+  buildFilePreviewDialogHtml,
+  filePreviewOpenHandler,
+  isFilePreviewLink,
+} from "@/components/public/build-file-preview-modal";
+import {
+  buildLockDialogHtml,
+  lockOpenHandler,
+} from "@/components/public/build-lock-modal";
 
 export type LinkCardTheme = ThemeInput;
 
@@ -61,10 +80,14 @@ function buildIcon(link: LinkRow): string {
 
   // #93 popup cards: themed default lucide icon (align-left / map-pin)
   // instead of the letter avatar — a better floor, still overridable.
-  if (isPopupType(link.type) || link.type === "vcard") {
+  if (isPopupType(link.type) || link.type === "vcard" || link.type === "container" || link.type === "faq") {
     const name = isPopupType(link.type)
       ? (DEFAULT_POPUP_ICON[link.type] ?? "align-left")
-      : "contact"; // vcard modal cards: contact-book icon as the floor
+      : link.type === "vcard"
+        ? "contact" // vcard modal cards: contact-book icon as the floor
+        : link.type === "faq"
+          ? DEFAULT_FAQ_ICON // faq cards: question-mark icon as the floor
+          : DEFAULT_CONTAINER_ICON; // container cards: folder icon as the floor
     const svg = lucideIconSvg(name);
     if (svg) {
       return `<span aria-hidden="true" style="${ICON_SLOT_STYLE};color:var(--lb-text)">${svg}</span>`;
@@ -167,7 +190,7 @@ function buildContentRow(link: LinkRow, countHtml: string | null): string {
     <span style="display:inline-flex;align-items:center;gap:8px;margin-left:12px;flex-shrink:0">
     ${countHtml ?? ""}
     ${icon}
-    <span aria-hidden="true" style="width:20px;height:20px;display:inline-flex;align-items:center;justify-content:center;font-size:16px;line-height:1;opacity:.65;color:var(--lb-accent)">${isPopupType(link.type) || link.type === "vcard" ? "&#8250;" : "&#8599;"}</span>
+    <span aria-hidden="true" style="width:20px;height:20px;display:inline-flex;align-items:center;justify-content:center;font-size:16px;line-height:1;opacity:.65;color:var(--lb-accent)">${isPopupType(link.type) || link.type === "vcard" || link.type === "container" || link.type === "faq" || isFilePreviewLink(link) ? "&#8250;" : "&#8599;"}</span>
     </span>`;
 }
 
@@ -198,8 +221,17 @@ export function buildLinkCardHtml(options: {
   socialProof?: { showLinks: boolean; min: number };
   /** Omit the modal markup (admin previews render the card tile only). */
   includeDialog?: boolean;
+  /**
+   * Link-Lock: visitor hit the gate (no valid unlock cookie). The card
+   * becomes a button opening the gate dialog; the REAL dialog (popup,
+   * vCard, container) and any outbound href are not rendered at all — the
+   * secret-gated content must not ship in the page HTML.
+   */
+  locked?: boolean;
+  /** Link-Lock: the last unlock attempt failed (?lock=<id>&e=1). */
+  lockError?: boolean;
 }): string {
-  const { link, theme, index, staggerMs = 60, baseDelayMs = 0, pageSlug, page, origin = "", pageFooterText, socialProof, includeDialog = true } = options;
+  const { link, theme, index, staggerMs = 60, baseDelayMs = 0, pageSlug, page, origin = "", pageFooterText, socialProof, includeDialog = true, locked = false, lockError = false } = options;
 
   const linkStyle = theme.linkStyle || "glass";
   const hoverEffect = theme.hoverEffect || theme.animationType || "lift";
@@ -242,14 +274,27 @@ export function buildLinkCardHtml(options: {
   // hidden entirely below the page's configured minimum (or on popup cards,
   // which have no outbound clicks to count). Real numbers only — the value
   // is the same links.clicks_count the dashboard shows; no overrides.
+  // Link-Lock: a small lock glyph tells visitors THIS card will ask for a
+  // secret before it opens (the count badge keeps the slot if both apply).
+  const lockBadge = locked
+    ? `<span title="Protected" style="opacity:.65;display:inline-flex;align-items:center;color:var(--lb-text-muted)">${lucideIconSvg("lock", 13) ?? ""}</span>`
+    : "";
   let countHtml: string | null = null;
-  if (socialProof?.showLinks && !isPopupType(link.type) && link.type !== "vcard") {
+  if (
+    socialProof?.showLinks &&
+    !isPopupType(link.type) &&
+    link.type !== "vcard" &&
+    link.type !== "container" &&
+    link.type !== "faq" &&
+    !isFilePreviewLink(link)
+  ) {
     const clicks = link.clicksCount ?? 0;
     if (shouldShowBadge(clicks, socialProof.min)) {
       const iconSvg = lucideIconSvg("mouse-pointer-click", 12);
       countHtml = `<span title="${esc(countTitle(clicks))}" style="opacity:.65;font-size:calc(var(--lb-font-size) - 2px);display:inline-flex;align-items:center;gap:4px;color:var(--lb-text-muted);white-space:nowrap">${iconSvg ?? ""}<span>${esc(formatCount(clicks))}</span></span>`;
     }
   }
+  if (locked && !countHtml) countHtml = lockBadge;
 
   // CSS-based hover effects (class + data attributes) — replaces inline
   // onmouseover/onmouseout so prefers-reduced-motion can gate them.
@@ -308,21 +353,48 @@ export function buildLinkCardHtml(options: {
   // only when the page row is available (theme previews pass no page; the
   // plain download <a> stays their fallback).
   const isVcardModal = link.type === "vcard" && !!page && !!pageSlug;
+  // Container cards open the item dialog (same button pattern as popups —
+  // no navigation, so the link's own (empty) url is never used).
+  const isContainer = link.type === "container";
+  // FAQ cards open the Q&A dialog (same button pattern as popups — no
+  // navigation, so the link's own (empty) url is never used).
+  const isFaq = link.type === "faq";
+  // File links with the inline preview enabled AND a site-relative target
+  // open the PDF dialog; external http(s) targets stay classic download.
+  const isFilePreview = isFilePreviewLink(link);
   const dialogHtml =
     includeDialog === false
       ? ""
-      : isPopup
-        ? buildPopupDialogHtml(link, theme, pageFooterText)
-        : isVcardModal
-          ? buildVcardDialogHtml({ link, page: page!, origin, theme })
-          : "";
+      : locked
+        ? buildLockDialogHtml(link, theme, { error: lockError })
+        : isPopup
+          ? buildPopupDialogHtml(link, theme, pageFooterText)
+          : isVcardModal
+            ? buildVcardDialogHtml({ link, page: page!, origin, theme })
+            : isContainer
+              ? buildContainerDialogHtml(link, theme)
+              : isFaq
+                ? buildFaqDialogHtml(link, theme)
+                : isFilePreview
+                  ? buildFilePreviewDialogHtml(link, theme)
+                  : "";
+  const dialogButtonStyle =
+    "cursor:pointer;font-style:inherit;font-variant:inherit;font-weight:inherit;font-stretch:inherit;font-size:inherit;line-height:inherit;text-align:left";
   const cardOpen = (style: string): string =>
-    isPopup
-      ? `<button type="button"${hoverAttrs} aria-haspopup="dialog" aria-controls="lb-popup-${link.id}" onclick="${popupOpenHandler(link)}" style="${style};cursor:pointer;font-style:inherit;font-variant:inherit;font-weight:inherit;font-stretch:inherit;font-size:inherit;line-height:inherit;text-align:left">`
+    locked
+      ? `<button type="button"${hoverAttrs} aria-haspopup="dialog" aria-controls="lb-lock-${link.id}" onclick="${lockOpenHandler(link)}" style="${style};${dialogButtonStyle}" title="Protected">`
+      : isPopup
+      ? `<button type="button"${hoverAttrs} aria-haspopup="dialog" aria-controls="lb-popup-${link.id}" onclick="${popupOpenHandler(link)}" style="${style};${dialogButtonStyle}">`
       : isVcardModal
-        ? `<button type="button"${hoverAttrs} aria-haspopup="dialog" aria-controls="lb-vcard-${link.id}" onclick="${vcardOpenHandler(link)}" style="${style};cursor:pointer;font-style:inherit;font-variant:inherit;font-weight:inherit;font-stretch:inherit;font-size:inherit;line-height:inherit;text-align:left">`
-        : `<a\n  href="${href}"${targetAttr}${onclickAttr}${hoverAttrs}\n  style="${style}">`;
-  const cardClose = isPopup || isVcardModal ? "</button>" : "</a>";
+        ? `<button type="button"${hoverAttrs} aria-haspopup="dialog" aria-controls="lb-vcard-${link.id}" onclick="${vcardOpenHandler(link)}" style="${style};${dialogButtonStyle}">`
+        : isContainer
+          ? `<button type="button"${hoverAttrs} aria-haspopup="dialog" aria-controls="lb-container-${link.id}" onclick="${containerOpenHandler(link)}" style="${style};${dialogButtonStyle}">`
+          : isFaq
+            ? `<button type="button"${hoverAttrs} aria-haspopup="dialog" aria-controls="lb-faq-${link.id}" onclick="${faqOpenHandler(link)}" style="${style};${dialogButtonStyle}">`
+            : isFilePreview
+              ? `<button type="button"${hoverAttrs} aria-haspopup="dialog" aria-controls="lb-file-${link.id}" onclick="${filePreviewOpenHandler(link)}" style="${style};${dialogButtonStyle}">`
+              : `<a\n  href="${href}"${targetAttr}${onclickAttr}${hoverAttrs}\n  style="${style}">`;
+  const cardClose = locked || isPopup || isVcardModal || isContainer || isFaq || isFilePreview ? "</button>" : "</a>";
 
   if (isPixel) {
     // Pixel cards: wrap the card in a div that serves as the orange border layer.

@@ -39,11 +39,21 @@ export interface LinkDraft {
   popupText: string;
   ctaLabel: string;
   ctaExtra?: unknown[];
+  // Container items (ContainerItemDraft shape): buttons inside a container.
+  containerItems?: unknown[];
+  // FAQ items ({q, a} drafts) + the file-preview toggle.
+  faqItems?: unknown[];
+  filePreview?: boolean;
   ctaFirstSlug?: string;
   ctaFirstRow?: number;
   popupFooterEnabled: boolean;
   popupFooterSource: string;
   popupFooterText: string;
+  // Link-Lock: mode + prompt are drafted; the plain secret never is.
+  lockMode?: string;
+  lockPrompt?: string;
+  lockMinAge?: string;
+  lockTtlMin?: string;
   sectionValue: string;
   slug: string;
   vcardMode: string;
@@ -185,9 +195,12 @@ export function linkDraftHasContent(d: {
   popupText?: string;
   ctaLabel?: string;
   ctaExtra?: unknown[];
+  containerItems?: unknown[];
+  faqItems?: unknown[];
   ctaFirstSlug?: string;
   popupFooterEnabled?: boolean;
   popupFooterText?: string;
+  lockMode?: string;
   slug?: string;
   vcardMode?: string;
   vcardOrg?: string;
@@ -207,10 +220,20 @@ export function linkDraftHasContent(d: {
     d.ctaLabel?.trim() ||
     (Array.isArray(d.ctaExtra) &&
       d.ctaExtra.some((e) => !!e && typeof e === "object" && typeof (e as { label?: unknown }).label === "string" && ((e as { label: string }).label).trim())) ||
+    (Array.isArray(d.containerItems) &&
+      d.containerItems.some((e) => !!e && typeof e === "object" && typeof (e as { label?: unknown }).label === "string" && ((e as { label: string }).label).trim())) ||
+    (Array.isArray(d.faqItems) &&
+      d.faqItems.some((e) => !!e && typeof e === "object" && typeof (e as { q?: unknown }).q === "string" && ((e as { q: string }).q).trim())) ||
     // Popup footer: the enabled flag alone is content (re-enabling with a
     // blank custom text still changes what the popup renders once saved).
     d.popupFooterEnabled ||
     d.popupFooterText?.trim() ||
+    // Link-Lock: a chosen gate mode counts as content (the secret never
+    // rides in drafts).
+    !!d.lockMode?.trim() ||
+    // Link-Lock: a chosen gate mode counts as content (the secret never rides
+    // in drafts).
+    !!d.lockMode?.trim() ||
     d.slug?.trim() ||
     // Custom vCard: the mode choice itself is content (a "custom" pick with
     // blank fields still produces a different downloaded card).

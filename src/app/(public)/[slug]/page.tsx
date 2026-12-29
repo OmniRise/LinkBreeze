@@ -1,6 +1,6 @@
 import * as React from "react";
 import type { Metadata } from "next";
-import { headers } from "next/headers";
+import { cookies, headers } from "next/headers";
 import { notFound } from "next/navigation";
 import { LucideIcon } from "@/components/public/LucideIcon";
 import { countTitle, formatCount, isSocialProofMode, isSocialProofPlacement, shouldShowBadge } from "@/lib/social-proof";
@@ -24,6 +24,7 @@ import { normalizeHost } from "@/lib/host-routing";
 import { maybeRunScheduledBackup } from "@/server/backup-scheduler";
 import { ProfileHeader } from "@/components/public/ProfileHeader";
 import { LinkCard } from "@/components/public/LinkCard";
+import { lockState, verifyUnlockToken } from "@/lib/lock";
 import { DividerElement } from "@/components/public/DividerElement";
 import { EmbedWidget } from "@/components/public/EmbedWidget";
 import { EmailCapture } from "@/components/public/EmailCapture";
@@ -68,6 +69,7 @@ async function getOrigin(): Promise<string> {
 
 interface PageProps {
   params: Promise<{ slug: string }>;
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
 }
 
 export async function generateMetadata({
@@ -171,8 +173,9 @@ export async function generateMetadata({
   };
 }
 
-export default async function PublicPage({ params }: PageProps) {
+export default async function PublicPage({ params, searchParams }: PageProps) {
   const { slug: rawSlug } = await params;
+  const sp = await searchParams;
   const slug = decodeSlugParam(rawSlug);
   const page = await getPageBySlug(slug);
 
@@ -220,6 +223,24 @@ export default async function PublicPage({ params }: PageProps) {
   const theme = pageTheme ?? fallbackTheme;
 
   const activeLinks = await getActiveLinks(page.id);
+
+  // Link-Lock: which of these cards is the visitor STILL locked out of?
+  // The unlock cookie is verified per link (it is bound to link id + the
+  // stored secret), so one cookie never unlocks a second gated link.
+  const lockCookie = (await cookies()).get("lb_lock")?.value;
+  const lockedLinkIds = new Set<number>(
+    (
+      await Promise.all(
+        activeLinks.map(async (l) => {
+          const lock = lockState(l.lockMode, l.lockSecretHash, l.lockMinAge);
+          if (!lock) return null;
+          return (await verifyUnlockToken(lockCookie, l.id, lock.secretHash))
+            ? null
+            : l.id;
+        }),
+      )
+    ).filter((v): v is number => v !== null),
+  );
   const sections = await getSectionsByPage(page.id);
 
   // Social proof (opt-in public badges): real numbers only, hidden below the
@@ -468,7 +489,7 @@ export default async function PublicPage({ params }: PageProps) {
                   />
                 ) : null}
                 {group.links.map((link, li) =>
-                  link.type === "embed" ? (
+                  link.type === "embed" && !lockedLinkIds.has(link.id) ? (
                     <EmbedWidget
                       key={link.id}
                       url={link.url}
@@ -500,6 +521,8 @@ export default async function PublicPage({ params }: PageProps) {
                       origin={origin}
                       pageFooterText={page.footerText}
                       socialProof={spSocialProofForCards}
+                      locked={lockedLinkIds.has(link.id)}
+                      lockError={sp.e === "1" && sp.lock === String(link.id)}
                     />
                   ),
                 )}
@@ -593,6 +616,21 @@ export default async function PublicPage({ params }: PageProps) {
         }}
       />
     </main>
+    {/* Link-Lock round-trip: /unlock sends the visitor back with ?lock=<id>
+        (after a successful unlock — auto-open the REAL dialog so the card
+        content appears without a second click) or ?lock=<id>&e=1 (wrong
+        secret — re-open the gate dialog with the error hint). SSR'd script
+        tags execute normally; the element lookup guards stale params. */}
+    {typeof sp.lock === "string" && /^\d+$/.test(sp.lock) ? (
+      <script
+        dangerouslySetInnerHTML={{
+          __html:
+            sp.e === "1"
+              ? `var d=document.getElementById('lb-lock-${sp.lock}');if(d)d.showModal();`
+              : `var el=document.getElementById('lb-popup-${sp.lock}')||document.getElementById('lb-vcard-${sp.lock}')||document.getElementById('lb-container-${sp.lock}');if(el)el.showModal();`,
+        }}
+      />
+    ) : null}
     </>
   );
 }

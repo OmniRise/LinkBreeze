@@ -20,6 +20,7 @@ import {
 } from "@/db/schema";
 import { resolveCapabilities, type RoleCapabilities } from "@/lib/ownership";
 import { parseCtaConfig } from "@/lib/cta-config";
+import { parseContainerConfig } from "@/lib/container-config";
 import { normalizeSlug } from "@/lib/link-slug";
 import { PRESETS } from "@/lib/theme-presets";
 import { syncCtaSlugMap, syncCtaSlugMapTx } from "@/server/cta-slug-map";
@@ -372,6 +373,15 @@ export async function createLink(
         | "ctaScheduleStart"
         | "ctaScheduleEnd"
         | "ctaConfig"
+        | "containerConfig"
+        | "faqConfig"
+        | "filePreview"
+        | "lockMode"
+        | "lockSecretHash"
+        | "lockSecretEnc"
+        | "lockMinAge"
+        | "lockTtlMin"
+        | "lockPrompt"
         | "cardStyle"
         | "sectionId"
         | "popupText"
@@ -411,6 +421,15 @@ export async function createLink(
       ctaScheduleStart: data.ctaScheduleStart ?? null,
       ctaScheduleEnd: data.ctaScheduleEnd ?? null,
       ctaConfig: data.ctaConfig ?? null,
+      containerConfig: data.containerConfig ?? null,
+      faqConfig: data.faqConfig ?? null,
+      filePreview: data.filePreview ?? false,
+      lockMode: data.lockMode ?? null,
+      lockSecretHash: data.lockSecretHash ?? null,
+      lockSecretEnc: data.lockSecretEnc ?? null,
+      lockMinAge: data.lockMinAge ?? null,
+      lockTtlMin: data.lockTtlMin ?? null,
+      lockPrompt: data.lockPrompt ?? null,
       cardStyle: data.cardStyle ?? "compact",
       sectionId: data.sectionId ?? null,
       popupText: data.popupText ?? null,
@@ -449,6 +468,15 @@ export async function updateLink(
       | "ctaScheduleStart"
       | "ctaScheduleEnd"
       | "ctaConfig"
+      | "containerConfig"
+      | "faqConfig"
+      | "filePreview"
+      | "lockMode"
+      | "lockSecretHash"
+      | "lockSecretEnc"
+      | "lockMinAge"
+      | "lockTtlMin"
+      | "lockPrompt"
       | "cardStyle"
       | "sectionId"
       | "popupText"
@@ -1743,7 +1771,11 @@ export async function getLinkStats(linkId: number, range: AnalyticsRange = "30d"
   // (ids are stable across reorders); a deleted button shows as removed.
   // Only paid when the link actually carries buttons - plain links keep their
   // exact query count (pinned by the E.14 query-count test).
-  const hasButtons = !!link.ctaConfig || !!link.ctaLabel;
+  // Container links carry their buttons in container_config; the labels
+  // resolve from that list instead of the CTA config (ids share the same
+  // per-link cta_id namespace — a container link has no CTA buttons).
+  const hasButtons =
+    !!link.ctaConfig || !!link.ctaLabel || !!link.containerConfig;
   const ctaRows = hasButtons
     ? await db
         .select({ ctaId: analyticsClicks.ctaId, count: sql<number>`count(*)` })
@@ -1751,7 +1783,12 @@ export async function getLinkStats(linkId: number, range: AnalyticsRange = "30d"
         .where(and(eq(analyticsClicks.linkId, linkId), gt(analyticsClicks.createdAt, since), eq(analyticsClicks.eventType, "click"), isNotNull(analyticsClicks.ctaId)))
         .groupBy(analyticsClicks.ctaId)
     : [];
-  const buttonLabels = new Map(parseCtaConfig(link.ctaConfig).map((b) => [b.id, b.label]));
+  const buttonLabels = new Map(
+    (link.type === "container"
+      ? parseContainerConfig(link.containerConfig)
+      : parseCtaConfig(link.ctaConfig)
+    ).map((b) => [b.id, b.label]),
+  );
   const buttonSlugs = new Map(parseCtaConfig(link.ctaConfig).map((b) => [b.id, b.slug]));
   const ctaClicks = ctaRows
     .map((r) => ({
@@ -1809,11 +1846,12 @@ export async function isSlugTaken(
   // the edited link's OWN redirect slug is excluded - its button slugs still
   // conflict (a button can never shadow the ref it lives under).
   const rows = await db
-    .select({ id: links.id, redirectSlug: links.redirectSlug, ctaConfig: links.ctaConfig })
+    .select({ id: links.id, redirectSlug: links.redirectSlug, ctaConfig: links.ctaConfig, containerConfig: links.containerConfig })
     .from(links);
   for (const row of rows) {
     if (row.id !== excludeLinkId && row.redirectSlug === slug) return true;
     if (row.ctaConfig && parseCtaConfig(row.ctaConfig).some((b) => b.slug === slug)) return true;
+    if (row.containerConfig && parseContainerConfig(row.containerConfig).some((i) => i.slug === slug)) return true;
   }
   return false;
 }
@@ -1848,7 +1886,60 @@ export async function isCtaSlugTaken(
     .from(ctaSlugMap)
     .where(ownCond ? and(eq(ctaSlugMap.slug, wanted), ownCond) : eq(ctaSlugMap.slug, wanted))
     .limit(1);
-  return mapHit.length > 0;
+  if (mapHit.length) return true;
+  // Container items share the ONE /go namespace: their slugs collide with
+  // link and CTA slugs too (linear over the container-carrying links — a
+  // handful; container items have no slug map of their own). No own
+  // exclusion here: the own (link, index) pair is a CONTAINER pair, so it
+  // can never match this CTA map hit.
+  const containerRows = await db
+    .select({ redirectSlug: links.redirectSlug, containerConfig: links.containerConfig })
+    .from(links)
+    .where(isNotNull(links.containerConfig));
+  for (const row of containerRows) {
+    if (row.redirectSlug === wanted) return true;
+    if (parseContainerConfig(row.containerConfig).some((i) => i.slug === wanted)) return true;
+  }
+  return false;
+}
+
+/**
+ * Container-slug namespace check (mirror of isCtaSlugTaken): the indexed
+ * link + cta_slug_map lookups run WITHOUT a CTA own-pair (the caller is a
+ * CONTAINER item), then the linear container scan excludes the caller's own
+ * (link, item index) pair when re-saving a config — an item can never
+ * shadow the ref it lives under.
+ */
+export async function isContainerSlugTaken(
+  slug: string,
+  own?: { linkId: number; index: number },
+): Promise<boolean> {
+  const wanted = normalizeSlug(slug);
+  if (!wanted) return false;
+  const linkHit = await db
+    .select({ id: links.id })
+    .from(links)
+    .where(eq(links.redirectSlug, wanted))
+    .limit(1);
+  if (linkHit.length) return true;
+  const mapHit = await db
+    .select({ linkId: ctaSlugMap.linkId })
+    .from(ctaSlugMap)
+    .where(eq(ctaSlugMap.slug, wanted))
+    .limit(1);
+  if (mapHit.length) return true;
+  const rows = await db
+    .select({ id: links.id, redirectSlug: links.redirectSlug, containerConfig: links.containerConfig })
+    .from(links)
+    .where(isNotNull(links.containerConfig));
+  for (const row of rows) {
+    if (row.redirectSlug === wanted) return true;
+    const hit = parseContainerConfig(row.containerConfig).findIndex((i) => i.slug === wanted);
+    if (hit === -1) continue;
+    if (own && row.id === own.linkId && hit === own.index) continue;
+    return true;
+  }
+  return false;
 }
 
 /**
@@ -1878,6 +1969,27 @@ export async function findCtaButtonBySlug(
     return null;
   }
   return { link: rows[0], index };
+}
+
+/**
+ * Resolve a container item vanity slug to its link + position. Same linear
+ * scan as findCtaButtonBySlug, over the rows that actually carry a
+ * container config.
+ */
+export async function findContainerItemBySlug(
+  slug: string,
+): Promise<{ link: LinkRow; index: number } | null> {
+  const wanted = normalizeSlug(slug);
+  if (!wanted) return null;
+  const rows = await db
+    .select()
+    .from(links)
+    .where(isNotNull(links.containerConfig));
+  for (const row of rows) {
+    const index = parseContainerConfig(row.containerConfig).findIndex((i) => i.slug === wanted);
+    if (index !== -1) return { link: row, index };
+  }
+  return null;
 }
 
 // ─── Subscribers (email capture) ──────────────────────────────────────────────

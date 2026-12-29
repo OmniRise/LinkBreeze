@@ -22,6 +22,9 @@ const CONTENT_TYPES: Record<string, string> = {
   ".webm": "video/webm",
   ".woff2": "font/woff2",
   ".woff": "font/woff",
+  // PDF preview (file links with inline viewer): served inline by
+  // /api/uploads/[file] so browser viewers render it instead of downloading.
+  ".pdf": "application/pdf",
 };
 
 export function contentTypeFor(filename: string): string {
@@ -44,6 +47,23 @@ export function sniffFontFormat(buf: Buffer): "woff2" | "woff" | null {
     }
   }
   return null;
+}
+
+/**
+ * Sniff the true format of an uploaded PDF: the magic bytes "%PDF-" must sit
+ * at offset 0. Extension and declared MIME type are cosmetic on the client —
+ * the bytes decide (same principle as sniffFontFormat). Everything else is
+ * rejected, so nothing that merely CLAIMS to be a PDF is served as one.
+ */
+export function sniffPdf(buf: Buffer): boolean {
+  return (
+    buf.length >= 5 &&
+    buf[0] === 0x25 && // %
+    buf[1] === 0x50 && // P
+    buf[2] === 0x44 && // D
+    buf[3] === 0x46 && // F
+    buf[4] === 0x2d //  -
+  );
 }
 
 export async function ensureUploadsDir(): Promise<void> {

@@ -15,6 +15,10 @@ interface LinkCardProps {
   origin?: string;
   /** Page footerText — the source for 'page' popup footers. */
   pageFooterText?: string | null;
+  /** Link-Lock: visitor has no valid unlock cookie — render the gate. */
+  locked?: boolean;
+  /** Link-Lock: last unlock attempt failed — show the error hint. */
+  lockError?: boolean;
 }
 
 /**
@@ -35,8 +39,10 @@ export function LinkCard({
   origin,
   pageFooterText,
   socialProof,
+  locked = false,
+  lockError = false,
 }: LinkCardProps & { socialProof?: { showLinks: boolean; min: number } }) {
-  const html = buildLinkCardHtml({ link, theme, index, baseDelayMs, pageSlug, page, origin, pageFooterText, socialProof });
+  const html = buildLinkCardHtml({ link, theme, index, baseDelayMs, pageSlug, page, origin, pageFooterText, socialProof, locked, lockError });
 
   return <div dangerouslySetInnerHTML={{ __html: html }} />;
 }
