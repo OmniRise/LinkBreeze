@@ -9,8 +9,8 @@ import {
 } from "@/lib/social-icons";
 
 describe("SUPPORTED_PLATFORMS", () => {
-  it("contains all 55 platforms", () => {
-    expect(SUPPORTED_PLATFORMS).toHaveLength(55);
+  it("contains all 56 platforms", () => {
+    expect(SUPPORTED_PLATFORMS).toHaveLength(56);
   });
 
   it("does not list `twitter` separately (alias of `x` — same X logo)", () => {
@@ -73,6 +73,18 @@ describe("detectPlatform", () => {
     expect(detectPlatform("whatsapp:+212600000000")).toBe("whatsapp");
   });
 
+  it("detects Nano (nano: payment URI or bare account)", () => {
+    expect(detectPlatform("nano:nano_3t6k35gi95xu6tergt6p69ck76ogmitsa8mnijtpxm9fkcm736xtoncuohr3?amount=1000000000000000000000000000000")).toBe("nano");
+    expect(detectPlatform("nano_3t6k35gi95xu6tergt6p69ck76ogmitsa8mnijtpxm9fkcm736xtoncuohr3")).toBe("nano");
+    expect(detectPlatform("xrb_3t6k35gi95xu6tergt6p69ck76ogmitsa8mnijtpxm9fkcm736xtoncuohr3")).toBe("nano");
+    expect(getPlatformLabel("nano")).toBe("Nano");
+  });
+
+  it("does not detect Nano from look-alike strings", () => {
+    expect(detectPlatform("nano_3t6k35gi95")).not.toBe("nano");
+    expect(detectPlatform("https://example.com/nano")).not.toBe("nano");
+  });
+
   it("detects Email (mailto)", () => {
     expect(detectPlatform("mailto:user@example.com")).toBe("email");
   });
@@ -109,7 +121,7 @@ describe("getSocialIconSvg", () => {
       "threads", "bluesky", "mastodon", "reddit", "facebook",
       "pinterest", "snapchat", "patreon", "substack", "gumroad",
       "behance", "dribbble", "soundcloud", "bandcamp", "vimeo",
-      "signal", "paypal", "buymeacoffee", "kofi", "medium",
+      "signal", "paypal", "buymeacoffee", "kofi", "medium", "nano",
     ];
     for (const p of platforms) {
       const svg = getSocialIconSvg(p);
@@ -142,5 +154,19 @@ describe("normalizeSocialUrl", () => {
 
   it("returns empty string for empty input", () => {
     expect(normalizeSocialUrl("github", "")).toBe("");
+  });
+
+  it("turns a bare Nano account into a nano: payment link", () => {
+    expect(normalizeSocialUrl("nano", "nano_3t6k35gi95xu6tergt6p69ck76ogmitsa8mnijtpxm9fkcm736xtoncuohr3")).toBe("nano:nano_3t6k35gi95xu6tergt6p69ck76ogmitsa8mnijtpxm9fkcm736xtoncuohr3");
+    expect(normalizeSocialUrl("nano", " nano_3T6K35GI95XU6TERGT6P69CK76OGMITSA8MNIJTPXM9FKCM736XTONCUOHR3 ")).toBe("nano:nano_3t6k35gi95xu6tergt6p69ck76ogmitsa8mnijtpxm9fkcm736xtoncuohr3");
+  });
+
+  it("keeps a full nano: payment URI as typed", () => {
+    const uri = "nano:nano_3t6k35gi95xu6tergt6p69ck76ogmitsa8mnijtpxm9fkcm736xtoncuohr3?amount=1000000000000000000000000000000&label=Tips";
+    expect(normalizeSocialUrl("nano", uri)).toBe(uri);
+  });
+
+  it("treats a non-Nano value on the Nano platform like any other link", () => {
+    expect(normalizeSocialUrl("nano", "https://example.com/pay")).toBe("https://example.com/pay");
   });
 });
