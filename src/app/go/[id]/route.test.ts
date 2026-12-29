@@ -9,6 +9,7 @@ const mocks = vi.hoisted(() => ({
   getLinkByRef: vi.fn(),
   getPageById: vi.fn(),
   findCtaButtonBySlug: vi.fn(async (): Promise<{ link: unknown; index: number } | null> => null),
+  findContainerItemBySlug: vi.fn(async (): Promise<{ link: unknown; index: number } | null> => null),
   recordClick: vi.fn(async () => {}),
   getSession: vi.fn(async () => null),
 }));
@@ -17,6 +18,7 @@ vi.mock("@/server/queries", () => ({
   getLinkByRef: mocks.getLinkByRef,
   getPageById: mocks.getPageById,
   findCtaButtonBySlug: mocks.findCtaButtonBySlug,
+  findContainerItemBySlug: mocks.findContainerItemBySlug,
   recordClick: mocks.recordClick,
 }));
 vi.mock("@/lib/auth", () => ({ getSession: mocks.getSession }));
@@ -318,6 +320,87 @@ describe("GET /go/[ref] (#96)", () => {
  * Location header only; per-variant COUNTING is covered by the sql.js
  * integration tests.
  */
+describe("GET /go/[ref] container items", () => {
+  function containerLink(overrides: Record<string, unknown> = {}) {
+    return activeLink({
+      id: 42,
+      type: "container",
+      url: "",
+      containerConfig: JSON.stringify([
+        { id: 3, label: "Docs", url: "https://docs.example.com", scheduleStart: null, scheduleEnd: null, slug: null },
+        { id: 4, label: "Shop", url: "https://shop.example.com", scheduleStart: null, scheduleEnd: null, slug: "shop" },
+      ]),
+      ...overrides,
+    });
+  }
+
+  it("?c=<id> redirects to the item's own target", async () => {
+    mocks.getLinkByRef.mockResolvedValue(containerLink());
+    const res = await GET(makeRequest("42?c=3"), { params: Promise.resolve({ id: "42" }) });
+    expect(res.status).toBe(302);
+    expect(res.headers.get("location")).toBe("https://docs.example.com/");
+  });
+
+  it("an item vanity slug resolves directly (bypasses ?c)", async () => {
+    mocks.getLinkByRef.mockResolvedValue(null);
+    mocks.findContainerItemBySlug.mockResolvedValue({ link: containerLink(), index: 1 });
+    const res = await GET(makeRequest("shop"), { params: Promise.resolve({ id: "shop" }) });
+    expect(res.status).toBe(302);
+    expect(res.headers.get("location")).toBe("https://shop.example.com/");
+  });
+
+  it("a container without ?c has no target of its own and degrades (no slug → 404)", async () => {
+    mocks.getLinkByRef.mockResolvedValue(containerLink());
+    const res = await GET(makeRequest("42"), { params: Promise.resolve({ id: "42" }) });
+    expect(res.status).toBe(404);
+  });
+
+  it("an unknown ?c=<id> degrades to the page when a link slug exists", async () => {
+    mocks.getLinkByRef.mockResolvedValue(containerLink({ redirectSlug: "folder" }));
+    mocks.getPageById.mockResolvedValue({ slug: "test" });
+    const res = await GET(makeRequest("folder?c=99"), { params: Promise.resolve({ id: "folder" }) });
+    expect(res.status).toBe(302);
+    expect(res.headers.get("location")).toBe("http://localhost:3000/test");
+  });
+
+  it("a malformed ?c value never addresses an item", async () => {
+    mocks.getLinkByRef.mockResolvedValue(containerLink());
+    const res = await GET(makeRequest("42?c=1abc"), { params: Promise.resolve({ id: "42" }) });
+    expect(res.status).toBe(404);
+  });
+
+  it("an item outside its time window degrades", async () => {
+    mocks.getLinkByRef.mockResolvedValue(
+      containerLink({
+        containerConfig: JSON.stringify([
+          { id: 3, label: "Docs", url: "https://docs.example.com", scheduleStart: "2099-01-01 00:00:00", scheduleEnd: null, slug: null },
+        ]),
+      }),
+    );
+    const res = await GET(makeRequest("42?c=3"), { params: Promise.resolve({ id: "42" }) });
+    expect(res.status).toBe(404);
+  });
+
+  it("records the click with the item id as cta_id", async () => {
+    // Recording only happens when NODE_ENV=production (same gate as every
+    // other /go test that observes recordClick).
+    vi.stubEnv("NODE_ENV", "production");
+    vi.mocked(isBot).mockReturnValue(false);
+    mocks.getLinkByRef.mockResolvedValue(containerLink());
+    const res = await GET(makeRequest("42?c=4"), { params: Promise.resolve({ id: "42" }) });
+    expect(res.status).toBe(302);
+    expect(mocks.recordClick).toHaveBeenCalledTimes(1);
+    expect(mocks.recordClick).toHaveBeenCalledWith(
+      42,
+      "hash",
+      "",
+      "click",
+      null,
+      4,
+    );
+  });
+});
+
 describe("GET /go/[ref] A/B split (#81)", () => {
   const abConfig = (overrides: Record<string, unknown> = {}) =>
     JSON.stringify({
@@ -702,5 +785,40 @@ describe("bot/crawler interaction (#41 x #81, E.31)", () => {
       mocks.getLinkByRef.mockResolvedValue(mkLink(wForB));
       await check(await GET(makeRequest("7"), { params: Promise.resolve({ id: "7" }) }));
     })();
+  });
+});
+
+
+describe("GET /go/[ref] faq links", () => {
+  function faqLink(overrides: Record<string, unknown> = {}) {
+    return activeLink({
+      id: 77,
+      type: "faq",
+      url: "",
+      faqConfig: JSON.stringify([{ q: "Q?", a: "A!" }]),
+      ...overrides,
+    });
+  }
+
+  it("a faq link has no outbound target and degrades (no slug → 404)", async () => {
+    mocks.getLinkByRef.mockResolvedValue(faqLink());
+    const res = await GET(makeRequest("77"), { params: Promise.resolve({ id: "77" }) });
+    expect(res.status).toBe(404);
+  });
+
+  it("a faq link with a page slug degrades to the page (302)", async () => {
+    mocks.getLinkByRef.mockResolvedValue(faqLink({ redirectSlug: "faq-card" }));
+    mocks.getPageById.mockResolvedValue({ slug: "test" });
+    const res = await GET(makeRequest("faq-card"), { params: Promise.resolve({ id: "faq-card" }) });
+    expect(res.status).toBe(302);
+    expect(res.headers.get("location")).toContain("/test");
+  });
+
+  it("a faq link counts no click on the degraded hop", async () => {
+    vi.stubEnv("NODE_ENV", "production");
+    vi.mocked(isBot).mockReturnValue(false);
+    mocks.getLinkByRef.mockResolvedValue(faqLink());
+    await GET(makeRequest("77"), { params: Promise.resolve({ id: "77" }) });
+    expect(mocks.recordClick).not.toHaveBeenCalled();
   });
 });

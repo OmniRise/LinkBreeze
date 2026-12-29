@@ -3,6 +3,15 @@
 import { revalidatePath } from "next/cache";
 import { cookies } from "next/headers";
 import { getSession } from "@/lib/auth";
+import { encodeCtaConfigForStorage, validateCtaButtons, type CtaButton } from "@/lib/cta-config";
+import {
+  encodeContainerConfigForStorage,
+  validateContainerItems,
+  type ContainerItem,
+} from "@/lib/container-config";
+import { encodeFaqConfigForStorage, type FaqItem } from "@/lib/faq-config";
+import { containerSlugError, ctaSlugError } from "@/server/cta-slugs";
+import { isLockMode, normalizeLockInput, decryptLockSecret } from "@/lib/lock";
 import { requireInstanceAdmin } from "@/server/access";
 import { demoGuard } from "@/lib/demo-guard";
 import { isAllowedLinkUrl, buildMapsUrl, isMapsShortLink } from "@/lib/link-url";
@@ -234,6 +243,16 @@ async function resolvePopupFields(
   if (d.type === "divider") {
     return { url: "", ctaLabel: null };
   }
+  // Container cards carry no URL of their own — the buttons live in the
+  // container_config JSON, the url column stays empty (like divider).
+  if (d.type === "container") {
+    return { url: "", ctaLabel: null };
+  }
+  // FAQ cards carry no URL of their own — the Q&A list lives in the
+  // faq_config JSON, the url column stays empty (like divider/container).
+  if (d.type === "faq") {
+    return { url: "", ctaLabel: null };
+  }
   // Classic link types never carry popup fields.
   return { url: d.url, ctaLabel: null };
 }
@@ -283,6 +302,43 @@ async function resolveCtaConfig(
   return { ok: true, value: encodeCtaConfigForStorage(buttons) };
 }
 
+/**
+ * Validate + encode the container item list. The column only ever carries
+ * data for type="container" rows (encodeContainerConfigForStorage collapses
+ * everything else to NULL), so converting a link away from container clears
+ * its stale items. undefined = field absent (update leaves the column).
+ */
+async function resolveContainerConfig(
+  items: ContainerItem[] | undefined,
+  type: string,
+  linkId?: number,
+): Promise<{ ok: true; value: string | null | undefined } | { ok: false; error: string }> {
+  if (items === undefined) return { ok: true, value: undefined };
+  if (!items.length || type !== "container") return { ok: true, value: null };
+  const error = validateContainerItems(items);
+  if (error) return { ok: false, error };
+  const itemSlugError = await containerSlugError(items, linkId !== undefined ? { linkId } : undefined);
+  if (itemSlugError) return { ok: false, error: itemSlugError };
+  return { ok: true, value: encodeContainerConfigForStorage(items, type) };
+}
+
+/**
+ * Encode the FAQ item list. The column only ever carries data for
+ * type="faq" rows (encodeFaqConfigForStorage collapses everything else to
+ * NULL), so converting a link away from faq clears its stale items.
+ * undefined = field absent (update leaves the column). Items carry no
+ * urls/slugs, so there is no cross-field validation — the normalizer
+ * drops anything invalid.
+ */
+function resolveFaqConfig(
+  items: FaqItem[] | undefined,
+  type: string,
+): { ok: true; value: string | null | undefined } {
+  if (items === undefined) return { ok: true, value: undefined };
+  return { ok: true, value: encodeFaqConfigForStorage(items, type) };
+}
+
+
 export async function createLink(formData: FormData): Promise<ActionResult> {
   const blocked = demoGuard();
   if (blocked) return blocked;
@@ -309,6 +365,18 @@ export async function createLink(formData: FormData): Promise<ActionResult> {
     ctaScheduleEnd: formData.get("ctaScheduleEnd") || undefined,
     // Multi-CTA list (JSON) — tri-state on update: absent keeps the column.
     ctaConfig: formData.has("ctaConfig") ? String(formData.get("ctaConfig")) : undefined,
+    // Container items (JSON) — tri-state on update: absent keeps the column.
+    containerConfig: formData.has("containerConfig") ? String(formData.get("containerConfig")) : undefined,
+    // FAQ items (JSON) — tri-state on update: absent keeps the column.
+    faqConfig: formData.has("faqConfig") ? String(formData.get("faqConfig")) : undefined,
+    // File preview toggle (checkbox; unchecked boxes are not submitted).
+    filePreview: formData.has("filePreview") ? String(formData.get("filePreview")) : false,
+    // Link-Lock gate: the dialog submits lockMode on every save ('' = off).
+    lockMode: formData.has("lockMode") ? String(formData.get("lockMode")) : undefined,
+    lockSecret: formData.get("lockSecret") || undefined,
+    lockPrompt: formData.has("lockPrompt") ? String(formData.get("lockPrompt")) : undefined,
+    lockMinAge: formData.has("lockMinAge") ? String(formData.get("lockMinAge")) : undefined,
+    lockTtlMin: formData.has("lockTtlMin") ? String(formData.get("lockTtlMin")) : undefined,
     // Custom vCard raw fields — encoded canonically below (create path).
     vcardOrganization: formData.get("vcardOrganization") || undefined,
     vcardJobTitle: formData.get("vcardJobTitle") || undefined,
@@ -353,6 +421,16 @@ export async function createLink(formData: FormData): Promise<ActionResult> {
     const popup = await resolvePopupFields(d);
     const ctaConfig = await resolveCtaConfig(d.ctaConfig, popup.url);
     if (!ctaConfig.ok) return validationError(ctaConfig.error);
+    const containerConfig = await resolveContainerConfig(d.containerConfig, d.type);
+    if (!containerConfig.ok) return validationError(containerConfig.error);
+    const faqConfig = resolveFaqConfig(d.faqConfig, d.type);
+
+    // Link-Lock: hash the secret before any write; a secret-mode gate without
+    // a secret would be an unrecoverable lock, so reject it.
+    if (isLockMode(d.lockMode) && d.lockMode !== "age" && !(d.lockSecret ?? "").trim()) {
+      return validationError("A password or code is required for this gate type");
+    }
+    const lock = await normalizeLockInput({ mode: d.lockMode, secret: d.lockSecret });
 
     // Custom vCard: the dialog always submits vcardMode on vcard links.
     // Default mode (or a non-vcard type) stores NULL = page contact card.
@@ -393,6 +471,16 @@ export async function createLink(formData: FormData): Promise<ActionResult> {
       // #93 popup fields (null for classic link types).
       popupText: d.type === "text" || d.type === "location" ? (d.popupText || null) : null,
       ctaLabel: popup.ctaLabel,
+      ctaConfig: ctaConfig.value ?? null,
+      containerConfig: containerConfig.value ?? null,
+      faqConfig: faqConfig.value ?? null,
+      filePreview: d.filePreview,
+      lockMode: lock.lockMode,
+      lockSecretHash: lock.lockSecretHash,
+      lockSecretEnc: lock.lockSecretEnc,
+      lockMinAge: lock.lockMode === "age" ? (d.lockMinAge ?? null) : null,
+      lockTtlMin: d.lockTtlMin ?? null,
+      lockPrompt: (d.lockPrompt ?? "").trim() || null,
       // Protected popup footer (off by default; null pair for classic types).
       ...parsePopupFooterInput(
         {
@@ -421,6 +509,24 @@ export async function createLink(formData: FormData): Promise<ActionResult> {
   }
 }
 
+/**
+ * Link-Lock admin reveal: decrypt the stored gate secret (AES-GCM with
+ * SECRET_KEY) so the operator can look the PIN/password up. Owner-gated;
+ * returns null when there is nothing stored or the blob cannot be decoded
+ * (e.g. SECRET_KEY rotated) — never an error leak.
+ */
+export async function revealLockSecret(
+  linkId: number,
+): Promise<{ success: boolean; secret?: string | null }> {
+  const session = await getSession();
+  if (!session) return { success: false };
+  const access = await assertLinkPageAccess(session, { linkId });
+  if (access) return { success: false };
+  const existing = await getLink(linkId);
+  if (!existing?.lockSecretEnc) return { success: true, secret: null };
+  return { success: true, secret: decryptLockSecret(existing.lockSecretEnc) };
+}
+
 export async function updateLink(formData: FormData): Promise<ActionResult> {
   const blocked = demoGuard();
   if (blocked) return blocked;
@@ -447,6 +553,18 @@ export async function updateLink(formData: FormData): Promise<ActionResult> {
     ctaScheduleEnd: formData.get("ctaScheduleEnd") || undefined,
     // Multi-CTA list (JSON) — tri-state on update: absent keeps the column.
     ctaConfig: formData.has("ctaConfig") ? String(formData.get("ctaConfig")) : undefined,
+    // Container items (JSON) — tri-state on update: absent keeps the column.
+    containerConfig: formData.has("containerConfig") ? String(formData.get("containerConfig")) : undefined,
+    // FAQ items (JSON) — tri-state on update: absent keeps the column.
+    faqConfig: formData.has("faqConfig") ? String(formData.get("faqConfig")) : undefined,
+    // File preview toggle (checkbox; unchecked boxes are not submitted).
+    filePreview: formData.has("filePreview") ? String(formData.get("filePreview")) : false,
+    // Link-Lock gate: the dialog submits lockMode on every save ('' = off).
+    lockMode: formData.has("lockMode") ? String(formData.get("lockMode")) : undefined,
+    lockSecret: formData.get("lockSecret") || undefined,
+    lockPrompt: formData.has("lockPrompt") ? String(formData.get("lockPrompt")) : undefined,
+    lockMinAge: formData.has("lockMinAge") ? String(formData.get("lockMinAge")) : undefined,
+    lockTtlMin: formData.has("lockTtlMin") ? String(formData.get("lockTtlMin")) : undefined,
     // Custom vCard raw fields (update path — encoded canonically below).
     vcardData: formData.has("vcardData") ? String(formData.get("vcardData")) : undefined,
     vcardOrganization: formData.get("vcardOrganization") || undefined,
@@ -502,6 +620,26 @@ export async function updateLink(formData: FormData): Promise<ActionResult> {
     const popup = await resolvePopupFields(d);
     const ctaConfig = await resolveCtaConfig(d.ctaConfig, popup.url, Number(d.id));
     if (!ctaConfig.ok) return validationError(ctaConfig.error);
+    const containerConfig = await resolveContainerConfig(d.containerConfig, d.type, Number(d.id));
+    if (!containerConfig.ok) return validationError(containerConfig.error);
+    const faqConfig = resolveFaqConfig(d.faqConfig, d.type);
+
+    // Link-Lock: present lockMode = write the gate; absent = unchanged.
+    // Secret modes still require a secret here only when creating the gate
+    // (empty secret + existing hash keeps the stored one).
+    let lock: import("@/lib/lock").NormalizedLock | undefined;
+    if (formData.has("lockMode")) {
+      const existing = await getLink(Number(d.id));
+      if (isLockMode(d.lockMode) && d.lockMode !== "age" && !(d.lockSecret ?? "").trim() && !existing?.lockSecretHash) {
+        return validationError("A password or code is required for this gate type");
+      }
+      lock = await normalizeLockInput({
+        mode: d.lockMode,
+        secret: d.lockSecret,
+        existingHash: existing?.lockSecretHash ?? null,
+        existingEnc: existing?.lockSecretEnc ?? null,
+      });
+    }
 
     // Custom vCard, TRI-STATE like the slug: the dialog submits vcardMode on
     // every vcard save, so present = write (custom → canonical JSON; default
@@ -545,6 +683,25 @@ export async function updateLink(formData: FormData): Promise<ActionResult> {
       // #93 popup fields (null for classic link types).
       popupText: d.type === "text" || d.type === "location" ? (d.popupText || null) : null,
       ctaLabel: popup.ctaLabel,
+      ...(ctaConfig.value !== undefined ? { ctaConfig: ctaConfig.value } : {}),
+      ...(containerConfig.value !== undefined
+        ? { containerConfig: containerConfig.value }
+        : {}),
+      // FAQ items: tri-state like the container list. filePreview is ALWAYS
+      // written — the dialog submits the checkbox state on every save, so
+      // unchecking persists false like any other boolean.
+      ...(faqConfig.value !== undefined ? { faqConfig: faqConfig.value } : {}),
+      filePreview: d.filePreview,
+      ...(lock
+        ? {
+            lockMode: lock.lockMode,
+            lockSecretHash: lock.lockSecretHash,
+            lockSecretEnc: lock.lockSecretEnc,
+            lockMinAge: lock.lockMode === "age" ? (d.lockMinAge ?? null) : null,
+            lockTtlMin: d.lockTtlMin ?? null,
+            lockPrompt: (d.lockPrompt ?? "").trim() || null,
+          }
+        : {}),
       // Protected popup footer (off by default; null pair for classic types).
       // Always written — the dialog submits the checkbox on every popup save,
       // so unchecking persists the OFF pair like any other boolean.

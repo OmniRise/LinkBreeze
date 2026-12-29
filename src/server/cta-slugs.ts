@@ -1,6 +1,7 @@
 import "server-only";
 import type { CtaButton } from "@/lib/cta-config";
-import { isCtaSlugTaken } from "@/server/queries";
+import type { ContainerItem } from "@/lib/container-config";
+import { isCtaSlugTaken, isContainerSlugTaken } from "@/server/queries";
 
 /**
  * Cross-row /go namespace check for a button list that is about to be saved.
@@ -20,6 +21,27 @@ export async function ctaSlugError(
       own?.linkId !== undefined ? { linkId: own.linkId, index: i } : undefined,
     );
     if (taken) return `CTA button ${i + 1}: slug "/go/${slug}" is already in use`;
+  }
+  return null;
+}
+
+/**
+ * Same namespace check for a container item list about to be saved: a
+ * container slug must not collide with any link slug, CTA slug or other
+ * container slug. The item's own slot is excluded when re-saving.
+ */
+export async function containerSlugError(
+  items: ContainerItem[],
+  own?: { linkId?: number },
+): Promise<string | null> {
+  for (let i = 0; i < items.length; i += 1) {
+    const slug = items[i].slug;
+    if (!slug) continue;
+    const taken = await isContainerSlugTaken(
+      slug,
+      own?.linkId !== undefined ? { linkId: own.linkId, index: i } : undefined,
+    );
+    if (taken) return `Button ${i + 1}: slug "/go/${slug}" is already in use`;
   }
   return null;
 }

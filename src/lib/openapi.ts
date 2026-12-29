@@ -187,6 +187,48 @@ export function buildOpenApiDocument(): Json {
             cardStyle: { type: "string", enum: ["compact", "rich"] },
             popupText: { type: ["string", "null"], maxLength: 5000 },
             ctaLabel: { type: ["string", "null"], maxLength: 80 },
+            containerConfig: {
+              type: ["string", "null"],
+              maxLength: 30000,
+              description:
+                "Container buttons as JSON: [{id, label, url, scheduleStart, scheduleEnd, slug}]. " +
+                "Every item carries its own url (a container card opens a dialog, it does " +
+                "not navigate); each item may carry its own time window. Writes also accept the array.",
+            },
+            faqConfig: {
+              type: ["string", "null"],
+              maxLength: 60000,
+              description:
+                "FAQ items as JSON: [{q, a}]. A FAQ card opens a dialog with one " +
+                "expandable entry per item (no urls, no per-item windows). " +
+                "Writes also accept the array itself.",
+            },
+            filePreview: {
+              type: "boolean",
+              description:
+                "File links only: the card opens a dialog embedding the PDF " +
+                "(same-origin paths, e.g. uploaded PDFs) instead of downloading. " +
+                "External http(s) targets keep the download behavior.",
+            },
+            lockMode: {
+              type: ["string", "null"],
+              enum: ["password", "code", "age", null],
+              description:
+                "Access gate enforced at /go: password or code prompt, or a simple age confirmation. " +
+                "Reads expose the mode only - the secret is write-only and stored as an Argon2id hash.",
+            },
+            lockMinAge: {
+              type: ["integer", "null"],
+              minimum: 1,
+              maximum: 99,
+              description:
+                "Age gate only: minimum age requiring a birthdate proof. NULL = simple confirmation button.",
+            },
+            lockPrompt: {
+              type: ["string", "null"],
+              maxLength: 300,
+              description: "Optional custom message shown on the gate page.",
+            },
             popupFooterSource: { type: ["string", "null"], enum: ["page", "custom", null] },
             popupFooterText: { type: ["string", "null"], maxLength: 300 },
             redirectSlug: { type: ["string", "null"] },
@@ -210,6 +252,63 @@ export function buildOpenApiDocument(): Json {
             type: { type: "string" },
             popupText: { type: ["string", "null"], maxLength: 5000 },
             ctaLabel: { type: ["string", "null"], maxLength: 80 },
+            ctaConfig: {
+              type: ["string", "null"],
+              maxLength: 20000,
+              description:
+                "Multi-CTA buttons as JSON: [{label, url, row, scheduleStart, scheduleEnd}]. " +
+                "Index 0 falls back to the link url; equal row values share one visual row; " +
+                "each entry may carry its own time window. Writes also accept the array itself.",
+            },
+            containerConfig: {
+              type: ["string", "null"],
+              maxLength: 30000,
+              description:
+                "Container buttons as JSON: [{id, label, url, scheduleStart, scheduleEnd, slug}]. " +
+                "Every item carries its own url (a container card opens a dialog, it does " +
+                "not navigate); each item may carry its own time window. Writes also accept the array.",
+            },
+            faqConfig: {
+              type: ["string", "null"],
+              maxLength: 60000,
+              description:
+                "FAQ items as JSON: [{q, a}]. A FAQ card opens a dialog with one " +
+                "expandable entry per item (no urls, no per-item windows). " +
+                "Writes also accept the array itself.",
+            },
+            filePreview: {
+              type: "boolean",
+              description:
+                "File links only: the card opens a dialog embedding the PDF " +
+                "(same-origin paths, e.g. uploaded PDFs) instead of downloading. " +
+                "External http(s) targets keep the download behavior.",
+            },
+            lockMode: {
+              type: ["string", "null"],
+              enum: ["password", "code", "age", null],
+              description:
+                "Access gate enforced at /go: password or code prompt, or a simple age confirmation. " +
+                "Reads expose the mode only - the secret is write-only and stored as an Argon2id hash.",
+            },
+            lockMinAge: {
+              type: ["integer", "null"],
+              minimum: 1,
+              maximum: 99,
+              description:
+                "Age gate only: minimum age requiring a birthdate proof. NULL = simple confirmation button.",
+            },
+            lockPrompt: {
+              type: ["string", "null"],
+              maxLength: 300,
+              description: "Optional custom message shown on the gate page.",
+            },
+            lockSecret: {
+              type: "string",
+              maxLength: 200,
+              writeOnly: true,
+              description:
+                "Plain gate secret (password or code). Never returned. Omitting it on PUT keeps the stored secret.",
+            },
             popupFooterSource: { type: ["string", "null"], enum: ["page", "custom", null] },
             popupFooterText: { type: ["string", "null"], maxLength: 300 },
             isHighlighted: { type: "boolean" },
@@ -248,6 +347,63 @@ export function buildOpenApiDocument(): Json {
             type: { type: "string" },
             popupText: { type: ["string", "null"], maxLength: 5000 },
             ctaLabel: { type: ["string", "null"], maxLength: 80 },
+            ctaConfig: {
+              type: ["string", "null"],
+              maxLength: 20000,
+              description:
+                "Multi-CTA buttons as JSON: [{label, url, row, scheduleStart, scheduleEnd}]. " +
+                "Index 0 falls back to the link url; equal row values share one visual row; " +
+                "each entry may carry its own time window. Writes also accept the array itself.",
+            },
+            containerConfig: {
+              type: ["string", "null"],
+              maxLength: 30000,
+              description:
+                "Container buttons as JSON: [{id, label, url, scheduleStart, scheduleEnd, slug}]. " +
+                "Every item carries its own url (a container card opens a dialog, it does " +
+                "not navigate); each item may carry its own time window. Writes also accept the array.",
+            },
+            faqConfig: {
+              type: ["string", "null"],
+              maxLength: 60000,
+              description:
+                "FAQ items as JSON: [{q, a}]. A FAQ card opens a dialog with one " +
+                "expandable entry per item (no urls, no per-item windows). " +
+                "Writes also accept the array itself.",
+            },
+            filePreview: {
+              type: "boolean",
+              description:
+                "File links only: the card opens a dialog embedding the PDF " +
+                "(same-origin paths, e.g. uploaded PDFs) instead of downloading. " +
+                "External http(s) targets keep the download behavior.",
+            },
+            lockMode: {
+              type: ["string", "null"],
+              enum: ["password", "code", "age", null],
+              description:
+                "Access gate enforced at /go: password or code prompt, or a simple age confirmation. " +
+                "Reads expose the mode only - the secret is write-only and stored as an Argon2id hash.",
+            },
+            lockMinAge: {
+              type: ["integer", "null"],
+              minimum: 1,
+              maximum: 99,
+              description:
+                "Age gate only: minimum age requiring a birthdate proof. NULL = simple confirmation button.",
+            },
+            lockPrompt: {
+              type: ["string", "null"],
+              maxLength: 300,
+              description: "Optional custom message shown on the gate page.",
+            },
+            lockSecret: {
+              type: "string",
+              maxLength: 200,
+              writeOnly: true,
+              description:
+                "Plain gate secret (password or code). Never returned. Omitting it on PUT keeps the stored secret.",
+            },
             popupFooterSource: { type: ["string", "null"], enum: ["page", "custom", null] },
             popupFooterText: { type: ["string", "null"], maxLength: 300 },
             isHighlighted: { type: "boolean" },

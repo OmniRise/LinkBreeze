@@ -307,6 +307,52 @@ export const links = sqliteTable("links", {
   // (cta_label + the url column + cta_schedule_*), so old rows and old
   // clients keep working; index 0's target is still the url column.
   ctaConfig: text("cta_config"),
+  // Container links: JSON list [{ id, label, url, scheduleStart,
+  // scheduleEnd, slug }] (see src/lib/container-config.ts). NULL = not a
+  // container / no items; written only for type="container" rows. Every
+  // item carries its own url — the card opens a dialog, it does not
+  // navigate, so there is no link-url fallback like cta_config's index 0.
+  containerConfig: text("container_config"),
+  /**
+   * FAQ links: JSON list [{ q, a }] (see src/lib/faq-config.ts). NULL =
+   * not a FAQ / no items; written only for type="faq" rows. The card opens
+   * a dialog with one native <details> per item — no urls, no ids, no
+   * per-item windows (nothing to address), so the shape stays minimal.
+   */
+  faqConfig: text("faq_config"),
+  /**
+   * File links with inline preview: the card opens a dialog embedding the
+   * PDF (<object>, same-origin paths only — i.e. uploaded PDFs) instead of
+   * navigating/downloading. false = classic download behavior.
+   */
+  filePreview: integer("file_preview", { mode: "boolean" }).notNull().default(false),
+  /**
+   * Link-Lock: optional access gate enforced at /go (password, code or age
+   * confirmation). NULL = unlocked; "age" needs no secret; "password"/"code"
+   * require lock_secret_hash (see src/lib/lock.ts).
+   */
+  lockMode: text("lock_mode"),
+  /** Argon2id hash of the gate secret. NULL for unlocked and age-gated links. */
+  lockSecretHash: text("lock_secret_hash"),
+  /**
+   * AES-256-GCM blob of the plain gate secret (key derived from SECRET_KEY),
+   * so the admin can reveal it. NULL unless password/code. Never leaves the
+   * server through the public API.
+   */
+  lockSecretEnc: text("lock_secret_enc"),
+  /** Optional custom message shown on the gate page. NULL = generic wording. */
+  lockPrompt: text("lock_prompt"),
+  /**
+   * Age-gate mode only: minimum age the visitor must prove via birthdate.
+   * NULL = simple 18+-style confirmation button, no input.
+   */
+  lockMinAge: integer("lock_min_age"),
+  /**
+   * Admin-controlled unlock persistence in MINUTES (applies to all gate
+   * modes; the visitor no longer chooses). NULL = default 30 min, 0 = not
+   * stored (60 s functional minimum so the redirect handoff works).
+   */
+  lockTtlMin: integer("lock_ttl_min"),
   // #96 custom /go/ redirect slug: optional, unique, [a-z0-9-], max 64
   // (validation in src/lib/link-slug.ts). NULL = numeric-id form only.
   // Pure numbers are rejected so /go/<ref> never has two meanings.

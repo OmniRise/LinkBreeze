@@ -21,15 +21,21 @@ import { logError } from "@/lib/errors";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-/** E.3 sparse fieldsets: keep id + the requested columns, drop the rest. */
+/** E.3 sparse fieldsets: keep id + the requested columns, drop the rest.
+ *  The lock's Argon2id hash is the one secret on the links table — it is
+ *  stripped from EVERY wire row (sparse fieldsets cannot request it: it is
+ *  not in the LINK_FIELDS allowlist either). */
 function projectRow(
   row: Record<string, unknown>,
   fields?: string[],
 ): Record<string, unknown> {
-  if (!fields) return row;
-  const out: Record<string, unknown> = { id: row.id };
+  const { lockSecretHash: _h, lockSecretEnc: _e, ...rest } = row;
+  void _h;
+  void _e;
+  if (!fields) return rest;
+  const out: Record<string, unknown> = { id: rest.id };
   for (const f of fields) {
-    if (f !== "id") out[f] = row[f] ?? null;
+    if (f !== "id") out[f] = rest[f] ?? null;
   }
   return out;
 }
@@ -108,7 +114,10 @@ export async function POST(request: NextRequest) {
     }
     revalidatePath("/links");
     revalidatePath("/");
-    return apiOk(outcome.row, { status: 201, headers: gate.rateHeaders });
+    const { lockSecretHash: _h, lockSecretEnc: _e, ...wireRow } = outcome.row;
+    void _h;
+    void _e; // the gate's Argon2id hash never leaves the server
+    return apiOk(wireRow, { status: 201, headers: gate.rateHeaders });
   } catch (err) {
     logError("api/v1/links POST", err);
     return apiError(ErrorCode.INTERNAL, "Something went wrong.", 500, { headers: gate.rateHeaders });

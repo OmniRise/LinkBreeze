@@ -351,6 +351,55 @@
       "when": 1972886400000,
       "tag": "0060_cta_slug_map_backfill",
       "breakpoints": true
+    },
+    {
+      "idx": 50,
+      "version": "6",
+      "when": 1972900000000,
+      "tag": "0062_container_config",
+      "breakpoints": true
+    },
+    {
+      "idx": 51,
+      "version": "6",
+      "when": 1972900060000,
+      "tag": "0063_link_lock",
+      "breakpoints": true
+    },
+    {
+      "idx": 52,
+      "version": "6",
+      "when": 1972900120000,
+      "tag": "0064_lock_secret_enc",
+      "breakpoints": true
+    },
+    {
+      "idx": 53,
+      "version": "6",
+      "when": 1972900180000,
+      "tag": "0065_lock_min_age",
+      "breakpoints": true
+    },
+    {
+      "idx": 54,
+      "version": "6",
+      "when": 1972900240000,
+      "tag": "0066_lock_ttl_min",
+      "breakpoints": true
+    },
+    {
+      "idx": 55,
+      "version": "6",
+      "when": 1972900300000,
+      "tag": "0067_faq_config",
+      "breakpoints": true
+    },
+    {
+      "idx": 56,
+      "version": "6",
+      "when": 1972900360000,
+      "tag": "0068_file_preview",
+      "breakpoints": true
     }
   ]
 }

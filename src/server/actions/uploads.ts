@@ -11,7 +11,7 @@ import {
   validationError,
   unauthorizedError,
 } from "@/lib/errors";
-import { UPLOADS_DIR, ensureUploadsDir, sniffFontFormat } from "@/lib/uploads";
+import { UPLOADS_DIR, ensureUploadsDir, sniffFontFormat, sniffPdf } from "@/lib/uploads";
 import {
   insertCustomFont,
   getCustomFontById,
@@ -314,6 +314,54 @@ export type CustomFontUploadResult =
  * the uploads dir, insert a custom_fonts row, return its metadata. Themes
  * then reference it as fontFamily "custom:<id>".
  */
+const PDF_ALLOWED_EXT = new Set([".pdf"]);
+const PDF_MAX_BYTES = 10 * 1024 * 1024; // 10 MB — realistic for one-pagers/flyers
+
+/**
+ * Accepts a PDF upload for file links (inline preview), stores it on disk,
+ * returns its public URL. Same pipeline as the image uploads: session +
+ * demo guard, extension AND declared MIME allowlist, then the magic-bytes
+ * sniff — only real PDFs are served as application/pdf.
+ */
+export async function uploadLinkFile(formData: FormData): Promise<UploadResult> {
+  const blocked = demoGuard();
+  if (blocked) return { success: false, error: blocked.error, errorCode: blocked.errorCode };
+  if (!(await getSession())) return unauthorizedError();
+
+  const file = formData.get("file");
+  if (!(file instanceof File)) {
+    return validationError("No file provided");
+  }
+  if (file.size === 0) return validationError("File is empty");
+  if (file.size > PDF_MAX_BYTES) {
+    return validationError("File too large (max 10 MB)");
+  }
+
+  const ext = path.extname(file.name).toLowerCase();
+  if (!PDF_ALLOWED_EXT.has(ext)) {
+    return validationError("Unsupported file type. Use a .pdf file");
+  }
+  if (file.type && file.type !== "application/pdf") {
+    return validationError("File must be a PDF");
+  }
+
+  const buffer = Buffer.from(await file.arrayBuffer());
+  if (!sniffPdf(buffer)) {
+    return validationError("File is not a valid PDF");
+  }
+
+  await ensureUploadsDir();
+  const id = crypto.randomBytes(12).toString("hex");
+  const filename = `${id}${ext}`;
+  const dest = path.join(UPLOADS_DIR, filename);
+  await writeFile(dest, buffer);
+
+  revalidatePath("/links");
+  // Served from the dedicated /api/pdf route (no strict uploads CSP — see
+  // the route comment); the file still lives in the shared uploads volume.
+  return { success: true, url: `/api/pdf/${filename}` };
+}
+
 export async function uploadCustomFont(formData: FormData): Promise<CustomFontUploadResult> {
   const blocked = demoGuard();
   if (blocked) return { success: false, error: blocked.error, errorCode: blocked.errorCode };

@@ -35,10 +35,22 @@ import {
   prefixLinkUrl,
 } from "../link-helpers";
 import { LucideIcon, isLucideIconName } from "@/components/public/LucideIcon";
-import { ChevronDownIcon, EyeIcon, GripVertical, ImagePlus, Sparkles, UserRound, Upload, X } from "lucide-react";
+import { ChevronDownIcon, EyeIcon, EyeOffIcon, GripVertical, ImagePlus, Sparkles, UserRound, Upload, X } from "lucide-react";
 import { IconPicker } from "./icon-picker";
 import type { IconMode } from "@/lib/link-icons";
 import { CTA_MAX_BUTTONS, parseCtaConfig, type CtaButton } from "@/lib/cta-config";
+import {
+  CONTAINER_MAX_ITEMS,
+  encodeContainerConfig,
+  parseContainerConfig,
+  type ContainerItem,
+} from "@/lib/container-config";
+import {
+  encodeFaqConfig,
+  parseFaqConfig,
+  FAQ_MAX_ITEMS,
+  type FaqItem,
+} from "@/lib/faq-config";
 import {
   DndContext,
   KeyboardSensor,
@@ -71,11 +83,12 @@ import {
 } from "./vcard-layout-editor";
 import {
   checkSlugAvailability,
+  revealLockSecret,
   setAbTest,
 } from "@/server/actions/links";
 import { useSavedAction } from "@/hooks/use-saved-action";
 import { previewOgData } from "@/server/actions/og-preview";
-import { uploadLinkImage } from "@/server/actions/uploads";
+import { uploadLinkImage, uploadLinkFile } from "@/server/actions/uploads";
 import { AbTestEditor } from "./ab-test-editor";
 import { CardPreview, PopupBodyPreview } from "./card-preview";
 import { POPUP_FOOTER_TEXT_MAX, resolvePopupFooter } from "@/lib/popup-footer";
@@ -292,6 +305,41 @@ function toCtaDraft(button: CtaButton): CtaExtraDraft {
   };
 }
 
+/** One container item draft: a button living inside a container card. */
+type ContainerItemDraft = {
+  /** Stable per-link item id (null = new, the server assigns one). */
+  id: number | null;
+  label: string;
+  url: string;
+  scheduled: boolean;
+  scheduleStart: string;
+  scheduleEnd: string;
+  /** Optional vanity alias (/go/<slug>), shares the /go namespace. */
+  slug: string;
+};
+
+function toContainerDraft(item: ContainerItem): ContainerItemDraft {
+  return {
+    id: item.id,
+    label: item.label,
+    url: item.url,
+    scheduled: !!(item.scheduleStart || item.scheduleEnd),
+    scheduleStart: toDatetimeInput(item.scheduleStart),
+    scheduleEnd: toDatetimeInput(item.scheduleEnd),
+    slug: item.slug ?? "",
+  };
+}
+
+/** One FAQ item draft: a question/answer pair inside a FAQ card. */
+type FaqItemDraft = {
+  q: string;
+  a: string;
+};
+
+function toFaqDraft(item: FaqItem): FaqItemDraft {
+  return { q: item.q, a: item.a };
+}
+
 /** One draggable extra-CTA card (dnd-kit, same pattern as the vCard editor). */
 function SortableCtaCard({
   id,
@@ -454,6 +502,12 @@ export function LinkDialog({ open, onOpenChange, editing, pageId, sections = [],
   // Thumbnail upload (paste a URL OR upload a file — #10 generalized).
   const [uploadingImage, setUploadingImage] = React.useState(false);
   const imageFileRef = React.useRef<HTMLInputElement>(null);
+  // File links: inline PDF preview toggle + upload state.
+  const [filePreview, setFilePreview] = React.useState(
+    !!editing?.filePreview,
+  );
+  const [uploadingPdf, setUploadingPdf] = React.useState(false);
+  const pdfFileRef = React.useRef<HTMLInputElement>(null);
   // True once a NEW file is chosen in this session (drives preview swap).
   const [hasNewIconFile, setHasNewIconFile] = React.useState(false);
   const [cardStyle, setCardStyle] = React.useState<"compact" | "rich">(
@@ -489,6 +543,12 @@ export function LinkDialog({ open, onOpenChange, editing, pageId, sections = [],
   // Native vCard: no URL field — the card always points at the page's own
   // /api/vcard/<slug> route and inherits the Contact card settings.
   const isVcard = type === "vcard";
+  // Container: the card opens a dialog listing its own buttons — no URL
+  // field of its own (the items carry the targets).
+  const isContainer = type === "container";
+  // FAQ: the card opens a dialog listing its Q&A items — no URL field of
+  // its own (same model as container, minus per-item windows/slugs).
+  const isFaq = type === "faq";
   const storedUrl = editing?.url ?? "";
   const hadUTM = isUrlType && hasUTM(storedUrl);
   const [showUTM, setShowUTM] = React.useState(hadUTM);
@@ -509,6 +569,68 @@ export function LinkDialog({ open, onOpenChange, editing, pageId, sections = [],
   const [ctaScheduled, setCtaScheduled] = React.useState(
     !!editing?.ctaScheduleStart || !!editing?.ctaScheduleEnd,
   );
+  // Link-Lock gate: mode select + plain secret + optional prompt. The secret
+  // is write-only (never prefilled, never drafted) — leaving it empty while
+  // editing keeps the stored hash.
+  const [lockMode, setLockMode] = React.useState(editing?.lockMode ?? "");
+  const [lockSecret, setLockSecret] = React.useState("");
+  const [lockPrompt, setLockPrompt] = React.useState(editing?.lockPrompt ?? "");
+  const [lockMinAge, setLockMinAge] = React.useState(
+    editing?.lockMinAge ? String(editing.lockMinAge) : "",
+  );
+  // Admin-controlled unlock persistence (minutes; '' = default 30 min, '0' = not stored)
+  const [lockTtlMin, setLockTtlMin] = React.useState(
+    editing?.lockTtlMin === null || editing?.lockTtlMin === undefined
+      ? ""
+      : String(editing.lockTtlMin),
+  );
+  const TTL_PRESETS = ["", "0", "5256000", "5", "30", "60", "360", "1440", "10080", "43200"];
+  const TTL_UNITS = [
+    { id: "min", factor: 1 },
+    { id: "h", factor: 60 },
+    { id: "d", factor: 1440 },
+    { id: "mo", factor: 43200 },
+    { id: "y", factor: 525600 },
+  ] as const;
+  // The select's choice is tracked SEPARATELY from the minutes value:
+  // picking "custom" must not be overwritten by the (empty) minutes field,
+  // otherwise the option snaps back before the input ever appears.
+  const [lockTtlPick, setLockTtlPick] = React.useState<"presets" | "custom" | null>(null);
+  const lockTtlIsCustom = lockTtlPick === "custom" || (lockMode !== "" && !TTL_PRESETS.includes(lockTtlMin) && lockTtlMin !== "");
+  const lockTtlSelectValue = lockTtlIsCustom ? "custom" : lockTtlMin;
+  const [lockTtlUnit, setLockTtlUnit] = React.useState<(typeof TTL_UNITS)[number]["id"]>("min");
+  // Display value in the chosen unit; switching the unit converts the
+  // stored minutes in place (no effect, no derived-state loop).
+  const ttlUnit = TTL_UNITS.find((u) => u.id === lockTtlUnit)!;
+  const ttlMinutes = Number(lockTtlMin);
+  const ttlDisplay =
+    lockTtlMin !== "" && Number.isFinite(ttlMinutes) && lockTtlUnit !== "min"
+      ? String(Math.round((ttlMinutes / ttlUnit.factor) * 100) / 100)
+      : lockTtlMin;
+  const setTtlFromUnit = (display: string) => {
+    const n = Number(display);
+    setLockTtlMin(display === "" || !Number.isFinite(n) ? "" : String(Math.round(n * ttlUnit.factor)));
+  };
+  // Eye toggle: the field ALWAYS carries the stored secret (prefilled,
+  // masked as stars); the eye merely switches visibility.
+  const [lockShown, setLockShown] = React.useState(false);
+  // Which link's secret was already prefilled (null = none) — keyed by id so
+  // switching links refetches without touching refs during render.
+  const lockSecretLoadedRef = React.useRef<number | null>(null);
+  React.useEffect(() => {
+    // Prefill the stored secret once per dialog session (when a gate with a
+    // secret exists). The field stays masked — the eye only switches type.
+    if (
+      advancedOpen &&
+      editing?.lockSecretEnc &&
+      lockSecretLoadedRef.current !== editing.id
+    ) {
+      lockSecretLoadedRef.current = editing.id;
+      revealLockSecret(editing.id).then((res) => {
+        if (res.success && res.secret) setLockSecret(res.secret);
+      });
+    }
+  }, [advancedOpen, editing]);
   // Multi-CTA: index 0 is the block above; these are the extra buttons plus
   // the row each button lives in. Default = no extras (one button, unchanged).
   const storedCtas = React.useMemo(
@@ -519,6 +641,24 @@ export function LinkDialog({ open, onOpenChange, editing, pageId, sections = [],
   const [firstCtaSlug, setFirstCtaSlug] = React.useState(storedCtas[0]?.slug ?? "");
   const [extraCtas, setExtraCtas] = React.useState<CtaExtraDraft[]>(() =>
     storedCtas.slice(1).map(toCtaDraft),
+  );
+  // Container items: the buttons that live inside a type="container" card.
+  // Same draft shape as extra CTAs minus the row grouping (v1 renders one
+  // full-width button per item) — the array order IS the position.
+  const storedContainerItems = React.useMemo(
+    () => parseContainerConfig(editing?.containerConfig ?? null),
+    [editing],
+  );
+  const [containerItems, setContainerItems] = React.useState<
+    ContainerItemDraft[]
+  >(() => storedContainerItems.map(toContainerDraft));
+  // FAQ items: the questions/answers that live inside a type="faq" card.
+  const storedFaqItems = React.useMemo(
+    () => parseFaqConfig(editing?.faqConfig ?? null),
+    [editing],
+  );
+  const [faqItems, setFaqItems] = React.useState<FaqItemDraft[]>(() =>
+    storedFaqItems.map(toFaqDraft),
   );
   const ctaSensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 4 } }),
@@ -633,6 +773,20 @@ export function LinkDialog({ open, onOpenChange, editing, pageId, sections = [],
     setFirstCtaRow(ctas[0]?.row ?? 0);
     setFirstCtaSlug(ctas[0]?.slug ?? "");
     setExtraCtas(ctas.slice(1).map(toCtaDraft));
+    setContainerItems(storedContainerItems.map(toContainerDraft));
+    setFaqItems(storedFaqItems.map(toFaqDraft));
+    setFilePreview(!!editing?.filePreview);
+    setLockMode(editing?.lockMode ?? "");
+    setLockSecret("");
+    setLockPrompt(editing?.lockPrompt ?? "");
+    setLockMinAge(editing?.lockMinAge ? String(editing.lockMinAge) : "");
+    setLockTtlMin(
+      editing?.lockTtlMin === null || editing?.lockTtlMin === undefined
+        ? ""
+        : String(editing.lockTtlMin),
+    );
+    setLockTtlPick(null);
+    setLockShown(false);
     setPopupFooterEnabled(!!editing?.popupFooterSource);
     setPopupFooterSource(editing?.popupFooterSource === "page" ? "page" : "custom");
     setPopupFooterText(editing?.popupFooterText ?? "");
@@ -676,11 +830,20 @@ export function LinkDialog({ open, onOpenChange, editing, pageId, sections = [],
         if (typeof draft.popupText === "string") setPopupText(draft.popupText);
         if (typeof draft.ctaLabel === "string") setCtaLabelValue(draft.ctaLabel);
         if (Array.isArray(draft.ctaExtra)) setExtraCtas(draft.ctaExtra as CtaExtraDraft[]);
+        if (Array.isArray(draft.containerItems))
+          setContainerItems(draft.containerItems as ContainerItemDraft[]);
+        if (Array.isArray(draft.faqItems))
+          setFaqItems(draft.faqItems as FaqItemDraft[]);
+        if (typeof draft.filePreview === "boolean") setFilePreview(draft.filePreview);
         if (typeof draft.ctaFirstRow === "number") setFirstCtaRow(draft.ctaFirstRow);
         if (typeof draft.ctaFirstSlug === "string") setFirstCtaSlug(draft.ctaFirstSlug);
         if (typeof draft.popupFooterEnabled === "boolean") setPopupFooterEnabled(draft.popupFooterEnabled);
         if (draft.popupFooterSource === "page" || draft.popupFooterSource === "custom") setPopupFooterSource(draft.popupFooterSource);
         if (typeof draft.popupFooterText === "string") setPopupFooterText(draft.popupFooterText);
+        if (typeof draft.lockMode === "string") setLockMode(draft.lockMode);
+        if (typeof draft.lockPrompt === "string") setLockPrompt(draft.lockPrompt);
+        if (typeof draft.lockMinAge === "string") setLockMinAge(draft.lockMinAge);
+        if (typeof draft.lockTtlMin === "string") setLockTtlMin(draft.lockTtlMin);
         if (draft.sectionValue) setSectionValue(draft.sectionValue);
         if (typeof draft.slug === "string") setSlugValue(draft.slug);
         setDraftRestored(true);
@@ -718,11 +881,18 @@ export function LinkDialog({ open, onOpenChange, editing, pageId, sections = [],
       popupText,
       ctaLabel: ctaLabelValue,
       ctaExtra: extraCtas,
+      containerItems,
+      faqItems,
+      filePreview,
       ctaFirstRow: firstCtaRow,
       ctaFirstSlug: firstCtaSlug,
       popupFooterEnabled,
       popupFooterSource,
       popupFooterText,
+      lockMode,
+      lockPrompt,
+      lockMinAge,
+      lockTtlMin,
       sectionValue,
       slug: slugValue,
       vcardMode,
@@ -741,9 +911,9 @@ export function LinkDialog({ open, onOpenChange, editing, pageId, sections = [],
     return () => clearTimeout(timer);
   }, [open, pageId, editing, type, highlighted, active, scheduled, iconMode,
       lucidePick, customIconUrl, cardStyle, advancedOpen, titleValue, urlValue,
-      descValue, imageValue, showUTM, popupText, ctaLabelValue, extraCtas, firstCtaRow, firstCtaSlug,
+      descValue, imageValue, showUTM, popupText, ctaLabelValue, extraCtas, containerItems, faqItems, filePreview, firstCtaRow, firstCtaSlug,
       popupFooterEnabled, popupFooterSource, popupFooterText, sectionValue,
-      slugValue, vcardMode, vcardOrg, vcardJob, vcardLayout, vcardPhoto]);
+      slugValue, vcardMode, vcardOrg, vcardJob, vcardLayout, vcardPhoto, lockMode, lockPrompt, lockMinAge, lockTtlMin]);
 
   // If user switches away from "url" type, collapse UTM (values preserved).
   const utmVisible = isUrlType && showUTM;
@@ -834,6 +1004,18 @@ export function LinkDialog({ open, onOpenChange, editing, pageId, sections = [],
       formData.set("iconCustomUrl", customIconUrl);
     }
 
+    // Link-Lock: mode is always submitted ('' = off → clears the gate).
+    // The secret only rides along when typed; an absent field keeps the
+    // stored hash on update (the plain secret is never prefilled).
+    formData.set("lockMode", lockMode);
+    if (lockSecret.trim()) {
+      formData.set("lockSecret", lockSecret.trim());
+    } else {
+      formData.delete("lockSecret");
+    }
+    formData.set("lockPrompt", lockPrompt.trim());
+    formData.set("lockMinAge", lockMode === "age" ? lockMinAge.trim() : "");
+    formData.set("lockTtlMin", lockTtlMin.trim());
     // If scheduling is toggled off, clear any stale schedule values.
     if (!scheduled) {
       formData.delete("scheduleStart");
@@ -872,6 +1054,31 @@ export function LinkDialog({ open, onOpenChange, editing, pageId, sections = [],
         ].filter((entry) => entry.label)
       : [];
     formData.set("ctaConfig", JSON.stringify(ctaEntries));
+    // Container: the list is ALWAYS submitted (empty for other types), so
+    // the action collapses a converted link's stale items to NULL.
+    const containerEntries = isContainer
+      ? containerItems
+          .map((item) => ({
+            id: item.id,
+            label: item.label.trim(),
+            url: item.url.trim() || null,
+            scheduleStart: item.scheduled ? item.scheduleStart || null : null,
+            scheduleEnd: item.scheduled ? item.scheduleEnd || null : null,
+            slug: item.slug.trim() || null,
+          }))
+          .filter((entry) => entry.label)
+      : [];
+    formData.set("containerConfig", JSON.stringify(containerEntries));
+    // FAQ: the list is ALWAYS submitted (empty for other types), so the
+    // action collapses a converted link's stale items to NULL.
+    const faqEntries = isFaq
+      ? faqItems
+          .map((item) => ({ q: item.q.trim(), a: item.a.trim() }))
+          .filter((entry) => entry.q)
+      : [];
+    formData.set("faqConfig", JSON.stringify(faqEntries));
+    // File preview toggle: ALWAYS submitted so unchecking persists false.
+    formData.set("filePreview", filePreview ? "true" : "false");
 
     startTransition(async () => {
       const result = editing
@@ -1013,11 +1220,44 @@ export function LinkDialog({ open, onOpenChange, editing, pageId, sections = [],
       scheduleEnd: editing?.scheduleEnd ?? null,
       ctaScheduleStart: editing?.ctaScheduleStart ?? null,
       ctaScheduleEnd: editing?.ctaScheduleEnd ?? null,
+      lockMode: lockMode || null,
+      lockSecretHash: editing?.lockSecretHash ?? null,
+      lockSecretEnc: editing?.lockSecretEnc ?? null,
+      lockMinAge: lockMode === "age" && lockMinAge ? Number(lockMinAge) : null,
+      lockTtlMin: lockTtlMin ? Number(lockTtlMin) : null,
+      lockPrompt: lockPrompt.trim() || null,
       clicksCount: editing?.clicksCount ?? 0,
       cardStyle,
       popupText: popupText || null,
       ctaLabel: ctaLabelValue || null,
       ctaConfig: editing?.ctaConfig ?? null,
+      // Container preview: live from the editor list (same encoding the
+      // submit path uses), so the card preview tracks added/removed items.
+      containerConfig:
+        isContainer && containerItems.some((i) => i.label.trim())
+          ? encodeContainerConfig(
+              JSON.stringify(
+                containerItems.map((item) => ({
+                  id: item.id,
+                  label: item.label.trim(),
+                  url: item.url.trim() || null,
+                  scheduleStart: item.scheduled ? item.scheduleStart || null : null,
+                  scheduleEnd: item.scheduled ? item.scheduleEnd || null : null,
+                  slug: item.slug.trim() || null,
+                })),
+              ),
+            )
+          : null,
+      // FAQ preview: live from the editor list (same encoding as submit).
+      faqConfig:
+        isFaq && faqItems.some((i) => i.q.trim())
+          ? encodeFaqConfig(
+              JSON.stringify(
+                faqItems.map((item) => ({ q: item.q.trim(), a: item.a.trim() })),
+              ),
+            )
+          : null,
+      filePreview: type === "file" ? filePreview : false,
       popupFooterSource: isPopupType && popupFooterEnabled ? popupFooterSource : null,
       popupFooterText:
         isPopupType && popupFooterEnabled && popupFooterSource === "custom"
@@ -1032,7 +1272,7 @@ export function LinkDialog({ open, onOpenChange, editing, pageId, sections = [],
     [editing, pageId, type, titleValue, urlValue, descValue, iconMode, lucidePick,
       customIconUrl, hasNewIconFile, imageValue, active, cardStyle, popupText, highlighted,
       autoIconUrl, ctaLabelValue, popupFooterEnabled, popupFooterSource, popupFooterText,
-      isPopupType, ogPreview],
+      isPopupType, ogPreview, isContainer, containerItems, isFaq, faqItems, filePreview, lockMode, lockPrompt, lockMinAge, lockTtlMin],
   );
 
   // Peer fields that share a two-column row on wide panels (stack on mobile).
@@ -1363,7 +1603,7 @@ export function LinkDialog({ open, onOpenChange, editing, pageId, sections = [],
                     </>
                   )}
                 </>
-              ) : isPopupType ? null : (
+              ) : isPopupType || isContainer || isFaq ? null : (
               <FormField
                 label={urlLabel}
                 htmlFor="url"
@@ -1681,6 +1921,361 @@ export function LinkDialog({ open, onOpenChange, editing, pageId, sections = [],
                 </div>
               ) : null}
 
+              {/* Container: the buttons that live inside the card. One
+                  full-width button per item; the list order is the position
+                  (⋮ menu: up / down / delete). The description/thumbnail
+                  block below still applies — the description shows muted
+                  under the dialog title. */}
+              {isContainer ? (
+                <div className="flex flex-col gap-3 rounded-lg border border-border/60 p-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-sm font-medium">{t("containerItems")}</span>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      disabled={containerItems.length >= CONTAINER_MAX_ITEMS}
+                      onClick={() =>
+                        setContainerItems((prev) => [
+                          ...prev,
+                          {
+                            id: null,
+                            label: "",
+                            url: "",
+                            scheduled: false,
+                            scheduleStart: "",
+                            scheduleEnd: "",
+                            slug: "",
+                          },
+                        ])
+                      }
+                    >
+                      + {t("ctaAdd")}
+                    </Button>
+                  </div>
+                  <p className="text-xs text-muted-foreground">{t("containerHint")}</p>
+                  {containerItems.map((item, index) => (
+                    <div
+                      key={item.id ?? `new-${index}`}
+                      className="flex flex-col gap-2 rounded-md border border-border/60 p-2"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-xs text-muted-foreground">
+                          {t("ctaPosition")} {index + 1}
+                        </span>
+                        <details className="relative" data-cta-menu>
+                          <summary className="cursor-pointer list-none rounded px-1.5 py-0.5 text-base leading-none hover:bg-muted">
+                            &#8942;
+                          </summary>
+                          <div className="absolute right-0 z-20 mt-1 flex w-44 flex-col rounded-md border bg-background p-1 text-sm shadow-md">
+                            <button
+                              type="button"
+                              className="rounded px-2 py-1 text-left hover:bg-muted disabled:opacity-40"
+                              disabled={index === 0}
+                              onClick={() =>
+                                setContainerItems((prev) => {
+                                  const next = [...prev];
+                                  [next[index - 1], next[index]] = [next[index], next[index - 1]];
+                                  return next;
+                                })
+                              }
+                            >
+                              {t("ctaMoveUp")}
+                            </button>
+                            <button
+                              type="button"
+                              className="rounded px-2 py-1 text-left hover:bg-muted disabled:opacity-40"
+                              disabled={index === containerItems.length - 1}
+                              onClick={() =>
+                                setContainerItems((prev) => {
+                                  const next = [...prev];
+                                  [next[index + 1], next[index]] = [next[index], next[index + 1]];
+                                  return next;
+                                })
+                              }
+                            >
+                              {t("ctaMoveDown")}
+                            </button>
+                            <button
+                              type="button"
+                              className="rounded px-2 py-1 text-left text-destructive hover:bg-muted"
+                              onClick={() =>
+                                setContainerItems((prev) => prev.filter((_, i) => i !== index))
+                              }
+                            >
+                              {t("ctaRemove")}
+                            </button>
+                          </div>
+                        </details>
+                      </div>
+                      <FormField label={t("ctaLabel")} htmlFor={`container-label-${index}`}>
+                        <Input
+                          id={`container-label-${index}`}
+                          value={item.label}
+                          onChange={(e) =>
+                            setContainerItems((prev) =>
+                              prev.map((it, i) =>
+                                i === index ? { ...it, label: e.target.value } : it,
+                              ),
+                            )
+                          }
+                          maxLength={80}
+                          placeholder={t("phCtaLabel")}
+                        />
+                      </FormField>
+                      <FormField label={t("ltUrl")} htmlFor={`container-url-${index}`} required>
+                        <Input
+                          id={`container-url-${index}`}
+                          value={item.url}
+                          onChange={(e) =>
+                            setContainerItems((prev) =>
+                              prev.map((it, i) =>
+                                i === index ? { ...it, url: e.target.value } : it,
+                              ),
+                            )
+                          }
+                          maxLength={2048}
+                          placeholder={t("phUrl")}
+                        />
+                      </FormField>
+                      <div className="border-t border-border/60 pt-2">
+                        <label className="flex items-center gap-2 text-sm">
+                          <Switch
+                            checked={item.scheduled}
+                            onCheckedChange={(v) =>
+                              setContainerItems((prev) =>
+                                prev.map((it, i) =>
+                                  i === index ? { ...it, scheduled: v } : it,
+                                ),
+                              )
+                            }
+                          />
+                          {t("ctaSchedule")}
+                        </label>
+                        {item.scheduled ? (
+                          <div className="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-2">
+                            <div className="flex flex-col gap-1">
+                              <span className="text-xs text-muted-foreground">{t("showFrom")}</span>
+                              <Input
+                                type="datetime-local"
+                                value={item.scheduleStart}
+                                onChange={(e) =>
+                                  setContainerItems((prev) =>
+                                    prev.map((it, i) =>
+                                      i === index ? { ...it, scheduleStart: e.target.value } : it,
+                                    ),
+                                  )
+                                }
+                              />
+                            </div>
+                            <div className="flex flex-col gap-1">
+                              <span className="text-xs text-muted-foreground">{t("hideAfter")}</span>
+                              <Input
+                                type="datetime-local"
+                                value={item.scheduleEnd}
+                                onChange={(e) =>
+                                  setContainerItems((prev) =>
+                                    prev.map((it, i) =>
+                                      i === index ? { ...it, scheduleEnd: e.target.value } : it,
+                                    ),
+                                  )
+                                }
+                              />
+                            </div>
+                          </div>
+                        ) : null}
+                        <div className="mt-2 flex flex-col gap-1">
+                          <span className="text-xs text-muted-foreground">{t("ctaSlug")}</span>
+                          <Input
+                            value={item.slug}
+                            onChange={(e) =>
+                              setContainerItems((prev) =>
+                                prev.map((it, i) =>
+                                  i === index ? { ...it, slug: e.target.value } : it,
+                                ),
+                              )
+                            }
+                            maxLength={200}
+                            placeholder="/go/my-button"
+                          />
+                        </div>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              ) : null}
+
+              {/* FAQ: the questions/answers that live inside the card. One
+                  native <details> per item in the dialog; the list order is
+                  the position (⋮ menu: up / down / delete). The description
+                  block below still applies — it shows muted under the
+                  dialog title. */}
+              {isFaq ? (
+                <div className="flex flex-col gap-3 rounded-lg border border-border/60 p-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-sm font-medium">{t("faqItems")}</span>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      disabled={faqItems.length >= FAQ_MAX_ITEMS}
+                      onClick={() =>
+                        setFaqItems((prev) => [...prev, { q: "", a: "" }])
+                      }
+                    >
+                      + {t("faqAdd")}
+                    </Button>
+                  </div>
+                  <p className="text-xs text-muted-foreground">{t("faqHint")}</p>
+                  {faqItems.map((item, index) => (
+                    <div
+                      key={`faq-${index}`}
+                      className="flex flex-col gap-2 rounded-md border border-border/60 p-2"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-xs text-muted-foreground">
+                          {t("ctaPosition")} {index + 1}
+                        </span>
+                        <details className="relative" data-cta-menu>
+                          <summary className="cursor-pointer list-none rounded px-1.5 py-0.5 text-base leading-none hover:bg-muted">
+                            &#8942;
+                          </summary>
+                          <div className="absolute right-0 z-20 mt-1 flex w-44 flex-col rounded-md border bg-background p-1 text-sm shadow-md">
+                            <button
+                              type="button"
+                              className="rounded px-2 py-1 text-left hover:bg-muted disabled:opacity-40"
+                              disabled={index === 0}
+                              onClick={() =>
+                                setFaqItems((prev) => {
+                                  const next = [...prev];
+                                  [next[index - 1], next[index]] = [next[index], next[index - 1]];
+                                  return next;
+                                })
+                              }
+                            >
+                              {t("ctaMoveUp")}
+                            </button>
+                            <button
+                              type="button"
+                              className="rounded px-2 py-1 text-left hover:bg-muted disabled:opacity-40"
+                              disabled={index === faqItems.length - 1}
+                              onClick={() =>
+                                setFaqItems((prev) => {
+                                  const next = [...prev];
+                                  [next[index + 1], next[index]] = [next[index], next[index + 1]];
+                                  return next;
+                                })
+                              }
+                            >
+                              {t("ctaMoveDown")}
+                            </button>
+                            <button
+                              type="button"
+                              className="rounded px-2 py-1 text-left text-destructive hover:bg-muted"
+                              onClick={() =>
+                                setFaqItems((prev) => prev.filter((_, i) => i !== index))
+                              }
+                            >
+                              {t("ctaRemove")}
+                            </button>
+                          </div>
+                        </details>
+                      </div>
+                      <FormField label={t("faqQuestion")} htmlFor={`faq-q-${index}`} required>
+                        <Input
+                          id={`faq-q-${index}`}
+                          value={item.q}
+                          maxLength={200}
+                          onChange={(e) =>
+                            setFaqItems((prev) =>
+                              prev.map((it, i) =>
+                                i === index ? { ...it, q: e.target.value } : it,
+                              ),
+                            )
+                          }
+                          placeholder={t("faqQuestion")}
+                        />
+                      </FormField>
+                      <FormField label={t("faqAnswer")} htmlFor={`faq-a-${index}`}>
+                        {/* markdown-lite editor, same as popup bodies: the
+                            dialog renders answers through the same renderer,
+                            so nothing the toolbar emits stays literal. */}
+                        <div className="w-full overflow-hidden rounded-lg border border-border bg-background transition-colors focus-within:border-violet">
+                          <MarkdownEditor
+                            id={`faq-a-${index}`}
+                            name={`faq-a-${index}`}
+                            value={item.a}
+                            onChange={(e) =>
+                              setFaqItems((prev) =>
+                                prev.map((it, i) =>
+                                  i === index ? { ...it, a: e.target.value } : it,
+                                ),
+                              )
+                            }
+                            rows={4}
+                            maxLength={2000}
+                            placeholder={t("faqAnswer")}
+                            textareaClassName="flex min-h-[80px] w-full border-0 bg-background px-3 py-2 text-sm shadow-none outline-none placeholder:text-muted-foreground focus-visible:ring-0 disabled:cursor-not-allowed disabled:opacity-50"
+                          />
+                        </div>
+                      </FormField>
+                    </div>
+                  ))}
+                </div>
+              ) : null}
+
+              {/* File links: upload a PDF for the inline preview and toggle
+                  the preview. The upload only fills the URL field — the same
+                  column as a pasted path, so switching the toggle off keeps
+                  the file and falls back to plain download. */}
+              {type === "file" ? (
+                <div className="flex flex-col gap-3 rounded-lg border border-border/60 p-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-sm font-medium">{t("filePreview")}</span>
+                    <label className="flex items-center gap-2 text-sm">
+                      <Switch checked={filePreview} onCheckedChange={setFilePreview} />
+                      {t("filePreviewToggle")}
+                    </label>
+                  </div>
+                  <input
+                    ref={pdfFileRef}
+                    type="file"
+                    accept=".pdf,application/pdf"
+                    className="hidden"
+                    onChange={async () => {
+                      const file = pdfFileRef.current?.files?.[0];
+                      if (!file) return;
+                      const fd = new FormData();
+                      fd.set("file", file);
+                      setUploadingPdf(true);
+                      try {
+                        const res = await uploadLinkFile(fd);
+                        if (res.success) {
+                          setUrlValue(res.url);
+                          setFilePreview(true);
+                        } else {
+                          setActionError(res.error ?? null);
+                        }
+                      } finally {
+                        setUploadingPdf(false);
+                        if (pdfFileRef.current) pdfFileRef.current.value = "";
+                      }
+                    }}
+                  />
+                  <div className="flex gap-2">
+                    <Button
+                      type="button"
+                      variant="outline"
+                      disabled={uploadingPdf}
+                      onClick={() => pdfFileRef.current?.click()}
+                    >
+                      {uploadingPdf ? tCommon("saving") : t("uploadPdf")}
+                    </Button>
+                  </div>
+                  <p className="text-xs text-muted-foreground">{t("filePreviewHint")}</p>
+                </div>
+              ) : null}
+
               {/* Description + Thumbnail: both optional one-liners — natural
                   peers on a shared row (stacked on narrow screens). Hidden for
                   dividers (#87): they render nothing but the themed line. */}
@@ -1780,6 +2375,132 @@ export function LinkDialog({ open, onOpenChange, editing, pageId, sections = [],
                         initialSlug={draftRestored && slugValue ? slugValue : undefined}
                         onSlugChange={setSlugValue}
                       />
+                    ) : null}
+
+                    {/* Link-Lock gate: optional password / code / age check in
+                        front of every /go redirect. Hidden inputs inside still
+                        submit when collapsed. */}
+                    {!isDivider ? (
+                    <FormField
+                      label={t("lockSection")}
+                      hint={t("lockHint")}
+                    >
+                      <select
+                        value={lockMode}
+                        onChange={(e) => setLockMode(e.target.value)}
+                        className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm"
+                        aria-label={t("lockSection")}
+                      >
+                        <option value="">{t("lockOff")}</option>
+                        <option value="password">{t("lockPassword")}</option>
+                        <option value="code">{t("lockCode")}</option>
+                        <option value="age">{t("lockAge")}</option>
+                      </select>
+                      {lockMode ? (
+                        <select
+                          value={lockTtlSelectValue}
+                          onChange={(e) => {
+                            const v = e.target.value;
+                            setLockTtlPick(v === "custom" ? "custom" : null);
+                            setLockTtlMin(v === "custom" ? "" : v);
+                          }}
+                          aria-label={t("lockTtlLabel")}
+                          className="mt-2 w-full rounded-lg border border-border bg-background px-3 py-2 text-sm"
+                        >
+                          <option value="">{t("lockTtlDefault")}</option>
+                          <option value="0">{t("lockTtlNone")}</option>
+                          <option value="5256000">{t("lockTtlAlways")}</option>
+                          <option value="5">{t("lockTtl5m")}</option>
+                          <option value="30">{t("lockTtl30m")}</option>
+                          <option value="60">{t("lockTtl1h")}</option>
+                          <option value="360">{t("lockTtl6h")}</option>
+                          <option value="1440">{t("lockTtl1d")}</option>
+                          <option value="10080">{t("lockTtl7d")}</option>
+                          <option value="43200">{t("lockTtl30d")}</option>
+                          <option value="custom">{t("lockTtlCustom")}</option>
+                        </select>
+                      ) : null}
+                      {lockMode && lockTtlIsCustom ? (
+                        <div className="mt-2 flex items-center gap-1.5">
+                          <input
+                            type="number"
+                            min={1}
+                            value={ttlDisplay}
+                            onChange={(e) => setTtlFromUnit(e.target.value)}
+                            placeholder={t("lockTtlCustomHint")}
+                            aria-label={t("lockTtlCustomHint")}
+                            className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm"
+                          />
+                          <select
+                            value={lockTtlUnit}
+                            onChange={(e) => {
+                              const prev = TTL_UNITS.find((u) => u.id === lockTtlUnit)!;
+                              const next = TTL_UNITS.find((u) => u.id === e.target.value)!;
+                              setLockTtlUnit(next.id);
+                              // Convert the typed value into the new unit.
+                              if (lockTtlMin !== "" && Number.isFinite(Number(lockTtlMin))) {
+                                const minutes = Number(lockTtlMin) * prev.factor;
+                                setLockTtlMin(String(Math.round((minutes / next.factor) * 100) / 100));
+                              }
+                            }}
+                            aria-label={t("lockTtlUnitLabel")}
+                            className="shrink-0 rounded-lg border border-border bg-background px-2 py-2 text-sm"
+                          >
+                            {TTL_UNITS.map((u) => (
+                              <option key={u.id} value={u.id}>
+                                {u.id === "min" ? t("lockUnitMin") : u.id === "h" ? t("lockUnitH") : u.id === "d" ? t("lockUnitD") : u.id === "mo" ? t("lockUnitMo") : t("lockUnitY")}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+                      ) : null}
+                      {lockMode === "password" || lockMode === "code" ? (
+                        <div className="mt-2 flex items-center gap-1.5">
+                          <input
+                            type={lockShown ? "text" : "password"}
+                            value={lockSecret}
+                            onChange={(e) => setLockSecret(e.target.value)}
+                            placeholder={t("lockSecretNew")}
+                            autoComplete="new-password"
+                            inputMode={lockMode === "code" ? "numeric" : undefined}
+                            className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm"
+                            aria-label={t("lockSecretLabel")}
+                          />
+                          <button
+                            type="button"
+                            aria-label={lockShown ? "Hide" : "Show"}
+                            title={lockShown ? "Hide" : "Show"}
+                            className="flex size-9 shrink-0 items-center justify-center rounded-lg border border-border text-muted-foreground transition-colors hover:text-foreground"
+                            onClick={() => setLockShown((v) => !v)}
+                          >
+                            {lockShown ? <EyeOffIcon aria-hidden className="size-4" /> : <EyeIcon aria-hidden className="size-4" />}
+                          </button>
+                        </div>
+                      ) : null}
+                      {lockMode === "age" ? (
+                        <input
+                          type="number"
+                          min={1}
+                          max={99}
+                          value={lockMinAge}
+                          onChange={(e) => setLockMinAge(e.target.value)}
+                          placeholder={t("lockMinAgePlaceholder")}
+                          aria-label={t("lockMinAgeLabel")}
+                          className="mt-2 w-full rounded-lg border border-border bg-background px-3 py-2 text-sm"
+                        />
+                      ) : null}
+                      {lockMode ? (
+                        <input
+                          type="text"
+                          value={lockPrompt}
+                          onChange={(e) => setLockPrompt(e.target.value)}
+                          placeholder={t("lockPromptPlaceholder")}
+                          maxLength={300}
+                          className="mt-2 w-full rounded-lg border border-border bg-background px-3 py-2 text-sm"
+                          aria-label={t("lockPromptLabel")}
+                        />
+                      ) : null}
+                    </FormField>
                     ) : null}
 
                     {/* Icon system (#91): auto favicon / lucide pick / upload.

@@ -22,7 +22,13 @@ import {
 import { getLink, updateLink, deleteLink } from "@/server/queries";
 import { linkSchema } from "@/lib/validation/link";
 import { encodeCtaConfigForStorage, validateCtaButtons } from "@/lib/cta-config";
-import { ctaSlugError } from "@/server/cta-slugs";
+import {
+  encodeContainerConfigForStorage,
+  validateContainerItems,
+} from "@/lib/container-config";
+import { encodeFaqConfigForStorage } from "@/lib/faq-config";
+import { containerSlugError, ctaSlugError } from "@/server/cta-slugs";
+import { isLockMode, normalizeLockInput } from "@/lib/lock";
 import { parsePopupFooterInput } from "@/lib/popup-footer";
 import { resolveApiRedirectSlug, resolveApiIconFields } from "@/server/api-links";
 import { logError } from "@/lib/errors";
@@ -62,7 +68,10 @@ export async function GET(request: NextRequest, { params }: Params) {
         headers: gate.rateHeaders,
       });
     }
-    return apiOkConditional({ data: link }, request, {
+    const { lockSecretHash: _h, lockSecretEnc: _e, ...wire } = link;
+    void _h;
+    void _e; // the gate's Argon2id hash never leaves the server
+    return apiOkConditional({ data: wire }, request, {
       headers: gate.rateHeaders,
     });
   } catch (err) {
@@ -84,8 +93,15 @@ function candidateFromRow(row: NonNullable<Awaited<ReturnType<typeof getLink>>>)
     popupText: row.popupText,
     ctaLabel: row.ctaLabel,
     ctaConfig: row.ctaConfig,
+    containerConfig: row.containerConfig,
+    faqConfig: row.faqConfig,
+    filePreview: row.filePreview,
     popupFooterSource: row.popupFooterSource,
     popupFooterText: row.popupFooterText,
+    lockMode: row.lockMode ?? undefined,
+    lockMinAge: row.lockMinAge ?? undefined,
+    lockTtlMin: row.lockTtlMin ?? undefined,
+    lockPrompt: row.lockPrompt ?? undefined,
     isHighlighted: row.isHighlighted,
     isActive: row.isActive,
     scheduleStart: row.scheduleStart,
@@ -211,8 +227,23 @@ export async function PUT(request: NextRequest, { params }: Params) {
       }
     }
 
+    // Container: same cross-field checks as the admin form (http(s) target
+    // per item, unique slugs in the ONE /go namespace).
+    if (has("containerConfig") && d.type === "container") {
+      const itemError = validateContainerItems(d.containerConfig ?? []);
+      if (itemError) {
+        return apiError(ErrorCode.VALIDATION, itemError, 400, { headers: gate.rateHeaders });
+      }
+      const itemSlugErr = await containerSlugError(d.containerConfig ?? [], { linkId: id });
+      if (itemSlugErr) {
+        return apiError(ErrorCode.VALIDATION, itemSlugErr, 400, { headers: gate.rateHeaders });
+      }
+    }
+
     if (has("title")) patch.title = d.title;
-    if (has("url")) patch.url = d.url;
+    // Container rows carry no url of their own (the items live in the
+    // container config) — collapse it like the admin form does.
+    if (has("url")) patch.url = d.type === "container" || d.type === "faq" ? "" : d.url;
     if (has("type")) patch.type = d.type;
     if (has("description")) patch.description = d.description || null;
     if (has("imageUrl")) patch.imageUrl = d.imageUrl || null;
@@ -227,6 +258,72 @@ export async function PUT(request: NextRequest, { params }: Params) {
           ? encodeCtaConfigForStorage(d.ctaConfig ?? null)
           : null;
     }
+    if (has("containerConfig")) {
+      patch.containerConfig =
+        d.type === "container"
+          ? encodeContainerConfigForStorage(d.containerConfig ?? null, d.type)
+          : null;
+    }
+    if (has("faqConfig")) {
+      patch.faqConfig =
+        d.type === "faq"
+          ? encodeFaqConfigForStorage(d.faqConfig ?? null, d.type)
+          : null;
+    }
+    if (has("filePreview")) patch.filePreview = d.filePreview;
+    // Link-Lock: lockMode present = write the gate (empty/invalid = off);
+    // a secret-mode gate keeps the stored hash when lockSecret is omitted.
+    if (has("lockMode")) {
+      if (
+        isLockMode(d.lockMode) &&
+        d.lockMode !== "age" &&
+        !(d.lockSecret ?? "").trim() &&
+        !existing.lockSecretHash
+      ) {
+        return apiError(
+          ErrorCode.VALIDATION,
+          "A password or code is required for this gate type",
+          400,
+          { headers: gate.rateHeaders },
+        );
+      }
+      const lock = await normalizeLockInput({
+        mode: d.lockMode,
+        secret: d.lockSecret,
+        existingHash: existing.lockSecretHash,
+        existingEnc: existing.lockSecretEnc,
+      });
+      patch.lockMode = lock.lockMode;
+      patch.lockSecretHash = lock.lockSecretHash;
+      patch.lockSecretEnc = lock.lockSecretEnc;
+      patch.lockMinAge = lock.lockMode === "age" ? (d.lockMinAge ?? null) : null;
+      patch.lockTtlMin = d.lockTtlMin ?? null;
+    } else if (has("lockSecret")) {
+      // Secret rotation only: the row must already carry a mode.
+      if (!isLockMode(existing.lockMode) || existing.lockMode === "age") {
+        return apiError(ErrorCode.VALIDATION, "This link has no password/code gate.", 400, {
+          headers: gate.rateHeaders,
+        });
+      }
+      if (!(d.lockSecret ?? "").trim()) {
+        return apiError(ErrorCode.VALIDATION, "lockSecret must not be empty.", 400, {
+          headers: gate.rateHeaders,
+        });
+      }
+      const lock = await normalizeLockInput({
+        mode: existing.lockMode,
+        secret: d.lockSecret,
+        existingEnc: existing.lockSecretEnc,
+      });
+      patch.lockMode = lock.lockMode;
+      patch.lockSecretHash = lock.lockSecretHash;
+      patch.lockSecretEnc = lock.lockSecretEnc;
+    }
+    if (has("lockMinAge") && isLockMode(existing.lockMode) && existing.lockMode === "age") {
+      patch.lockMinAge = d.lockMinAge ?? null;
+    }
+    if (has("lockTtlMin")) patch.lockTtlMin = d.lockTtlMin ?? null;
+    if (has("lockPrompt")) patch.lockPrompt = (d.lockPrompt ?? "").trim() || null;
     if (has("popupFooterSource") || has("popupFooterText")) {
       // Protected popup footer: normalize the pair through the same helper
       // the admin form uses (classic types / off = NULL pair).
@@ -258,7 +355,13 @@ export async function PUT(request: NextRequest, { params }: Params) {
     // drizzle's "No values to set" (which used to 500).
     if (Object.keys(patch).length === 0) {
       const current = await getLink(id);
-      return apiOk(current ?? { id }, { headers: gate.rateHeaders });
+      const { lockSecretHash: _h, lockSecretEnc: _e, ...wireCurrent } = (current ?? { id }) as Record<
+        string,
+        unknown
+      >;
+      void _h; // the gate's secret hash + encrypted blob never leave the server
+      void _e;
+      return apiOk(wireCurrent, { headers: gate.rateHeaders });
     }
 
     await updateLink(id, patch);
@@ -266,7 +369,12 @@ export async function PUT(request: NextRequest, { params }: Params) {
     revalidatePath("/");
 
     const updated = await getLink(id);
-    return apiOk(updated ?? { id }, { headers: gate.rateHeaders });
+    const { lockSecretHash: _stripped, lockSecretEnc: _stripped2, ...wireUpdated } = (updated ?? { id }) as Record<
+      string,
+      unknown
+    >;
+    void _stripped; // the gate's Argon2id hash never leaves the server
+    return apiOk(wireUpdated, { headers: gate.rateHeaders });
   } catch (err) {
     logError("api/v1/links PUT", err, { id });
     return apiError(ErrorCode.INTERNAL, "Something went wrong.", 500, { headers: gate.rateHeaders });

@@ -52,8 +52,8 @@ const LINK_ROW_KEYS = [
   "id", "pageId", "sectionId", "orderIndex", "type", "title", "description",
   "url", "icon", "iconUrl", "customIconUrl", "iconMode", "autoIcon", "imageUrl",
   "isHighlighted", "isActive", "scheduleStart", "scheduleEnd", "ctaScheduleStart",
-  "ctaScheduleEnd", "clicksCount", "cardStyle", "popupText",
-  "ctaLabel", "ctaConfig", "popupFooterSource", "popupFooterText",
+  "ctaScheduleEnd", "clicksCount",
+  "cardStyle", "popupText", "ctaLabel", "ctaConfig", "containerConfig", "faqConfig", "filePreview", "popupFooterSource", "popupFooterText", "lockMode", "lockMinAge", "lockTtlMin", "lockPrompt",
   "redirectSlug", "abConfig", "vcardConfig",
   "createdAt",
 ].sort();
@@ -171,7 +171,13 @@ describe("E.35 wire contract snapshots", () => {
 
   it("raw db row and wire row agree for a link (no projection surprises)", async () => {
     const raw = db.select().from(schema.links).all()[0];
-    expect(keysOf(raw)).toEqual(LINK_ROW_KEYS); // wire == schema columns
+    // One deliberate exception: lock_secret_hash (Link-Lock, migration 0050)
+    // exists on the row but is stripped from every wire response — the gate's
+    // Argon2id hash never leaves the server.
+    const { lockSecretHash: _h, lockSecretEnc: _e, ...wireLike } = raw as Record<string, unknown>;
+    void _h;
+    void _e;
+    expect(keysOf(wireLike)).toEqual(LINK_ROW_KEYS); // wire == schema columns minus the secret
   });
 });
 

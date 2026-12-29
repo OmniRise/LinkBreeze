@@ -80,8 +80,15 @@ function buildCsp(): { key: string; value: string } {
       "frame-src 'self' https://www.youtube-nocookie.com https://open.spotify.com https://player.vimeo.com https://w.soundcloud.com https://bandcamp.com https://maps.google.com https://www.google.com https://odysee.com https://www.tiktok.com https://cal.com https://docs.google.com https://tally.so",
       frameAncestors,
       "base-uri 'self'",
-      "form-action 'self'",
-      "object-src 'none'",
+      // Link-Lock: the gate dialog hands off to /go via a _blank form and /go
+      // 302-redirects to the link's http(s) target — CSP checks REDIRECTS
+      // too, so 'self' alone silently blocked the new-tab handoff.
+      "form-action 'self' https:",
+      // File links with inline PDF preview embed the (uploaded, same-origin)
+      // document via <object type="application/pdf">. 'self' keeps the gate
+      // scoped to the uploads volume; 'none' (the pre-preview hardening) made
+      // every embed fall through to the fallback markup.
+      "object-src 'self'",
     ].join("; "),
   };
 }
@@ -215,6 +222,21 @@ const nextConfig: NextConfig = {
             value: "default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; media-src 'self'; font-src 'self'",
           },
           { key: "X-Content-Type-Options", value: "nosniff" },
+        ],
+      },
+      {
+        // Inline PDF preview (/api/pdf route): served as a DOCUMENT for the
+        // browser's PDF viewer. Two overrides, LAST MATCH WINS: (1) cache
+        // aggressively (hex names, content-addressed) over the /api/:path*
+        // no-store rule; (2) EMPTY CSP — the uploads SVG-hardening policy and
+        // the broad page CSP must not ride along: Firefox's pdf.js viewer
+        // applies the served file's CSP to itself and can blank the render.
+        // An empty policy value disables CSP for the response; the format is
+        // inert (nosniff + pinned application/pdf in the route).
+        source: "/api/pdf/:path*",
+        headers: [
+          { key: "Cache-Control", value: "public, max-age=31536000, immutable" },
+          { key: "Content-Security-Policy", value: "" },
         ],
       },
       {

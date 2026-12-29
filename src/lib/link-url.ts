@@ -17,6 +17,9 @@ const ALLOWED_SCHEMES_BY_TYPE: Record<string, Set<string>> = {
   // RFC 3986 scheme minus the blocked set) — the set stays empty so the
   // generic scheme compare can never run for this type.
   custom: new Set<string>([]),
+  // FAQ cards open a dialog with the faq_config Q&A list — no outbound
+  // target, so the url column stays empty (like divider/container).
+  faq: new Set<string>([]),
 };
 
 /**
@@ -155,6 +158,14 @@ export function isAllowedLinkUrl(type: string, value: string): boolean {
   // #87 divider elements carry no URL at all — an empty string is the only
   // valid value (the "divider" allowlist is empty by design).
   if (type === "divider") return trimmed === "";
+
+  // Container links carry no URL of their own — their buttons live in the
+  // container_config JSON, the url column stays empty (like divider).
+  if (type === "container") return trimmed === "";
+
+  // FAQ links carry their Q&A list in faq_config JSON, the url column stays
+  // empty (like divider/container).
+  if (type === "faq") return trimmed === "";
 
   // #129 custom URI links: any RFC 3986 scheme an operator may reasonably
   // link to (xmpp:, matrix:, nostr:, bitcoin:, …) EXCEPT the schemes a

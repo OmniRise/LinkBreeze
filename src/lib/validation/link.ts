@@ -11,6 +11,14 @@ import { isAllowedLinkUrl, buildMapsUrl } from "@/lib/link-url";
 import { safeMediaUrl } from "@/lib/theme-schema";
 import { normalizeScheduleValue } from "@/lib/schedule";
 import { ctaConfigInputSchema, normalizeCtaButtons } from "@/lib/cta-config";
+import {
+  containerConfigInputSchema,
+  normalizeContainerItems,
+} from "@/lib/container-config";
+import {
+  faqConfigInputSchema,
+  normalizeFaqItems,
+} from "@/lib/faq-config";
 
 /** Canonicalize a submitted window bound; undefined stays undefined (no write). */
 const scheduleBound = z
@@ -31,7 +39,7 @@ export const linkSchema = z
     // URL is rendered in <img src> on the public page (write-boundary defense,
     // same choke point as pages/theme media URLs).
     imageUrl: safeMediaUrl.optional().nullable(),
-    type: z.enum(["url", "email", "phone", "whatsapp", "sms", "vcard", "file", "embed", "text", "location", "custom", "divider"]).default("url"),
+    type: z.enum(["url", "email", "phone", "whatsapp", "sms", "vcard", "file", "embed", "text", "location", "container", "faq", "custom", "divider"]).default("url"),
     // #93 popup cards: long body + optional CTA label (target = url column).
     popupText: z.string().max(5000).optional().nullable(),
     ctaLabel: z.string().max(80).optional().nullable(),
@@ -49,6 +57,38 @@ export const linkSchema = z
     // list out; cross-field URL/row checks run in validateCtaButtons.
     ctaConfig: ctaConfigInputSchema.optional().transform((v) =>
       v === undefined ? undefined : normalizeCtaButtons(v),
+    ),
+    // Container items: JSON string (admin form) or array (REST). Canonical
+    // list out; cross-field URL/slug checks run in validateContainerItems.
+    containerConfig: containerConfigInputSchema.optional().transform((v) =>
+      v === undefined ? undefined : normalizeContainerItems(v),
+    ),
+    // FAQ items: JSON string (admin form) or array (REST). Canonical list
+    // out; the normalizer drops anything invalid (same philosophy as
+    // container/cta configs). Items carry no urls, so no cross-field checks.
+    faqConfig: faqConfigInputSchema.optional().transform((v) =>
+      v === undefined ? undefined : normalizeFaqItems(v),
+    ),
+    // File links with inline preview (checkbox). Absent = classic download.
+    filePreview: z
+      .union([z.string(), z.boolean()])
+      .transform(truthy)
+      .default(false),
+    // Link-Lock gate (src/lib/lock.ts). lockSecret is the PLAIN secret —
+    // write-only input, hashed by the action/API layer, never stored raw and
+    // never echoed back. Empty mode = no gate.
+    lockMode: z.string().max(10).optional(),
+    lockSecret: z.string().max(200).optional(),
+    lockPrompt: z.string().max(300).optional(),
+    // Age gate: optional minimum age (birthdate proof). Empty string (the
+    // form always sends it) = no minimum, plain confirmation button.
+    lockTtlMin: z.preprocess(
+      (v) => (v === "" || v === null || v === undefined ? null : v),
+      z.coerce.number().int().min(0).max(5256000).nullable().optional(),
+    ),
+    lockMinAge: z.preprocess(
+      (v) => (v === "" || v === null || v === undefined ? null : v),
+      z.coerce.number().int().min(1).max(99).nullable().optional(),
     ),
     // Custom vCard: raw per-link contact fields. The action layer encodes
     // them canonically (encodeVCardLinkConfig) — only vcard links store any.
@@ -100,7 +140,7 @@ export const linkSchema = z
   // name only when the operator provides one.
   // Native vCard links point at the page's own /api/vcard/<slug> route —
   // no URL input, the href is resolved at render time.
-  .refine((link) => link.type === "text" || link.type === "divider" || link.type === "vcard" || !!link.url.trim(), {
+  .refine((link) => link.type === "text" || link.type === "divider" || link.type === "vcard" || link.type === "container" || link.type === "faq" || !!link.url.trim(), {
     path: ["url"],
     message: "URL is required",
   })
