@@ -1,7 +1,7 @@
 /**
  * Italiano — locale admin UI.
  *
- * lastSyncedHash: 1060eb642514 ← rigenerato da `npm run i18n:check -- --update`
+ * lastSyncedHash: d456c1b4d0a5 ← rigenerato da `npm run i18n:check -- --update`
  * (mismatch = source inglese modificato, risincronizzare questo file)
  */
 import type { Messages } from "./en";
