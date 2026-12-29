@@ -63,12 +63,15 @@ export default async function AuditPage({
 
   const last = entries[entries.length - 1];
 
-  const olderHref = (() => {
+  // Empty results have no cursor — building olderHref on an empty page threw
+  // (last! on undefined) and crashed the whole route instead of rendering the
+  // empty state (production error 2095030481).
+  const olderHref = hasMore && last ? (() => {
     const q = filterQuery();
-    q.set("before", last!.createdAt);
-    q.set("beforeId", String(last!.id));
+    q.set("before", last.createdAt);
+    q.set("beforeId", String(last.id));
     return `/audit?${q.toString()}`;
-  })();
+  })() : null;
 
   return (
     <main className="mx-auto flex w-full max-w-4xl flex-col gap-6 px-4 pb-24 pt-6 md:pb-8">
@@ -175,7 +178,7 @@ export default async function AuditPage({
         <span className="text-muted-foreground">
           {t("showing", { count: entries.length })}
         </span>
-        {hasMore && last && (
+        {hasMore && olderHref && (
           <Link href={olderHref} className="text-violet hover:underline">
             {t("older")} →
           </Link>
