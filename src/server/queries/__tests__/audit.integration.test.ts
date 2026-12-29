@@ -56,6 +56,24 @@ describe("[integration] audit log", () => {
     expect(byAction.entries.length).toBeGreaterThanOrEqual(1);
   });
 
+  it("target substring filter matches case-insensitively", async () => {
+    await recordAudit("link.created", "My Q3 Report", undefined, {
+      actor: { userId: 1, username: "aud-admin" },
+    });
+    const hit = await listAuditEntries({ action: "link.created", target: "q3 report" });
+    expect(hit.entries.some((e) => e.target === "My Q3 Report")).toBe(true);
+    const miss = await listAuditEntries({ action: "link.created", target: "no-such-target-xyz" });
+    expect(miss.entries).toEqual([]);
+  });
+
+  it("ip substring filter narrows by address fragment", async () => {
+    await recordAudit("login.failed", "bob", undefined, { ip: "192.0.2.77" });
+    const hit = await listAuditEntries({ action: "login.failed", ip: "2.77" });
+    expect(hit.entries.some((e) => e.ip === "192.0.2.77")).toBe(true);
+    const miss = await listAuditEntries({ action: "login.failed", ip: "10.255.255.1" });
+    expect(miss.entries).toEqual([]);
+  });
+
   it("cursor pagination walks chronologically without repeats", async () => {
     for (let i = 0; i < 5; i++) {
       await recordAudit("login.success", `u${i}`, undefined, {

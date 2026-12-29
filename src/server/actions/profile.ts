@@ -10,6 +10,7 @@ import {
   unauthorizedError,
 } from "@/lib/errors";
 import { updateProfile as updateProfileQuery, type SocialLink } from "@/server/queries";
+import { recordAudit } from "@/server/audit";
 import {
   profileCoreShape,
   socialEntrySchema,
@@ -64,6 +65,7 @@ export async function updateProfile(formData: FormData): Promise<ActionResult> {
     avatarUrl: d.avatarUrl || null,
     socialLinks: JSON.stringify(d.socialLinks),
   });
+  await recordAudit("profile.updated", d.displayName || undefined);
 
   revalidatePath("/profile");
   revalidatePath("/");

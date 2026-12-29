@@ -17,6 +17,7 @@ import {
 } from "@/server/backup-scheduler";
 import { deleteBackupFile, readBackupFile } from "@/lib/backup-store";
 import { acquireBackupLock, releaseBackupLock } from "@/lib/backup-lock";
+import { recordAudit } from "@/server/audit";
 import {
   BACKUP_FILENAME_RE,
   BACKUP_SETTING_KEYS,
@@ -103,6 +104,7 @@ export async function runBackupNow(): Promise<ActionResult> {
       errorCode: ErrorCode.INTERNAL,
     };
   }
+  await recordAudit("backup.created");
   return { success: true };
 }
 
@@ -139,7 +141,9 @@ export async function restoreScheduledBackup(
     return conflictError("A backup or restore is already in progress");
   }
   try {
-    return await applyBackupPayload(parsed);
+    const result = await applyBackupPayload(parsed);
+    await recordAudit("backup.restored", filename);
+    return result;
   } finally {
     releaseBackupLock();
   }

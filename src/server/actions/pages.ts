@@ -18,6 +18,7 @@ import {
 } from "@/lib/errors";
 import { canEditPage } from "@/lib/ownership";
 import { getCapabilitiesForUser, countPagesByOwner } from "@/server/queries";
+import { recordAudit } from "@/server/audit";
 import {
   createPage as createPageQuery,
   updatePage as updatePageQuery,
@@ -125,6 +126,7 @@ export async function createPageAction(formData: FormData): Promise<ActionResult
     bio: parsed.data.bio,
     userId: ownerUserId,
   });
+  await recordAudit("page.created", parsed.data.slug, { pageId: page.id });
 
   revalidatePath("/links");
   revalidatePath("/dashboard");
@@ -469,6 +471,7 @@ export async function deletePageAction(formData: FormData): Promise<ActionResult
       errorCode: ErrorCode.INTERNAL,
     };
   }
+  await recordAudit("page.deleted", String(pageId), { mode });
 
   revalidatePath("/links");
   revalidatePath("/dashboard");

@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { requireInstanceAdminOrThrow } from "@/server/access";
 import { csvCell } from "@/lib/csv";
+import { recordAudit } from "@/server/audit";
 import { getAllSubscribers } from "@/server/queries";
 
 export const runtime = "nodejs";
@@ -24,6 +25,7 @@ export async function GET() {
   }
 
   const rows = await getAllSubscribers();
+  await recordAudit("subscriber.exported", `${rows.length} rows`);
   const lines = rows.map((r) =>
     [r.email, r.createdAt, r.consentAt ?? "", r.consentText ?? ""]
       .map(csvCell)

@@ -14,6 +14,7 @@ import {
 import { requireInstanceAdmin } from "@/server/access";
 import { parseDomainInput } from "@/lib/host-routing";
 import { getPageById } from "@/server/queries";
+import { recordAudit } from "@/server/audit";
 import {
   activateDomain,
   createDomain,
@@ -95,6 +96,7 @@ export async function addDomainAction(
     kind: parsed.data.kind,
     behavior: parsed.data.behavior,
   });
+  await recordAudit("domain.added", host, { domainId, kind: parsed.data.kind });
   refresh();
   return { success: true, domainId };
 }
@@ -152,6 +154,7 @@ export async function deleteDomainAction(formData: FormData): Promise<ActionResu
   if (!parsed.success) return validationError("Invalid domain");
 
   await deleteDomain(parsed.data);
+  await recordAudit("domain.removed", String(parsed.data));
   refresh();
   return { success: true };
 }

@@ -1,7 +1,7 @@
 /**
  * Italiano — locale admin UI.
  *
- * lastSyncedHash: bb6efdfe65ad ← rigenerato da `npm run i18n:check -- --update`
+ * lastSyncedHash: 1c5b56f9b2ba ← rigenerato da `npm run i18n:check -- --update`
  * (mismatch = source inglese modificato, risincronizzare questo file)
  */
 import type { Messages } from "./en";
@@ -1444,7 +1444,7 @@ saveGeneral: "Salva impostazioni generali",
   // ─── Accounts (#124) ───────────────────────────────────────────────────
   audit: {
     title: "Registro di controllo",
-    description: "Eventi di sicurezza: account, ruoli, accessi, modifiche alle impostazioni.",
+    description: "Eventi rilevanti per la sicurezza: account, ruoli, accessi, link, chiavi, backup, impostazioni e altro.",
     filterActor: "Attore",
     filterAllActors: "Tutti gli attori",
     filterAction: "Azione",
@@ -1467,9 +1467,28 @@ saveGeneral: "Salva impostazioni generali",
       account: { created: 'Account creato', updated: "Account aggiornato", disabled: "Account disattivato", enabled: "Account riattivato", deleted: "Account eliminato" },
       role: { assigned: "Ruolo assegnato", created: "Ruolo creato", updated: "Ruolo aggiornato", deleted: "Ruolo eliminato" },
       login: { success: "Accesso riuscito", failed: "Accesso non riuscito" },
-      sso: { linked: "Identità SSO collegata", login: "Accesso SSO", refused: "Accesso SSO rifiutato", unlinked: "Identità SSO scollegata" },
+      sso: { linked: "Identità SSO collegata", login: "Accesso SSO", refused: "Accesso SSO rifiutato", unlinked: "Identità SSO scollegata" , flow_mismatch: 'Flusso SSO non corrispondente' },
       settings: { updated: "Impostazioni modificate" },
+      link: { created: "Link creato", updated: "Link aggiornato", deleted: "Link eliminato" },
+      page: { created: "Pagina creata", deleted: "Pagina eliminata" },
+      domain: { added: "Dominio aggiunto", removed: "Dominio rimosso" },
+      apikey: { generated: "Chiave API generata", revoked: "Chiave API revocata" },
+      invite: { created: "Invito creato", revoked: "Invito revocato" },
+      twofactor: { enabled: "Autenticazione a due fattori attivata", disabled: "Autenticazione a due fattori disattivata" },
+      profile: { updated: "Profilo aggiornato" },
+      backup: { created: "Backup creato", restored: "Backup ripristinato", downloaded: "Backup scaricato" },
+      subscriber: { exported: "Iscritti esportati", cleared: "Iscritti eliminati" },
+      log: { exported: "Registro di audit esportato" },
     },
+    group: { account: "Account", role: "Ruoli", auth: "Accessi", sso: "SSO", link: "Link", page: "Pagine", domain: "Domini", apikey: "Chiavi API", invite: "Inviti", twofactor: "Due fattori", profile: "Profilo", backup: "Backup", subscriber: "Iscritti", log: "Registro di audit", settings: "Impostazioni" },
+    filterTarget: "La destinazione contiene",
+    filterTargetPlaceholder: "Cerca destinazione…",
+    filterIp: "L'IP contiene",
+    filterIpPlaceholder: "Cerca IP…",
+    export: "Esporta",
+    exportCsv: "Esporta come CSV",
+    exportJson: "Esporta come JSON",
+    detailToggle: "Dettagli",
   },
   invite: {
     title: "Unisciti a questa istanza",

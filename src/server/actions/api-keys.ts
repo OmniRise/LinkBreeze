@@ -9,6 +9,7 @@ import {
 } from "@/lib/errors";
 import { createApiKey, revokeApiKey } from "@/server/api-keys";
 import { requireInstanceAdmin } from "@/server/access";
+import { recordAudit } from "@/server/audit";
 
 /**
  * Generate (or rotate) the API key (#4). The plaintext is returned EXACTLY
@@ -32,6 +33,9 @@ export async function generateApiKeyAction(opts?: {
     const created = await createApiKey({
       graceHours: opts?.keepPrevious ? 1 : 0,
     });
+    await recordAudit("apikey.generated", created.prefix, {
+      graceHours: opts?.keepPrevious ? 1 : 0,
+    });
     revalidatePath("/settings");
     return { success: true, ...created };
   } catch (err) {
@@ -53,6 +57,7 @@ export async function revokeApiKeyAction(): Promise<ActionResult> {
 
   try {
     await revokeApiKey();
+    await recordAudit("apikey.revoked");
     revalidatePath("/settings");
     return { success: true };
   } catch (err) {

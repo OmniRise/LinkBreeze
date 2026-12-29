@@ -32,6 +32,7 @@ import {
   logError,
 } from "@/lib/errors";
 import { clientIp } from "@/lib/rate-limit-ip";
+import { recordAudit } from "@/server/audit";
 
 /**
  * #5 TOTP two-factor authentication — server actions.
@@ -300,6 +301,7 @@ export async function confirmTotpSetup(formData: FormData): Promise<
     totpEnabled: true,
     recoveryCodes: JSON.stringify(hashes),
   });
+  await recordAudit("twofactor.enabled", session.username);
   revalidatePath("/settings");
   return { success: true, recoveryCodes: codes };
 }
@@ -371,6 +373,7 @@ export async function disableTotp(formData: FormData): Promise<ActionResult> {
   }
 
   await setUserTotp(user.id, { totpSecret: null, totpEnabled: false, recoveryCodes: null });
+  await recordAudit("twofactor.disabled", session.username);
   // Trust + setup cookies are bound to the secret — now invalid by construction. Clear ours.
   const store = await cookies();
   store.set(TRUST_COOKIE, "", { httpOnly: true, path: "/", maxAge: 0 });

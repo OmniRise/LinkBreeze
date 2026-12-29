@@ -15,6 +15,7 @@ import { LOCALE_COOKIE } from "@/i18n/config";
 import { fetchAndCacheFavicon, extractDomain } from "@/lib/favicon";
 import { saveIconUpload, isLucideName, type IconMode } from "@/lib/link-icons";
 import { fetchOgData } from "@/lib/og-fetcher";
+import { recordAudit } from "@/server/audit";
 import {
   encodeVCardLinkConfig,
   parseVCardDataPayload,
@@ -405,6 +406,7 @@ export async function createLink(formData: FormData): Promise<ActionResult> {
       redirectSlug: slug.slug,
       vcardConfig,
     });
+    await recordAudit("link.created", d.title, { type: d.type });
 
     revalidatePath("/links");
     revalidatePath("/");
@@ -559,6 +561,7 @@ export async function updateLink(formData: FormData): Promise<ActionResult> {
       ...(redirectSlug !== undefined ? { redirectSlug } : {}),
       ...(vcardConfig !== undefined ? { vcardConfig } : {}),
     });
+    await recordAudit("link.updated", d.title, { id: Number(d.id) });
 
     revalidatePath("/links");
     revalidatePath("/");
@@ -590,6 +593,7 @@ export async function deleteLink(formData: FormData): Promise<ActionResult> {
 
   try {
     await deleteLinkQuery(id);
+    await recordAudit("link.deleted", String(id));
     revalidatePath("/links");
     revalidatePath("/");
     return { success: true };

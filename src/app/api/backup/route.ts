@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { requireInstanceAdminOrThrow } from "@/server/access";
 import { exportBackupPayload } from "@/server/actions/data";
+import { recordAudit } from "@/server/audit";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -21,6 +22,7 @@ export async function GET() {
     );
   }
   const payload = await exportBackupPayload();
+  await recordAudit("backup.downloaded", `${payload.exportedAt.slice(0, 10)}`);
   const today = payload.exportedAt.slice(0, 10);
   return NextResponse.json(payload, {
     headers: {

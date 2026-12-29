@@ -75,7 +75,7 @@ export async function createInviteAction(formData: FormData): Promise<ActionResu
     createdBy: session.userId,
     expiresAt,
   });
-  await recordAudit("settings.updated", "inviteCreated", { roleId });
+  await recordAudit("invite.created", undefined, { roleId });
   revalidatePath("/accounts");
   return { success: true, token, expiresAt };
 }
@@ -85,7 +85,7 @@ export async function revokeInviteAction(inviteId: number): Promise<ActionResult
   const denied = await requireAccountsAdmin();
   if (denied) return denied;
   await revokeInviteQuery(inviteId);
-  await recordAudit("settings.updated", "inviteRevoked", { inviteId });
+  await recordAudit("invite.revoked", String(inviteId));
   revalidatePath("/accounts");
   return { success: true };
 }

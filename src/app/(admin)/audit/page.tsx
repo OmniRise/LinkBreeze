@@ -3,9 +3,10 @@ import { ScrollText } from "lucide-react";
 import { getTranslations } from "next-intl/server";
 import { redirect } from "next/navigation";
 
+import { AuditExportDropdown } from "@/components/admin/audit-export-dropdown";
 import { getSession } from "@/lib/auth";
 import { getCapabilitiesForUser } from "@/server/queries";
-import { AUDIT_ACTIONS, listAuditActors, listAuditEntries } from "@/server/audit";
+import { AUDIT_ACTIONS, AUDIT_GROUPS, listAuditActors, listAuditEntries } from "@/server/audit";
 
 export const dynamic = "force-dynamic";
 
@@ -13,11 +14,16 @@ const PAGE_SIZE = 50;
 
 const RANGE_CHOICES = [1, 7, 30, 90] as const;
 
+/** Actions whose rows get a red "denied/failed" badge instead of a plain label. */
+const NEGATIVE_ACTIONS = new Set(["login.failed", "sso.refused", "sso.flow_mismatch"]);
+
 /**
  * Admin — audit log (#124 follow-up). Append-only trail of security-relevant
- * events: account/role lifecycle, logins, SSO, settings changes. Clean,
- * server-rendered table; the filters are plain GET links (no client JS needed)
- * and pagination is a (createdAt, id) cursor.
+ * events: account/role lifecycle, logins, SSO, settings, links, pages,
+ * domains, API keys, invites, two-factor, profile, backups, subscriber data
+ * and the log's own exports. Clean, server-rendered table; the filters are a
+ * plain GET form (no client JS) and pagination is a (createdAt, id) cursor.
+ * The export dropdown links to /api/audit/export with the current filter.
  */
 export default async function AuditPage({
   searchParams,
@@ -35,6 +41,8 @@ export default async function AuditPage({
   const actorParam = typeof params.actor === "string" ? Number(params.actor) : NaN;
   const actorFilter = Number.isInteger(actorParam) && actorParam > 0 ? actorParam : undefined;
   const actionFilter = AUDIT_ACTIONS.find((a) => a === params.action);
+  const targetFilter = typeof params.target === "string" ? params.target.trim() : "";
+  const ipFilter = typeof params.ip === "string" ? params.ip.trim() : "";
   const rangeParam = typeof params.range === "string" ? Number(params.range) : NaN;
   const range = RANGE_CHOICES.find((r) => r === rangeParam);
   const before = typeof params.before === "string" ? params.before : undefined;
@@ -44,6 +52,8 @@ export default async function AuditPage({
     listAuditEntries({
       actorUserId: actorFilter,
       action: actionFilter,
+      target: targetFilter || undefined,
+      ip: ipFilter || undefined,
       sinceDays: range,
       before,
       beforeId: Number.isInteger(beforeId) ? beforeId : undefined,
@@ -57,6 +67,8 @@ export default async function AuditPage({
     const q = new URLSearchParams();
     if (actorFilter) q.set("actor", String(actorFilter));
     if (actionFilter) q.set("action", actionFilter);
+    if (targetFilter) q.set("target", targetFilter);
+    if (ipFilter) q.set("ip", ipFilter);
     if (range) q.set("range", String(range));
     return q;
   };
@@ -73,14 +85,25 @@ export default async function AuditPage({
     return `/audit?${q.toString()}`;
   })() : null;
 
+  const filterQString = filterQuery().toString();
+
   return (
     <main className="mx-auto flex w-full max-w-4xl flex-col gap-6 px-4 pb-24 pt-6 md:pb-8">
-      <div className="flex items-center gap-2">
-        <ScrollText className="size-5 shrink-0" aria-hidden />
-        <div>
-          <h1 className="text-lg font-semibold">{t("title")}</h1>
-          <p className="text-sm text-muted-foreground">{t("description")}</p>
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="flex items-center gap-2">
+          <ScrollText className="size-5 shrink-0" aria-hidden />
+          <div>
+            <h1 className="text-lg font-semibold">{t("title")}</h1>
+            <p className="text-sm text-muted-foreground">{t("description")}</p>
+          </div>
         </div>
+        <AuditExportDropdown
+          query={filterQString}
+          labelCsv={t("exportCsv")}
+          labelJson={t("exportJson")}
+          labelTrigger={t("export")}
+          className="self-center"
+        />
       </div>
 
       {/* Filters — plain GET form, no client JS */}
@@ -108,12 +131,36 @@ export default async function AuditPage({
             className="h-9 rounded-md border border-border bg-background px-2 text-sm text-foreground"
           >
             <option value="" className="bg-background text-foreground">{t("filterAllActions")}</option>
-            {AUDIT_ACTIONS.map((a) => (
-              <option key={a} value={a} className="bg-background text-foreground">
-                {t(`action.${a}` as never)}
-              </option>
+            {AUDIT_GROUPS.map((group) => (
+              <optgroup key={group.domain} label={t(`group.${group.domain}` as never)}>
+                {group.actions.map((a) => (
+                  <option key={a} value={a} className="bg-background text-foreground">
+                    {t(`action.${a}` as never)}
+                  </option>
+                ))}
+              </optgroup>
             ))}
           </select>
+        </label>
+        <label className="flex flex-col gap-1 text-xs text-muted-foreground">
+          {t("filterTarget")}
+          <input
+            type="search"
+            name="target"
+            defaultValue={targetFilter}
+            placeholder={t("filterTargetPlaceholder")}
+            className="h-9 w-40 rounded-md border border-border bg-background px-2 text-sm text-foreground placeholder:text-muted-foreground/60"
+          />
+        </label>
+        <label className="flex flex-col gap-1 text-xs text-muted-foreground">
+          {t("filterIp")}
+          <input
+            type="search"
+            name="ip"
+            defaultValue={ipFilter}
+            placeholder={t("filterIpPlaceholder")}
+            className="h-9 w-36 rounded-md border border-border bg-background px-2 text-sm text-foreground placeholder:text-muted-foreground/60"
+          />
         </label>
         <label className="flex flex-col gap-1 text-xs text-muted-foreground">
           {t("filterRange")}
@@ -156,19 +203,48 @@ export default async function AuditPage({
               </tr>
             </thead>
             <tbody>
-              {entries.map((e) => (
-                <tr key={e.id} className="border-b border-border/60 last:border-0">
-                  <td className="whitespace-nowrap px-3 py-2 text-muted-foreground">
-                    {e.createdAt.replace("T", " ")}
-                  </td>
-                  <td className="px-3 py-2">{e.actorUsername ?? t("system")}</td>
-                  <td className="px-3 py-2">{t(`action.${e.action}` as never)}</td>
-                  <td className="px-3 py-2 font-mono text-xs">{e.target ?? "—"}</td>
-                  <td className="whitespace-nowrap px-3 py-2 font-mono text-xs text-muted-foreground">
-                    {e.ip ?? "—"}
-                  </td>
-                </tr>
-              ))}
+              {entries.map((e) => {
+                const detail = e.detail
+                  ? (() => {
+                      try {
+                        return JSON.stringify(JSON.parse(e.detail), null, 2);
+                      } catch {
+                        return e.detail;
+                      }
+                    })()
+                  : null;
+                return (
+                  <tr key={e.id} className="border-b border-border/60 last:border-0">
+                    <td className="whitespace-nowrap px-3 py-2 text-muted-foreground">
+                      {e.createdAt.replace("T", " ")}
+                    </td>
+                    <td className="px-3 py-2">{e.actorUsername ?? t("system")}</td>
+                    <td className="px-3 py-2">
+                      {NEGATIVE_ACTIONS.has(e.action) ? (
+                        <span className="inline-flex items-center rounded-full bg-destructive/10 px-2 py-0.5 text-xs font-medium text-destructive">
+                          {t(`action.${e.action}` as never)}
+                        </span>
+                      ) : (
+                        t(`action.${e.action}` as never)
+                      )}
+                      {detail && (
+                        <details className="mt-1">
+                          <summary className="cursor-pointer select-none text-xs text-muted-foreground hover:text-foreground">
+                            {t("detailToggle")}
+                          </summary>
+                          <pre className="mt-1 max-w-md overflow-x-auto whitespace-pre-wrap rounded border border-border bg-muted/40 p-2 font-mono text-xs text-muted-foreground">
+                            {detail}
+                          </pre>
+                        </details>
+                      )}
+                    </td>
+                    <td className="px-3 py-2 font-mono text-xs">{e.target ?? "—"}</td>
+                    <td className="whitespace-nowrap px-3 py-2 font-mono text-xs text-muted-foreground">
+                      {e.ip ?? "—"}
+                    </td>
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
         </div>

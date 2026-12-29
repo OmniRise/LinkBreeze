@@ -32,9 +32,103 @@ export const AUDIT_ACTIONS = [
   "sso.unlinked",
   "sso.flow_mismatch",
   "settings.updated",
+  "link.created",
+  "link.updated",
+  "link.deleted",
+  "page.created",
+  "page.deleted",
+  "domain.added",
+  "domain.removed",
+  "apikey.generated",
+  "apikey.revoked",
+  "invite.created",
+  "invite.revoked",
+  "twofactor.enabled",
+  "twofactor.disabled",
+  "profile.updated",
+  "backup.created",
+  "backup.restored",
+  "backup.downloaded",
+  "subscriber.exported",
+  "subscriber.cleared",
+  "log.exported",
 ] as const;
 
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];
+
+/**
+ * Filter dropdown groups, in display order. Each group lists its action
+ * suffixes (the part after the first dot) — the label comes from the
+ * `audit.group.<domain>` i18n key, each row label from `audit.action.<a>`.
+ */
+export const AUDIT_GROUPS: { domain: string; actions: AuditAction[] }[] = [
+  {
+    domain: "account",
+    actions: [
+      "account.created",
+      "account.updated",
+      "account.disabled",
+      "account.enabled",
+      "account.deleted",
+    ],
+  },
+  {
+    domain: "role",
+    actions: ["role.created", "role.updated", "role.deleted", "role.assigned"],
+  },
+  {
+    domain: "auth",
+    actions: ["login.success", "login.failed"],
+  },
+  {
+    domain: "sso",
+    actions: ["sso.linked", "sso.login", "sso.refused", "sso.unlinked", "sso.flow_mismatch"],
+  },
+  {
+    domain: "link",
+    actions: ["link.created", "link.updated", "link.deleted"],
+  },
+  {
+    domain: "page",
+    actions: ["page.created", "page.deleted"],
+  },
+  {
+    domain: "domain",
+    actions: ["domain.added", "domain.removed"],
+  },
+  {
+    domain: "apikey",
+    actions: ["apikey.generated", "apikey.revoked"],
+  },
+  {
+    domain: "invite",
+    actions: ["invite.created", "invite.revoked"],
+  },
+  {
+    domain: "twofactor",
+    actions: ["twofactor.enabled", "twofactor.disabled"],
+  },
+  {
+    domain: "profile",
+    actions: ["profile.updated"],
+  },
+  {
+    domain: "backup",
+    actions: ["backup.created", "backup.restored", "backup.downloaded"],
+  },
+  {
+    domain: "subscriber",
+    actions: ["subscriber.exported", "subscriber.cleared"],
+  },
+  {
+    domain: "log",
+    actions: ["log.exported"],
+  },
+  {
+    domain: "settings",
+    actions: ["settings.updated"],
+  },
+];
 
 export interface AuditActor {
   userId: number;
@@ -113,6 +207,10 @@ export async function recordAudit(
 export interface AuditFilters {
   actorUserId?: number;
   action?: AuditAction;
+  /** Substring (case-insensitive) match on the target column. */
+  target?: string;
+  /** Substring (case-insensitive) match on the IP column. */
+  ip?: string;
   /** Only entries newer than this many days. */
   sinceDays?: number;
   /** Cursor pagination: entries strictly older than this (createdAt, id) pair. */
@@ -120,6 +218,9 @@ export interface AuditFilters {
   beforeId?: number;
   limit?: number;
 }
+
+/** Hard cap for the CSV/JSON export — the page paginates, the export doesn't. */
+export const AUDIT_EXPORT_LIMIT = 10_000;
 
 export async function listAuditEntries(filters: AuditFilters = {}): Promise<{
   entries: {
@@ -138,6 +239,12 @@ export async function listAuditEntries(filters: AuditFilters = {}): Promise<{
   const conds: SQL[] = [];
   if (filters.actorUserId != null) conds.push(eq(auditLog.actorUserId, filters.actorUserId));
   if (filters.action) conds.push(eq(auditLog.action, filters.action));
+  if (filters.target) {
+    conds.push(sql`lower(${auditLog.target}) LIKE ${`%${filters.target.toLowerCase()}%`}`);
+  }
+  if (filters.ip) {
+    conds.push(sql`lower(${auditLog.ip}) LIKE ${`%${filters.ip.toLowerCase()}%`}`);
+  }
   if (filters.sinceDays != null) {
     conds.push(sql`${auditLog.createdAt} >= datetime('now', ${`-${filters.sinceDays} days`})`);
   }

@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { demoBlock } from "@/lib/demo";
 import { requireInstanceAdminOrThrow } from "@/server/access";
+import { recordAudit } from "@/server/audit";
 import { clearSubscribers } from "@/server/queries";
 
 export const runtime = "nodejs";
@@ -26,5 +27,6 @@ export async function DELETE() {
   }
 
   await clearSubscribers();
+  await recordAudit("subscriber.cleared");
   return NextResponse.json({ success: true });
 }
