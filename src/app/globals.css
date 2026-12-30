@@ -328,15 +328,10 @@ a.lb-share-link:hover { color: var(--lb-text); }
      native <dialog> margin:auto centering (modal dialogs center via
      position:fixed + inset:0 + margin:auto). Restore it explicitly. */
   margin: auto;
-  /* Readability floor: the card bg is glass (alpha) by design, but a modal
-     floating over the cards themselves must not let their labels bleed
-     through. Mix the card color 94% toward the theme's page base so the
-     panel reads as a solid surface while keeping the theme hue. */
-  background: color-mix(
-    in srgb,
-    var(--lb-text) 7%,
-    color-mix(in srgb, var(--lb-card-bg) 94%, var(--lb-aurora-base, rgb(10 8 20)))
-  );
+  /* Opaque-enough base derived from the text color: guarantees readable
+     body text under translucent glass/gel themes. The second layer mixes
+     toward solid if the theme's card bg carries alpha, keeping a floor. */
+  background: color-mix(in srgb, var(--lb-text) 7%, var(--lb-card-bg));
   border: var(--lb-border-width) solid var(--lb-card-border);
   border-radius: min(var(--lb-card-radius), 24px);
   color: var(--lb-text);

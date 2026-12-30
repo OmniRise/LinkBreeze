@@ -85,7 +85,7 @@ describe("stalled-body fetches cannot hang a link save", () => {
     }
     expect(settled).toBe(true);
     await expect(pending).resolves.toBeNull();
-  }, 60_000);
+  }, 20_000);
 
   it("OG fetcher: a body that never streams resolves empty instead of hanging forever", async () => {
     const { fetchOgData } = await import("@/lib/og-fetcher");
@@ -97,5 +97,5 @@ describe("stalled-body fetches cannot hang a link save", () => {
       imageUrl: null,
       siteName: null,
     });
-  }, 60_000);
+  }, 20_000);
 });

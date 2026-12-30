@@ -2385,91 +2385,57 @@ export function LinkDialog({ open, onOpenChange, editing, pageId, sections = [],
                       label={t("lockSection")}
                       hint={t("lockHint")}
                     >
-                      <Select
-                        value={lockMode || "off"}
-                        onValueChange={(v) => setLockMode(v === "off" || v == null ? "" : v)}
+                      <select
+                        value={lockMode}
+                        onChange={(e) => setLockMode(e.target.value)}
+                        className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm"
+                        aria-label={t("lockSection")}
                       >
-                        <SelectTrigger className="w-full" aria-label={t("lockSection")}>
-                          <SelectValue>
-                            {(v: string | null) => {
-                              const map: Record<string, string> = {
-                                off: t("lockOff"),
-                                password: t("lockPassword"),
-                                code: t("lockCode"),
-                                age: t("lockAge"),
-                              };
-                              return map[v ?? "off"] ?? t("lockOff");
-                            }}
-                          </SelectValue>
-                        </SelectTrigger>
-                        <SelectContent>
-                          <SelectItem value="off">{t("lockOff")}</SelectItem>
-                          <SelectItem value="password">{t("lockPassword")}</SelectItem>
-                          <SelectItem value="code">{t("lockCode")}</SelectItem>
-                          <SelectItem value="age">{t("lockAge")}</SelectItem>
-                        </SelectContent>
-                      </Select>
+                        <option value="">{t("lockOff")}</option>
+                        <option value="password">{t("lockPassword")}</option>
+                        <option value="code">{t("lockCode")}</option>
+                        <option value="age">{t("lockAge")}</option>
+                      </select>
                       {lockMode ? (
-                        <Select
-                          value={lockTtlSelectValue || "default"}
-                          onValueChange={(v) => {
-                            const val = v == null || v === "default" ? "" : v;
-                            setLockTtlPick(val === "custom" ? "custom" : null);
-                            setLockTtlMin(val === "custom" ? "" : val);
+                        <select
+                          value={lockTtlSelectValue}
+                          onChange={(e) => {
+                            const v = e.target.value;
+                            setLockTtlPick(v === "custom" ? "custom" : null);
+                            setLockTtlMin(v === "custom" ? "" : v);
                           }}
+                          aria-label={t("lockTtlLabel")}
+                          className="mt-2 w-full rounded-lg border border-border bg-background px-3 py-2 text-sm"
                         >
-                          <SelectTrigger className="mt-2 w-full" aria-label={t("lockTtlLabel")}>
-                            <SelectValue>
-                              {(v: string | null) => {
-                                const key = v ?? "default";
-                                const map: Record<string, string> = {
-                                  default: t("lockTtlDefault"),
-                                  "0": t("lockTtlNone"),
-                                  "5256000": t("lockTtlAlways"),
-                                  "5": t("lockTtl5m"),
-                                  "30": t("lockTtl30m"),
-                                  "60": t("lockTtl1h"),
-                                  "360": t("lockTtl6h"),
-                                  "1440": t("lockTtl1d"),
-                                  "10080": t("lockTtl7d"),
-                                  "43200": t("lockTtl30d"),
-                                  custom: t("lockTtlCustom"),
-                                };
-                                return map[key] ?? t("lockTtlDefault");
-                              }}
-                            </SelectValue>
-                          </SelectTrigger>
-                          <SelectContent>
-                            <SelectItem value="default">{t("lockTtlDefault")}</SelectItem>
-                            <SelectItem value="0">{t("lockTtlNone")}</SelectItem>
-                            <SelectItem value="5256000">{t("lockTtlAlways")}</SelectItem>
-                            <SelectItem value="5">{t("lockTtl5m")}</SelectItem>
-                            <SelectItem value="30">{t("lockTtl30m")}</SelectItem>
-                            <SelectItem value="60">{t("lockTtl1h")}</SelectItem>
-                            <SelectItem value="360">{t("lockTtl6h")}</SelectItem>
-                            <SelectItem value="1440">{t("lockTtl1d")}</SelectItem>
-                            <SelectItem value="10080">{t("lockTtl7d")}</SelectItem>
-                            <SelectItem value="43200">{t("lockTtl30d")}</SelectItem>
-                            <SelectItem value="custom">{t("lockTtlCustom")}</SelectItem>
-                          </SelectContent>
-                        </Select>
+                          <option value="">{t("lockTtlDefault")}</option>
+                          <option value="0">{t("lockTtlNone")}</option>
+                          <option value="5256000">{t("lockTtlAlways")}</option>
+                          <option value="5">{t("lockTtl5m")}</option>
+                          <option value="30">{t("lockTtl30m")}</option>
+                          <option value="60">{t("lockTtl1h")}</option>
+                          <option value="360">{t("lockTtl6h")}</option>
+                          <option value="1440">{t("lockTtl1d")}</option>
+                          <option value="10080">{t("lockTtl7d")}</option>
+                          <option value="43200">{t("lockTtl30d")}</option>
+                          <option value="custom">{t("lockTtlCustom")}</option>
+                        </select>
                       ) : null}
                       {lockMode && lockTtlIsCustom ? (
                         <div className="mt-2 flex items-center gap-1.5">
-                          <Input
+                          <input
                             type="number"
                             min={1}
                             value={ttlDisplay}
                             onChange={(e) => setTtlFromUnit(e.target.value)}
                             placeholder={t("lockTtlCustomHint")}
                             aria-label={t("lockTtlCustomHint")}
-                            className="w-full"
+                            className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm"
                           />
-                          <Select
+                          <select
                             value={lockTtlUnit}
-                            onValueChange={(v) => {
+                            onChange={(e) => {
                               const prev = TTL_UNITS.find((u) => u.id === lockTtlUnit)!;
-                              const next = TTL_UNITS.find((u) => u.id === v)!;
+                              const next = TTL_UNITS.find((u) => u.id === e.target.value)!;
                               setLockTtlUnit(next.id);
                               // Convert the typed value into the new unit.
                               if (lockTtlMin !== "" && Number.isFinite(Number(lockTtlMin))) {
@@ -2477,42 +2443,28 @@ export function LinkDialog({ open, onOpenChange, editing, pageId, sections = [],
                                 setLockTtlMin(String(Math.round((minutes / next.factor) * 100) / 100));
                               }
                             }}
+                            aria-label={t("lockTtlUnitLabel")}
+                            className="shrink-0 rounded-lg border border-border bg-background px-2 py-2 text-sm"
                           >
-                            <SelectTrigger className="shrink-0" aria-label={t("lockTtlUnitLabel")}>
-                              <SelectValue>
-                                {(v: string | null) => {
-                                  const map: Record<string, string> = {
-                                    min: t("lockUnitMin"),
-                                    h: t("lockUnitH"),
-                                    d: t("lockUnitD"),
-                                    mo: t("lockUnitMo"),
-                                    y: t("lockUnitY"),
-                                  };
-                                  return map[v ?? "min"] ?? t("lockUnitMin");
-                                }}
-                              </SelectValue>
-                            </SelectTrigger>
-                            <SelectContent>
-                              {TTL_UNITS.map((u) => (
-                                <SelectItem key={u.id} value={u.id}>
-                                  {u.id === "min" ? t("lockUnitMin") : u.id === "h" ? t("lockUnitH") : u.id === "d" ? t("lockUnitD") : u.id === "mo" ? t("lockUnitMo") : t("lockUnitY")}
-                                </SelectItem>
-                              ))}
-                            </SelectContent>
-                          </Select>
+                            {TTL_UNITS.map((u) => (
+                              <option key={u.id} value={u.id}>
+                                {u.id === "min" ? t("lockUnitMin") : u.id === "h" ? t("lockUnitH") : u.id === "d" ? t("lockUnitD") : u.id === "mo" ? t("lockUnitMo") : t("lockUnitY")}
+                              </option>
+                            ))}
+                          </select>
                         </div>
                       ) : null}
                       {lockMode === "password" || lockMode === "code" ? (
                         <div className="mt-2 flex items-center gap-1.5">
-                          <Input
+                          <input
                             type={lockShown ? "text" : "password"}
                             value={lockSecret}
                             onChange={(e) => setLockSecret(e.target.value)}
                             placeholder={t("lockSecretNew")}
                             autoComplete="new-password"
                             inputMode={lockMode === "code" ? "numeric" : undefined}
+                            className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm"
                             aria-label={t("lockSecretLabel")}
-                            className="flex-1"
                           />
                           <button
                             type="button"
@@ -2526,7 +2478,7 @@ export function LinkDialog({ open, onOpenChange, editing, pageId, sections = [],
                         </div>
                       ) : null}
                       {lockMode === "age" ? (
-                        <Input
+                        <input
                           type="number"
                           min={1}
                           max={99}
@@ -2534,17 +2486,17 @@ export function LinkDialog({ open, onOpenChange, editing, pageId, sections = [],
                           onChange={(e) => setLockMinAge(e.target.value)}
                           placeholder={t("lockMinAgePlaceholder")}
                           aria-label={t("lockMinAgeLabel")}
-                          className="mt-2"
+                          className="mt-2 w-full rounded-lg border border-border bg-background px-3 py-2 text-sm"
                         />
                       ) : null}
                       {lockMode ? (
-                        <Input
+                        <input
                           type="text"
                           value={lockPrompt}
                           onChange={(e) => setLockPrompt(e.target.value)}
                           placeholder={t("lockPromptPlaceholder")}
                           maxLength={300}
-                          className="mt-2"
+                          className="mt-2 w-full rounded-lg border border-border bg-background px-3 py-2 text-sm"
                           aria-label={t("lockPromptLabel")}
                         />
                       ) : null}
