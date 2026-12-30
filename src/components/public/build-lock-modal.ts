@@ -152,7 +152,7 @@ export function buildLockDialogHtml(
             onsubmit="${esc(UNLOCK_SUBMIT_JS)}">
         ${field}
         ${keypad}
-        <button type="submit" class="lb-popup-cta" style="width:100%;margin:12px 0 0;background:var(--lb-accent);color:var(--lb-btn-text);border:var(--lb-border-width) solid var(--lb-card-border);border-radius:var(--lb-card-radius);font-weight:600">${esc(buttonLabel)}</button>
+        <button type="submit" class="lb-popup-cta" style="width:100%;margin:12px 0 0;background:var(--lb-accent);color:var(--lb-btn-text);border:var(--lb-border-width) solid var(--lb-card-border);font-weight:600">${esc(buttonLabel)}</button>
       </form>
     </div>
   </div>
