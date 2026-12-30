@@ -84,7 +84,9 @@ a *running* test whose variant clicks reach **200** with a significant margin
 is promoted and archived automatically — the same math the card shows, so
 what you see is what automation acts on. It never fires:
 
-- while a scheduled window is still open (it would cut your run short), or
+- while a scheduled window is still open (it would cut your run short),
+- for a variant that got less than its own share of the clicks, even if it has
+  more clicks in total (650 of 1,000 at a 70% weight), or
 - on paused/archived tests, or below the significance floor.
 
 ## Where else variants show up
