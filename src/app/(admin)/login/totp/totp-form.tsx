@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter, useSearchParams } from "next/navigation";
-import { useActionState } from "react";
+import { startTransition, useActionState } from "react";
 import { verifyLoginTotp } from "@/server/actions/two-factor";
 import { LanguageDropdown } from "@/components/language-dropdown";
 import type { ActionResult } from "@/lib/errors";
@@ -62,7 +62,10 @@ export function TotpForm() {
               // Opt out of React 19's post-action auto-reset: a wrong code
               // must keep the typed value for correction.
               e.preventDefault();
-              formAction(new FormData(e.currentTarget));
+              // Dispatch inside a transition — see login-form.tsx: React 19
+              // requires the useActionState action to run in one (isPending
+              // tracking + no dev warning); the reset opt-out is unaffected.
+              startTransition(() => formAction(new FormData(e.currentTarget)));
             }}
           >
             <CardContent className="flex flex-col gap-4">

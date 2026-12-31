@@ -146,7 +146,12 @@ export function LoginForm({
             // Opt out of React 19's post-action auto-reset: a failed login
             // must keep the typed username/password for correction.
             e.preventDefault();
-            formAction(new FormData(e.currentTarget));
+            // Dispatch inside a transition: React 19 requires the
+            // useActionState action to run in one (isPending tracking +
+            // no "outside of a transition" dev warning). The auto-reset
+            // opt-out is unaffected — manual submission never registers
+            // as a form action, transition or not.
+            React.startTransition(() => formAction(new FormData(e.currentTarget)));
           }}
         >
           <CardContent className="flex flex-col gap-4">
