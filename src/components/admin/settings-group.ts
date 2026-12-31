@@ -27,15 +27,12 @@ export function visibleSettingsGroup(
   canManageAccounts: boolean,
   canManageInstance: boolean,
 ): SettingsGroupItem[] {
+  // Members see the group too — just with the gated children removed
+  // (Domains/Accounts/Audit), leaving "App". Same label for every role:
+  // /settings reads "App" for members and admins alike.
   return SETTINGS_GROUP.filter(
     (item) =>
       (item.gate !== "accounts" || canManageAccounts) &&
       (item.gate !== "instance" || canManageInstance),
-  ).map((item) =>
-    // #124 member vocabulary: for members the /settings entry IS their own
-    // page's settings, so the "App" child reads "My page" (admins keep "App").
-    item.href === "/settings" && !canManageInstance
-      ? { ...item, label: "myPage" as SettingsGroupItem["label"] }
-      : item,
   );
 }

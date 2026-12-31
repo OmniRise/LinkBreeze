@@ -73,8 +73,6 @@ export function buildFilePreviewDialogHtml(
     : "";
   const src = esc(link.url);
   const skin = theme?.linkStyle ? ` data-lb-skin="${esc(theme.linkStyle)}"` : "";
-  const actionStyle =
-    "background:var(--lb-accent);color:var(--lb-btn-text);border:var(--lb-border-width) solid var(--lb-card-border);border-radius:var(--lb-card-radius)";
 
   return `<dialog id="lb-file-${link.id}" class="lb-popup-dialog lb-file-dialog"${skin} onclick="${POPUP_BACKDROP_CLOSE}">
   <div class="lb-popup-panel">
@@ -82,17 +80,17 @@ export function buildFilePreviewDialogHtml(
       <button type="button" class="lb-popup-close" onclick="${POPUP_CLOSE}" aria-label="Close">&#215;</button>
       <p class="lb-popup-title">${esc(link.title)}</p>
       ${descHtml}
+      <div class="lb-file-actions">
+        <a class="lb-gel-btn lb-pixel-clip lb-pixel-shadow" href="${src}" target="_blank" rel="noopener noreferrer">Open PDF &#8599;</a>
+      </div>
     </div>
     <div class="lb-file-stage">
       <object class="lb-file-frame" data="${src}" type="application/pdf" aria-label="${esc(link.title)}">
         <div class="lb-file-fallback">
           <p>Inline preview is not available on this device.</p>
-          <p class="lb-file-fallback-hint">Use the button below to open or download the PDF.</p>
+          <p class="lb-file-fallback-hint">Use the Open PDF link above to open or download the file.</p>
         </div>
       </object>
-    </div>
-    <div class="lb-file-actions">
-      <a class="lb-popup-cta lb-gel-btn lb-pixel-clip lb-pixel-shadow" href="${src}" target="_blank" rel="noopener noreferrer" style="${actionStyle}">Open PDF &#8599;</a>
     </div>
   </div>
 </dialog>`;
