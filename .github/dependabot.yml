@@ -15,8 +15,10 @@ updates:
       prefix: "deps"
       include: "scope"
     groups:
-      # Group minor/patch updates together to reduce PR noise
+      # Group minor/patch version updates together to reduce PR noise.
+      # applies-to keeps SECURITY updates ungrouped (one dedicated PR each).
       minor-and-patch:
+        applies-to: version-updates
         update-types:
           - "minor"
           - "patch"
@@ -34,6 +36,13 @@ updates:
     commit-message:
       prefix: "deps"
       include: "scope"
+    groups:
+      # Same minor/patch convention as npm; majors stay manual, security ungrouped
+      minor-and-patch:
+        applies-to: version-updates
+        update-types:
+          - "minor"
+          - "patch"
 
   # GitHub Actions
   - package-ecosystem: "github-actions"
@@ -47,3 +56,10 @@ updates:
     commit-message:
       prefix: "ci"
       include: "scope"
+    groups:
+      # All action bumps in one PR per cycle; security updates stay separate
+      minor-and-patch:
+        applies-to: version-updates
+        update-types:
+          - "minor"
+          - "patch"

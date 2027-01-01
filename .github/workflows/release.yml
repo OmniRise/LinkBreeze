@@ -218,3 +218,89 @@ jobs:
               --title "Release sync: ${TAG}" \
               --body "Automated sync of \`public/latest-version.json\` for ${TAG} (source: LinkBreeze release workflow). Merge to deploy the new update-banner data."
           fi
+
+  # Draft GitHub Release: body auto-extracted from CHANGELOG.md (Keep a Changelog),
+  # created as a DRAFT so a human reviews and publishes. Template per the 2026-12-31
+  # release-template research (KaC sections, plain headers, install/link/support footer).
+  create-draft-release:
+    name: Create draft GitHub Release
+    if: needs.setup.outputs.mode == 'release'
+    runs-on: ubuntu-latest
+    needs: [setup, merge]
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          fetch-tags: true
+
+      - name: Extract this version's section from CHANGELOG.md
+        id: release-meta
+        env:
+          TAG: ${{ github.ref_name }} # e.g. v1.6.6 (CHANGELOG headings carry no v prefix)
+        run: |
+          VERSION="${TAG#v}"
+          if ! grep -q "^## \[${VERSION}\]" CHANGELOG.md; then
+            echo "::error::CHANGELOG.md has no '## [${VERSION}]' section — write the release notes before tagging ${TAG}."
+            exit 1
+          fi
+          # Release date from the version's CHANGELOG heading ('## [x.y.z] - YYYY-MM-DD')
+          DATE="$(grep "^## \[${VERSION}\]" CHANGELOG.md | head -1 | sed -E 's/^## \[[^]]+\] - //')"
+          echo "date=${DATE}" >> "$GITHUB_OUTPUT"
+          # Section: from this version's heading up to (excluding) the next '## [' heading
+          awk -v ver="${VERSION}" '
+            $0 ~ ("^## \\[" ver "\\]") { on = 1; next }
+            on && /^## \[/ { exit }
+            on { print }
+          ' CHANGELOG.md > /tmp/section.md
+          # Promote KaC subsections to plain release headers; replace em/en dashes
+          sed -E \
+            -e 's/^### Added$/## Added/' \
+            -e 's/^### Changed$/## Changed/' \
+            -e 's/^### Fixed$/## Fixed/' \
+            -e 's/^### Removed$/## Removed/' \
+            -e 's/^### Security$/## Security/' \
+            -e 's/^### Deprecated$/## Deprecated/' \
+            -e 's/[—–]/-/g' \
+            /tmp/section.md > /tmp/notes-section.md
+          # Hand-written release summary (the .notes field of latest-version.json,
+          # edited as part of release prep) becomes the intro paragraph
+          INTRO="$(jq -r '.notes // empty' latest-version.json | sed -E 's/[—–]/-/g')"
+
+          PREV_TAG="$(git tag -l 'v*' --sort=-v:refname | grep -vxF "$TAG" | head -1)"
+          {
+            if [ -n "$INTRO" ]; then echo "$INTRO"; echo; fi
+            cat /tmp/notes-section.md
+            echo
+            echo "---"
+            echo
+            echo "**Docker:**"
+            echo '```bash'
+            echo "docker pull omnirise/linkbreeze:${TAG}"
+            echo '```'
+            echo
+            echo "**Install (one command):**"
+            echo '```bash'
+            echo "curl -fsSL https://linkbreeze.omnirise.dev/install.sh | bash"
+            echo '```'
+            echo
+            echo "**Links:** [Website](https://linkbreeze.omnirise.dev/) · [Live demo](https://linkbreeze-demo.omnirise.dev/dashboard) · [Discord](https://discord.gg/bAJMW3bAJa)"
+            echo
+            if [ -n "$PREV_TAG" ]; then
+              echo "**Full Changelog:** https://github.com/OmniRise/LinkBreeze/compare/${PREV_TAG}...${TAG}"
+              echo
+            fi
+            echo "**Support the project:** [Ko-fi](https://ko-fi.com/linkbreeze)"
+          } > /tmp/body.md
+          echo "---- draft body ----"
+          cat /tmp/body.md
+
+      - name: Create draft GitHub Release (human publishes)
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ github.ref_name }}
+          name: "${{ github.ref_name }} - ${{ steps.release-meta.outputs.date }}"
+          body_path: /tmp/body.md
+          draft: true
+          prerelease: ${{ contains(github.ref_name, '-') }}
