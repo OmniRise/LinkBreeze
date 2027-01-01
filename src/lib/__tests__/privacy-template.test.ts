@@ -175,6 +175,6 @@ describe("generatePrivacyPolicy", () => {
       hasExternalAnalytics: false,
       analyticsRetentionDays: 0,
     });
-    expect(policy).toMatch(/Last updated: .+ 2026/);
+    expect(policy).toMatch(new RegExp(`Last updated: .+ ${new Date().getFullYear()}`));
   });
 });
