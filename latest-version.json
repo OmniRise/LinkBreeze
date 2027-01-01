@@ -1,6 +1,6 @@
 {
-  "version": "1.6.5",
-  "releasedAt": "2026-12-12",
-  "url": "https://github.com/OmniRise/LinkBreeze/releases/tag/v1.6.5",
-  "notes": "Popup CTAs grow up: multi-button popups with rows, per-button vanity slugs and click stats, and optional per-button time windows. Plus interactive vCard contact cards, live markdown formatting in the editor, a protected popup footer, and a show/hide toggle on every password field."
+  "version": "1.7.0",
+  "releasedAt": "2027-01-01",
+  "url": "https://github.com/OmniRise/LinkBreeze/releases/tag/v1.7.0",
+  "notes": "Happy new year. Link-Lock puts password, access-code or age gates on any link, the audit log records everything with filters and export, and an SSRF hole in the favicon fetcher plus a member data-exposure path are closed. Members get a real My Page settings surface, plus four new link types: FAQ cards, container links, inline PDF previews, and the Nano platform. Every dialog is now fully opaque on all 11 themes. Thank you @stuff-by-rene, @dhyabi2, @ofri-peretz, @monlex13, @davidcelekli and @ucsurf - this release is half yours."
 }

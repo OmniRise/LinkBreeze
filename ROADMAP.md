@@ -8,7 +8,7 @@ Feature requests are welcome - open an issue or join the [Discord](https://disco
 
 ## Now
 
-- **Shared notification layer** (#13) - webhook notifications that any feature can plug into (analytics milestones today, more tomorrow), with Discord, Slack, Telegram and ntfy payloads. Code-complete on develop, shipping in v1.7.
+- **Shared notification layer** (#13) - webhook notifications that any feature can plug into (analytics milestones today, more tomorrow), with Discord, Slack, Telegram and ntfy payloads. Code-complete on develop; ships in a later release, after v1.7.
 
 - **Intake forms on public pages** (#125) - fully customizable forms built in the dashboard (text, email, phone, dropdowns, checkboxes, file upload with type and size limits), rendered on the public page, with submissions, CSV export, and email or webhook notifications built on #13.
 
@@ -79,6 +79,8 @@ Feature requests are welcome - open an issue or join the [Discord](https://disco
 ## Shipped
 
 Recent highlights - the full history lives in [CHANGELOG.md](CHANGELOG.md):
+
+- **v1.7.0** - Link-Lock adds password, access-code and age gates to any link (Argon2id-hashed secrets, signed unlock cookies, operator-chosen persistence), the audit log gains full event coverage with grouped filters, target/IP search and CSV/JSON export, and an SSRF in the favicon fetcher plus a member data-exposure path through ungated admin pages are closed. Members get a real My Page settings surface. Four new link types land together: FAQ cards, container links with nested buttons and /go item slugs, inline PDF previews, and the Nano (XNO) platform. Every public dialog composites to fully opaque on all 11 themes, and the release pipeline now drafts its own GitHub Release from the CHANGELOG.
 
 - **v1.6.4** - a markdown formatting toolbar lands on both markdown surfaces (popup text cards and the privacy policy): selection wrapping with bold, italic, code, links, headings, lists and a divider, keyboard shortcuts, gliding warm tooltips and native undo preserved (reported by @stuff-by-rene). The UX workflow pass adds save-feedback toasts, a themed empty state, thumbnail uploads and unnamed-page fallbacks. Theme contrast is fixed for real: Glassmorphism cards become dark frosted glass and Frutiger Aero muted text darkens one step (migration 0041), and existing pages missing the Powered-by footer get it backfilled (migration 0042). minimatch updates to 11.0.10 for a low-severity advisory (GHSA-3924-r96c-gp9w).
 

@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.7.0] - 2027-01-01
+
 ### Added
 
 - **Member accounts get a real Settings surface** — members could already edit their page's public identity server-side (SEO, footer, privacy policy, vCard, social proof, email capture, share block, OG image, QR), but the UI hid every one of those controls behind admin-only Settings tabs, so a member's Settings showed almost nothing. Members now get a "My page" tab composed of exactly those page-scoped cards, while the instance-wide fields (analytics script, consent text, search-engine visibility, custom CSS, wallet) and the Integration/Appearance/Data tabs stay admin-only — enforcement unchanged, the existing ownership-gated `updatePageAction` remains the hard gate. Member navigation speaks member vocabulary: the profile entry reads "My page", the Settings group now shows members the same "App" entry admins get (the gated Domains/Accounts/Audit children stay hidden), and a "View my page" shortcut in the sidebar footer opens the member's public page. 3 new i18n keys × 11 locales. Verified by a new read-scoping test matrix (other users' `?page=` falls back to the member's own page, garbage ids, no-page members, legacy NULL-owner rows, `view_all`, admin), the full gate suite (2113 tests / 164 files), and 19 live browser checks (member sidebar, tab bar, admin-only fields absent from the DOM, `/domains` redirect, `?page=` scoping, mobile layouts).
